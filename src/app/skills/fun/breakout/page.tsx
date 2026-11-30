@@ -3,6 +3,7 @@ import { useRef, useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import GameLeaderboard from '@/components/GameLeaderboard'
 import GodModeToggle, { useGodMode } from '@/components/GodModeToggle'
+import FullscreenStage from '@/components/FullscreenStage'
 
 const W = 400, H = 280
 const BCOLS = 8, BROWS = 4
@@ -167,6 +168,7 @@ export default function BreakoutPage() {
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto">
+      <FullscreenStage mode="scale" baseWidth={560}>
       <div className="rp-card">
         <div className="flex items-center gap-2 mb-3">
           <span className="text-xl">🧱</span>
@@ -179,8 +181,8 @@ export default function BreakoutPage() {
           <canvas ref={cvs} role="img" aria-label="Breakout play area" width={W} height={H}
             className="w-full rounded-lg block cursor-none"
             style={{ border: '1px solid var(--border)' }}
-            onMouseMove={e => movePad(e.clientX)}
-            onTouchMove={e => { e.preventDefault(); movePad(e.touches[0].clientX) }}
+            onPointerDown={e => movePad(e.clientX)}
+            onPointerMove={e => movePad(e.clientX)}
           />
           {phase === 'idle' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center rounded-lg"
@@ -215,6 +217,7 @@ export default function BreakoutPage() {
           <p className="mt-2 text-center text-[6px]" style={{ color: 'var(--text-3)' }}>Move mouse or swipe to control the paddle</p>
         )}
       </div>
+      </FullscreenStage>
 
       <GameLeaderboard game="breakout" scoreLabel="bricks" refreshKey={refreshKey} />
 

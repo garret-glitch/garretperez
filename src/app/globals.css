@@ -1004,3 +1004,6 @@ canvas[role="img"] { max-width: 100%; touch-action: none; -webkit-tap-highlight-
     scroll-behavior: auto !important;
   }
 }
+
+/* Snappier taps on touch screens: no double-tap-zoom delay on buttons and links */
+button, a, [role="button"], input, select, label { touch-action: manipulation; }

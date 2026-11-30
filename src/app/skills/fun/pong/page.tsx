@@ -3,6 +3,7 @@ import { useRef, useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import GameLeaderboard from '@/components/GameLeaderboard'
 import GodModeToggle, { useGodMode } from '@/components/GodModeToggle'
+import FullscreenStage from '@/components/FullscreenStage'
 
 const W = 400, H = 280
 const PAD_W = 8, PAD_H = 55
@@ -171,10 +172,12 @@ export default function PongPage() {
     return () => { window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up) }
   }, [])
 
-  const onTouch = (e: React.TouchEvent<HTMLCanvasElement>) => {
+  // touch / pen: the paddle follows your finger (mouse players use the keyboard)
+  const onTouch = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'mouse') return
     const canvas = cvs.current; if (!canvas) return
     const rect = canvas.getBoundingClientRect()
-    const y = (e.touches[0].clientY - rect.top) * (H / rect.height) - PAD_H / 2
+    const y = (e.clientY - rect.top) * (H / rect.height) - PAD_H / 2
     st.current.plr = Math.max(0, Math.min(H - PAD_H, y))
   }
 
@@ -185,6 +188,7 @@ export default function PongPage() {
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto">
+      <FullscreenStage mode="scale" baseWidth={560}>
       <div className="rp-card">
         <div className="flex items-center gap-2 mb-3">
           <span className="text-xl">🏓</span>
@@ -197,7 +201,8 @@ export default function PongPage() {
           <canvas ref={cvs} role="img" aria-label="Pong play area" width={W} height={H}
             className="w-full rounded-lg block"
             style={{ border: '1px solid var(--border)' }}
-            onTouchMove={onTouch}
+            onPointerDown={onTouch}
+            onPointerMove={onTouch}
           />
           {phase === 'idle' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center rounded-lg"
@@ -226,6 +231,7 @@ export default function PongPage() {
           <p className="mt-2 text-center text-[6px]" style={{ color: 'var(--text-3)' }}>W/S or ↑↓ to move · First to {WIN} wins</p>
         )}
       </div>
+      </FullscreenStage>
 
       <GameLeaderboard game="pong" scoreLabel="pts" refreshKey={refreshKey} />
 

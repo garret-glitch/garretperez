@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import Link from 'next/link'
+import FullscreenStage from '@/components/FullscreenStage'
 
 /* ═══════════════════════════════════════════════════════════════════════
    SUNSET DRIFT — a fun-first arcade street racer.
@@ -1453,6 +1454,7 @@ export default function SunsetDrift() {
         .sd-title { font-family:"Press Start 2P",monospace; letter-spacing:2px; }
       `}</style>
 
+      <FullscreenStage mode="fit" aspect={VW / VH} maxWidth={900}>
       <div className="sd-wrap">
         <canvas ref={canvasRef} width={VW} role="img" aria-label="Sunset Drift race track" height={VH} className="sd-canvas" />
 
@@ -1561,6 +1563,7 @@ export default function SunsetDrift() {
         {/* touch controls */}
         {screen === 'playing' && isTouch && <TouchControls keysRef={keysRef} edgeRef={edgeRef} onPause={() => setPaused(v => !v)} />}
       </div>
+      </FullscreenStage>
 
       {/* controls help + back link */}
       {screen === 'menu' && (

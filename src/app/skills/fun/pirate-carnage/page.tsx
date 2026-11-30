@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import GameLeaderboard from '@/components/GameLeaderboard'
 import GodModeToggle, { useGodMode } from '@/components/GodModeToggle'
+import FullscreenStage from '@/components/FullscreenStage'
 
 /* ═══════════════════════════════════════════════════════════════════════
    PIRATE CARNAGE — Twisted Metal x Vampire Survivors on the ocean.
@@ -2193,6 +2194,7 @@ export default function PirateCarnage() {
         .pc-vol::-moz-range-track { height:12px; border-radius:6px; background:#2a2820; }
       `}</style>
 
+      <FullscreenStage mode="fit" aspect={VW / VH} maxWidth={960}>
       <div className="pc-wrap">
         <canvas ref={canvasRef} width={VW} role="img" aria-label="Pirate Carnage ocean battle" height={VH} className="pc-canvas" />
 
@@ -2343,6 +2345,7 @@ export default function PirateCarnage() {
           </div>
         )}
       </div>
+      </FullscreenStage>
 
       <p style={{ color: '#605848', fontSize: 12, fontFamily: 'Inter,sans-serif', textAlign: 'center', maxWidth: 640, lineHeight: 1.6 }}>
         Twisted Metal on the high seas — solo or <span style={{ color: '#c89b3c' }}>2-player local co-op</span>. Pick a ship, boost through the chaos, grab power-ups, and survive the boss gauntlet — the Kraken, the Leviathan, the Flying Dutchman, and finally <span style={{ color: '#c89b3c' }}>Poseidon</span> himself. Win to earn <span style={{ color: '#c89b3c' }}>+25 Fun XP</span>.

@@ -3,6 +3,7 @@ import { useRef, useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import GameLeaderboard from '@/components/GameLeaderboard'
 import GodModeToggle, { useGodMode } from '@/components/GodModeToggle'
+import FullscreenStage from '@/components/FullscreenStage'
 
 const CELL = 16
 const COLS = 24
@@ -25,7 +26,23 @@ function rndFood(snake: Pt[]): Pt {
   return p
 }
 
+function SnakePad({ onDir }: { onDir: (d: 'U' | 'D' | 'L' | 'R') => void }) {
+  const btn = (d: 'U' | 'D' | 'L' | 'R', ch: string, col: number, row: number) => (
+    <button key={d} aria-label={`Steer ${d}`} onPointerDown={e => { e.preventDefault(); onDir(d) }}
+      style={{ gridColumn: col, gridRow: row, width: 64, height: 64, borderRadius: 12, fontSize: 26,
+        background: 'rgba(200,155,60,0.22)', border: '2px solid rgba(200,155,60,0.75)', color: '#fff',
+        opacity: 0.6, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}>{ch}</button>
+  )
+  return (
+    <div style={{ position: 'absolute', left: 'max(14px, env(safe-area-inset-left))', bottom: 'max(14px, env(safe-area-inset-bottom))', zIndex: 15,
+      display: 'grid', gridTemplateColumns: 'repeat(3, 64px)', gridTemplateRows: 'repeat(2, 64px)', gap: 5 }}>
+      {btn('U', '▲', 2, 1)}{btn('L', '◀', 1, 2)}{btn('D', '▼', 2, 2)}{btn('R', '▶', 3, 2)}
+    </div>
+  )
+}
+
 export default function SnakePage() {
+  const swipe = useRef<{ x: number; y: number } | null>(null)
   const cvs = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<'idle' | 'play' | 'dead' | 'win'>('idle')
   const [score, setScore] = useState(0)
@@ -166,6 +183,8 @@ export default function SnakePage() {
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto">
+      <FullscreenStage mode="scale" baseWidth={560} controls={<SnakePad onDir={changeDir} />}>
+      {(fs) => (
       <div className="rp-card">
         <div className="flex items-center gap-2 mb-3">
           <span className="text-xl">🐍</span>
@@ -178,6 +197,16 @@ export default function SnakePage() {
           <canvas ref={cvs} role="img" aria-label="Snake play area" width={W} height={H}
             className="w-full rounded-lg block"
             style={{ border: '1px solid var(--border)' }}
+            onPointerDown={e => { if (e.pointerType !== 'mouse') swipe.current = { x: e.clientX, y: e.clientY } }}
+            onPointerMove={e => {
+              const a = swipe.current; if (!a || e.pointerType === 'mouse') return
+              const dx = e.clientX - a.x, dy = e.clientY - a.y
+              if (Math.hypot(dx, dy) < 22) return
+              changeDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U'))
+              swipe.current = { x: e.clientX, y: e.clientY }   // re-anchor so chained turns feel instant
+            }}
+            onPointerUp={() => { swipe.current = null }}
+            onPointerCancel={() => { swipe.current = null }}
           />
           {phase === 'idle' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center rounded-lg"
@@ -185,7 +214,7 @@ export default function SnakePage() {
               <div className="text-4xl mb-4">🐍</div>
               <button onClick={start} className="osrs-btn text-[8px] px-8 py-2">▶ Play Snake</button>
               <p className="mt-3 text-[6px] hidden sm:block" style={{ color: 'var(--text-3)' }}>WASD or Arrow Keys · Collect 10 coins to win</p>
-              <p className="mt-3 text-[6px] sm:hidden" style={{ color: 'var(--text-3)' }}>Use the D-pad · Collect 10 coins to win</p>
+              <p className="mt-3 text-[6px] sm:hidden" style={{ color: 'var(--text-3)' }}>Swipe or use the D-pad · Collect 10 coins to win</p>
             </div>
           )}
           {phase === 'dead' && (
@@ -214,7 +243,7 @@ export default function SnakePage() {
         )}
 
         {/* Mobile D-pad — only shown on small screens */}
-        {(phase === 'play' || phase === 'idle') && (
+        {!fs && (phase === 'play' || phase === 'idle') && (
           <div className="sm:hidden mt-4 flex flex-col items-center gap-1" style={{ userSelect: 'none' }}>
             <button onPointerDown={() => changeDir('U')}
               className="w-14 h-14 text-xl rounded border-2 flex items-center justify-center"
@@ -234,6 +263,8 @@ export default function SnakePage() {
           </div>
         )}
       </div>
+      )}
+      </FullscreenStage>
 
       <GameLeaderboard game="snake" scoreLabel="coins" refreshKey={refreshKey} />
 

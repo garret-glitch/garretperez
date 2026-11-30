@@ -3,6 +3,7 @@ import { useRef, useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import GameLeaderboard from '@/components/GameLeaderboard'
 import GodModeToggle, { useGodMode } from '@/components/GodModeToggle'
+import FullscreenStage from '@/components/FullscreenStage'
 
 const W = 400
 const H = 320
@@ -240,7 +241,15 @@ export default function BallGamePage() {
       </div>
 
       {/* Canvas */}
+      <FullscreenStage mode="fit" aspect={W / H}>
+      {(fs) => (
       <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', border: '1px solid #2a2820' }}>
+        {fs && phase === 'play' && (
+          <div style={{ position: 'absolute', top: 8, left: 10, zIndex: 5, display: 'flex', gap: 14, fontFamily: "'Press Start 2P', monospace", fontSize: 10, textShadow: '0 1px 3px #000' }}>
+            <span style={{ color: '#e63946' }}>{'❤'.repeat(lives) + '🖤'.repeat(Math.max(0, 3 - lives))}</span>
+            <span style={{ color: '#c89b3c' }}>{score}</span>
+          </div>
+        )}
         <canvas role="img" aria-label="Ball Game play area"
           ref={cvs}
           width={W}
@@ -269,6 +278,8 @@ export default function BallGamePage() {
           </div>
         )}
       </div>
+      )}
+      </FullscreenStage>
 
       {/* Live stats */}
       {phase === 'play' && (
