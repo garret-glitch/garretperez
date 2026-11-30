@@ -1243,8 +1243,69 @@ function renderDialogue(ctx: CanvasRenderingContext2D, g: GS) {
 }
 
 /* ═══════════════════════ COMPONENT ═══════════════════════ */
-const DPAD = ['', 'KeyW', '', 'KeyA', 'KeyS', 'KeyD', '', '', ''] as const
-const DPAD_ICON: Record<string, string> = { KeyW: '▲', KeyA: '◀', KeyS: '▼', KeyD: '▶' }
+type Dirs = { up: boolean; down: boolean; left: boolean; right: boolean }
+const NO_DIRS: Dirs = { up: false, down: false, left: false, right: false }
+
+/** Drag joystick — hold on the pad and slide; works alongside a second finger on SPRINT. */
+function Joystick({ onDirs, size }: { onDirs: (d: Dirs) => void; size: number }) {
+  const baseRef = useRef<HTMLDivElement>(null)
+  const idRef = useRef<number | null>(null)
+  const [knob, setKnob] = useState({ x: 0, y: 0 })
+
+  const update = (e: React.PointerEvent) => {
+    const el = baseRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    let dx = e.clientX - (r.left + r.width / 2)
+    let dy = e.clientY - (r.top + r.height / 2)
+    const max = r.width / 2
+    const d = Math.hypot(dx, dy)
+    if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max }
+    setKnob({ x: dx, y: dy })
+    const on = d > max * 0.28
+    onDirs({
+      left: on && dx < -d * 0.38, right: on && dx > d * 0.38,
+      up: on && dy < -d * 0.38,   down: on && dy > d * 0.38,
+    })
+  }
+  const end = (e: React.PointerEvent) => {
+    if (idRef.current !== e.pointerId) return
+    idRef.current = null
+    setKnob({ x: 0, y: 0 })
+    onDirs(NO_DIRS)
+  }
+
+  return (
+    <div
+      ref={baseRef}
+      role="group" aria-label="Movement joystick"
+      onPointerDown={e => {
+        e.preventDefault()
+        idRef.current = e.pointerId
+        try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
+        update(e)
+      }}
+      onPointerMove={e => { if (idRef.current === e.pointerId) update(e) }}
+      onPointerUp={end} onPointerCancel={end}
+      style={{
+        width: size, height: size, borderRadius: '50%', position: 'relative',
+        background: 'rgba(200,155,60,0.16)', border: '2px solid rgba(200,155,60,0.7)',
+        touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none',
+      }}
+    >
+      <span aria-hidden style={{ position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', color: 'rgba(255,255,255,0.35)', fontSize: size * 0.13, lineHeight: 1 }}>▲</span>
+      <span aria-hidden style={{ position: 'absolute', bottom: 6, left: '50%', transform: 'translateX(-50%)', color: 'rgba(255,255,255,0.35)', fontSize: size * 0.13, lineHeight: 1 }}>▼</span>
+      <span aria-hidden style={{ position: 'absolute', left: 6, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.35)', fontSize: size * 0.13, lineHeight: 1 }}>◀</span>
+      <span aria-hidden style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.35)', fontSize: size * 0.13, lineHeight: 1 }}>▶</span>
+      <div style={{
+        position: 'absolute', left: '50%', top: '50%', width: size * 0.4, height: size * 0.4,
+        marginLeft: -size * 0.2, marginTop: -size * 0.2, borderRadius: '50%',
+        background: 'rgba(200,155,60,0.7)', border: '2px solid rgba(255,230,160,0.9)',
+        transform: `translate(${knob.x}px, ${knob.y}px)`, pointerEvents: 'none',
+      }} />
+    </div>
+  )
+}
 
 export default function WineStockerRush() {
   const canvasRef   = useRef<HTMLCanvasElement>(null)
@@ -1263,6 +1324,9 @@ export default function WineStockerRush() {
   const stageRef    = useRef<HTMLDivElement | null>(null)   // canvas + overlays box
   const [uiScale, setUiScale] = useState(1)
   const [isFs, setIsFs] = useState(false)
+  const [pseudoFs, setPseudoFs] = useState(false)   // CSS fullscreen fallback (iPhone Safari has no element fullscreen)
+  const [isTouch, setIsTouch] = useState(false)
+  const [portrait, setPortrait] = useState(false)
   const [stageSize, setStageSize] = useState<{ w: number; h: number } | null>(null)
 
   const [screen, setScreen]   = useState<'menu' | 'playing' | 'gameover'>('menu')
@@ -1352,12 +1416,52 @@ export default function WineStockerRush() {
     // Audio (the click gesture unlocks the AudioContext on browsers that need it).
     Sfx.unlock(); Sfx.start(); Sfx.playMusic()
     // Go fullscreen for the duration of the shift (must run in the click gesture).
+    // Native Fullscreen API where it exists; otherwise (iPhone Safari) a CSS fixed overlay.
     const el = wrapRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> }) | null
-    if (el && !document.fullscreenElement) {
+    const d = document as Document & { webkitFullscreenElement?: Element }
+    if (el && !d.fullscreenElement && !d.webkitFullscreenElement) {
       const req = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el)
-      try { Promise.resolve(req?.()).catch(() => {}) } catch {}
+      if (req) {
+        try {
+          Promise.resolve(req())
+            .then(() => { try { (window.screen.orientation as any)?.lock?.('landscape')?.catch?.(() => {}) } catch {} })
+            .catch(() => setPseudoFs(true))
+        } catch { setPseudoFs(true) }
+      } else {
+        setPseudoFs(true)
+      }
     }
   }, [])
+
+  const exitFs = useCallback(() => {
+    const d = document as Document & { webkitExitFullscreen?: () => void; webkitFullscreenElement?: Element }
+    if (d.fullscreenElement || d.webkitFullscreenElement) {
+      try { Promise.resolve(d.exitFullscreen?.() ?? d.webkitExitFullscreen?.()).catch(() => {}) } catch {}
+    }
+    setPseudoFs(false)
+    try { window.screen.orientation?.unlock?.() } catch {}
+  }, [])
+
+  const quitToMenu = useCallback(() => {
+    touchRef.current.clear(); keysRef.current.clear()
+    Sfx.stopMusic()
+    setScreen('menu')
+  }, [])
+
+  useEffect(() => {
+    setIsTouch(window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)
+    const onTouch = () => setIsTouch(true)
+    window.addEventListener('touchstart', onTouch, { once: true, passive: true })
+    return () => window.removeEventListener('touchstart', onTouch)
+  }, [])
+
+  // While the CSS fullscreen overlay is up, stop the page behind it from scrolling.
+  useEffect(() => {
+    if (!pseudoFs) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [pseudoFs])
 
   // Restore the saved sound preference on mount.
   useEffect(() => {
@@ -1390,8 +1494,9 @@ export default function WineStockerRush() {
   // overlay text matched to the canvas at all times.
   useEffect(() => {
     const measure = () => {
-      const fs = !!(document.fullscreenElement || (document as any).webkitFullscreenElement)
+      const fs = pseudoFs || !!(document.fullscreenElement || (document as any).webkitFullscreenElement)
       setIsFs(fs)
+      setPortrait(window.innerHeight > window.innerWidth)
       if (fs && wrapRef.current) {
         const W = wrapRef.current.clientWidth
         const H = wrapRef.current.clientHeight
@@ -1410,21 +1515,20 @@ export default function WineStockerRush() {
     document.addEventListener('fullscreenchange', measure)
     document.addEventListener('webkitfullscreenchange', measure)
     window.addEventListener('resize', measure)
+    window.addEventListener('orientationchange', measure)
     return () => {
+      window.removeEventListener('orientationchange', measure)
       ro.disconnect()
       document.removeEventListener('fullscreenchange', measure)
       document.removeEventListener('webkitfullscreenchange', measure)
       window.removeEventListener('resize', measure)
     }
-  }, [])
+  }, [pseudoFs])
 
-  // Leave fullscreen when the shift ends so the leaderboard is visible again.
+  // Leave fullscreen whenever we're not mid-shift so the leaderboard / menu is visible again.
   useEffect(() => {
-    const d = document as Document & { webkitExitFullscreen?: () => void; webkitFullscreenElement?: Element }
-    if (screen === 'gameover' && (d.fullscreenElement || d.webkitFullscreenElement)) {
-      try { Promise.resolve(d.exitFullscreen?.() ?? d.webkitExitFullscreen?.()).catch(() => {}) } catch {}
-    }
-  }, [screen])
+    if (screen !== 'playing') exitFs()
+  }, [screen, exitFs])
 
   // RAF game loop
   useEffect(() => {
@@ -1479,15 +1583,22 @@ export default function WineStockerRush() {
     if (down) touchRef.current.add(key)
     else touchRef.current.delete(key)
   }
+  const setDirs = useCallback((d: Dirs) => {
+    const t = touchRef.current
+    const set = (k: string, on: boolean) => { if (on) t.add(k); else t.delete(k) }
+    set('KeyW', d.up); set('KeyS', d.down); set('KeyA', d.left); set('KeyD', d.right)
+  }, [])
+  const ctlSize = Math.round(Math.max(110, Math.min(170, (typeof window !== 'undefined' ? Math.min(window.innerWidth, window.innerHeight) : 400) * 0.36)))
 
   return (
     <div className="space-y-4">
       <div
         ref={wrapRef}
         style={isFs
-          ? { width: '100vw', height: '100vh', background: '#000',
+          ? { position: pseudoFs ? 'fixed' : 'relative', ...(pseudoFs ? { inset: 0, zIndex: 9999 } : { width: '100vw', height: '100vh' }),
+              background: '#000', touchAction: 'none', overscrollBehavior: 'none',
               display: 'flex', alignItems: 'center', justifyContent: 'center' }
-          : { width: '100%', maxWidth: 1280, margin: '0 auto' }}
+          : { position: 'relative', width: '100%', maxWidth: 1280, margin: '0 auto' }}
       >
        <div
          ref={stageRef}
@@ -1503,7 +1614,6 @@ export default function WineStockerRush() {
           width={CW}
           height={CH}
           onClick={handleCanvasClick}
-          onTouchEnd={handleCanvasClick}
           style={{
             display: 'block', width: '100%', height: isFs ? '100%' : 'auto',
             border: isFs ? 'none' : '2px solid var(--border)',
@@ -1514,7 +1624,7 @@ export default function WineStockerRush() {
         />
 
         {/* God Mode (super admins only) */}
-        <div style={{ position: 'absolute', top: 8, left: 8, zIndex: 60 }}><GodModeToggle /></div>
+        <div style={{ position: 'absolute', top: 8, left: 56, zIndex: 60 }}><GodModeToggle /></div>
 
         {/* ── Menu overlay (scaled to match the canvas) ── */}
         {screen === 'menu' && (
@@ -1677,54 +1787,6 @@ export default function WineStockerRush() {
           </div>
         )}
 
-        {/* ── On-screen controls (scale with the game so they read in fullscreen) ── */}
-        {screen === 'playing' && (
-          <div style={{
-            position: 'absolute', bottom: 14, left: 14,
-            transformOrigin: 'bottom left', transform: `scale(${Math.max(1, uiScale)})`,
-            display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, opacity: 0.93,
-          }}>
-            {/* Movement d-pad */}
-            <div style={{
-              display: 'grid', gridTemplateColumns: 'repeat(3, 48px)', gridTemplateRows: 'repeat(3, 48px)',
-              gap: 3,
-            }}>
-              {DPAD.map((k, i) => k ? (
-                <button key={i}
-                  style={{ background: 'rgba(200,155,60,0.42)', border: '2px solid rgba(200,155,60,0.85)', borderRadius: 8,
-                    color: '#fff', fontSize: 22, fontWeight: 800, cursor: 'pointer',
-                    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    WebkitUserSelect: 'none', userSelect: 'none', touchAction: 'none' }}
-                  onPointerDown={e => { e.preventDefault(); touchKey(k, true) }}
-                  onPointerUp={() => touchKey(k, false)}
-                  onPointerLeave={() => touchKey(k, false)}
-                >
-                  {DPAD_ICON[k]}
-                </button>
-              ) : <div key={i} />)}
-            </div>
-            {/* Sprint = SPACE bar, directly under the arrows */}
-            <button
-              style={{
-                width: 150, height: 52, padding: 0,
-                background: 'rgba(200,155,60,0.45)', border: '2px solid rgba(200,155,60,0.9)',
-                borderRadius: 12, color: '#fff',
-                fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-                cursor: 'pointer',
-                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
-                WebkitUserSelect: 'none', userSelect: 'none', touchAction: 'none',
-              }}
-              onPointerDown={e => { e.preventDefault(); touchKey('ShiftLeft', true) }}
-              onPointerUp={() => touchKey('ShiftLeft', false)}
-              onPointerLeave={() => touchKey('ShiftLeft', false)}
-            >
-              <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: 1 }}>⚡ SPRINT</span>
-              <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.85, letterSpacing: 1 }}>hold SPACE</span>
-            </button>
-          </div>
-        )}
-
         {/* Sound toggle — top-right, on every screen, scales with the game */}
         <button
           onClick={toggleSound}
@@ -1743,6 +1805,51 @@ export default function WineStockerRush() {
           {soundOn ? '🔊' : '🔇'}
         </button>
        </div>
+
+        {/* Quit shift — only while playing */}
+        {screen === 'playing' && (
+          <button onClick={quitToMenu} aria-label="Quit to menu"
+            style={{ position: 'absolute', top: 'max(8px, env(safe-area-inset-top))', left: 'max(8px, env(safe-area-inset-left))', zIndex: 80,
+              width: 40, height: 40, borderRadius: 8, padding: 0, fontSize: 18, lineHeight: 1,
+              background: 'rgba(8,8,20,0.72)', border: '1px solid rgba(200,155,60,0.55)', color: '#C89B3C' }}>
+            ✕
+          </button>
+        )}
+
+        {/* Rotate hint on phones held upright */}
+        {screen === 'playing' && isFs && isTouch && portrait && (
+          <div aria-live="polite" style={{ position: 'absolute', top: 'max(10px, env(safe-area-inset-top))', left: '50%', transform: 'translateX(-50%)',
+            zIndex: 80, padding: '6px 12px', borderRadius: 999, pointerEvents: 'none', whiteSpace: 'nowrap',
+            background: 'rgba(8,8,20,0.8)', border: '1px solid rgba(200,155,60,0.55)', color: '#C89B3C', fontSize: 11 }}>
+            ↻ Rotate your phone for a bigger view
+          </div>
+        )}
+
+        {/* Touch controls — pinned to the screen corners (the letterbox margins in landscape) */}
+        {screen === 'playing' && isTouch && (
+          <>
+            <div style={{ position: 'absolute', left: 'max(16px, env(safe-area-inset-left))', bottom: 'max(16px, env(safe-area-inset-bottom))', zIndex: 70 }}>
+              <Joystick onDirs={setDirs} size={ctlSize} />
+            </div>
+            <button
+              aria-label="Sprint (hold)"
+              style={{
+                position: 'absolute', right: 'max(16px, env(safe-area-inset-right))', bottom: 'max(16px, env(safe-area-inset-bottom))', zIndex: 70,
+                width: ctlSize * 0.72, height: ctlSize * 0.72, borderRadius: '50%', padding: 0,
+                background: 'rgba(200,155,60,0.35)', border: '2px solid rgba(200,155,60,0.9)', color: '#fff',
+                fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', fontWeight: 800,
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
+                WebkitUserSelect: 'none', userSelect: 'none', touchAction: 'none',
+              }}
+              onPointerDown={e => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}; touchKey('ShiftLeft', true) }}
+              onPointerUp={() => touchKey('ShiftLeft', false)}
+              onPointerCancel={() => touchKey('ShiftLeft', false)}
+            >
+              <span style={{ fontSize: ctlSize * 0.2 }}>⚡</span>
+              <span style={{ fontSize: ctlSize * 0.1, letterSpacing: 1 }}>SPRINT</span>
+            </button>
+          </>
+        )}
       </div>
 
       {(screen === 'menu' || screen === 'gameover') && (
