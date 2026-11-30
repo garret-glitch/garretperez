@@ -241,6 +241,7 @@ function FeaturedGameCard({
 
         {/* Description */}
         <p className="body-text" style={{ fontSize: 12, color: 'rgba(218,190,152,0.88)', margin: 0, lineHeight: 1.65 }}>{game.desc}</p>
+        <div className="body-text" style={{ fontSize: 10.5, color: 'rgba(200,170,130,0.6)', letterSpacing: '0.04em' }}>Designed by Garret</div>
 
         {/* Chips */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
@@ -420,6 +421,7 @@ function SortableGameCard({
         <div className="text-[9px] font-bold mb-0.5" style={{ color: '#e8e4d8' }}>{game.title}</div>
         <div className="text-[6px] mb-1 body-text" style={{ color: 'rgba(160,152,128,0.7)' }}>{game.desc}</div>
         <div className="text-[6px] font-bold" style={{ color: game.glow }}>{game.xp}</div>
+        <div className="text-[5px] mt-1 body-text" style={{ color: 'rgba(160,152,128,0.6)', letterSpacing: '0.04em' }}>Designed by Garret</div>
       </div>
     </>
   )
