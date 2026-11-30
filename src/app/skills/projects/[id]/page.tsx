@@ -26,6 +26,24 @@ interface ProjectSpecs {
   currentStatus?: string[]
 }
 
+export async function generateMetadata({ params }: Props) {
+  try {
+    const p = await (prisma as any).project.findUnique({
+      where: { id: params.id },
+      select: { title: true, desc: true },
+    })
+    if (p) {
+      const description = (p.desc as string) || 'A project by Garret Perez.'
+      return {
+        title: `${p.title} | Garret's World`,
+        description,
+        openGraph: { title: p.title as string, description },
+      }
+    }
+  } catch { /* DB not configured */ }
+  return { title: "Project | Garret's World" }
+}
+
 export default async function ProjectDetailPage({ params }: Props) {
   const session = await auth()
   const isAdmin = session?.user?.role === 'ADMIN'

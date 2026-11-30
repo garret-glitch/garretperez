@@ -15,9 +15,27 @@ import AdminFloatingBar from '@/components/AdminFloatingBar'
 import XpTracker from '@/components/XpTracker'
 import XpToast from '@/components/XpToast'
 
+const FONTS_URL =
+  'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600;700&family=Cinzel:wght@400;600;700;900&family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Rajdhani:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700&display=swap'
+
+const DESCRIPTION = 'Sales professional, builder, creator — personal hub and community platform.'
+
 export const metadata: Metadata = {
+  metadataBase: new URL('https://www.garretperez.com'),
   title: 'Garret Perez',
-  description: 'Sales professional, builder, creator — personal hub and community platform.',
+  description: DESCRIPTION,
+  openGraph: {
+    type: 'website',
+    siteName: "Garret's World",
+    title: 'Garret Perez',
+    description: DESCRIPTION,
+    url: '/',
+    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Garret Perez — Garret’s World' }],
+  },
+  twitter: {
+    card: 'summary_large_image', title: 'Garret Perez', description: DESCRIPTION,
+    images: ['/og.png'],
+  },
 }
 
 export default async function RootLayout({
@@ -29,6 +47,11 @@ export default async function RootLayout({
 
   return (
     <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href={FONTS_URL} />
+      </head>
       <body>
         <SessionProvider session={session}>
           <XpTracker />
