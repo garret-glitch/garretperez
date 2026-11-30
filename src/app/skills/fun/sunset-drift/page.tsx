@@ -1454,7 +1454,7 @@ export default function SunsetDrift() {
       `}</style>
 
       <div className="sd-wrap">
-        <canvas ref={canvasRef} width={VW} height={VH} className="sd-canvas" />
+        <canvas ref={canvasRef} width={VW} role="img" aria-label="Sunset Drift race track" height={VH} className="sd-canvas" />
 
         {/* ── MENU ── */}
         {screen === 'menu' && (

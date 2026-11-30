@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 
@@ -10,6 +10,8 @@ export default function RegisterPage() {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [website, setWebsite] = useState('') // honeypot — real users never see or fill this
+  const startedAt = useRef(Date.now())
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -23,13 +25,13 @@ export default function RegisterPage() {
     const res = await fetch('/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, website, formStartedAt: startedAt.current }),
     })
 
     if (res.ok) {
       router.push('/login')
     } else {
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       setError(data.error || 'Registration failed.')
       setLoading(false)
     }
@@ -41,8 +43,12 @@ export default function RegisterPage() {
         <form onSubmit={handleSubmit} className="osrs-panel rounded-xl space-y-4">
           <h1 className="text-[11px] font-bold text-center" style={{ color: 'var(--gold)' }}>⚔ Create Account</h1>
           <p className="text-[7px] text-center" style={{ color: 'var(--text-2)' }}>Everything is free!</p>
+          <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+            <label>Website<input tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} /></label>
+          </div>
           <input
             className="osrs-input"
+            aria-label="Username"
             placeholder="Username (3–20 chars)"
             value={username}
             onChange={e => setUsername(e.target.value)}

@@ -13,7 +13,7 @@ export async function POST(req: Request) {
 
   try {
     const { postId, body } = await req.json()
-    if (!postId || !body?.trim()) {
+    if (!postId || typeof postId !== 'string' || typeof body !== 'string' || !body.trim() || body.length > 2000) {
       return NextResponse.json({ error: 'Missing required fields.' }, { status: 400 })
     }
 

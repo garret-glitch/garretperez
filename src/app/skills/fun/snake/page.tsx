@@ -175,7 +175,7 @@ export default function SnakePage() {
         <div className="flex justify-end mb-2"><GodModeToggle /></div>
 
         <div className="relative">
-          <canvas ref={cvs} width={W} height={H}
+          <canvas ref={cvs} role="img" aria-label="Snake play area" width={W} height={H}
             className="w-full rounded-lg block"
             style={{ border: '1px solid var(--border)' }}
           />

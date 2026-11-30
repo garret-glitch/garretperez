@@ -321,7 +321,7 @@ export default function DragBallPage() {
 
       {/* Canvas */}
       <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', border: '1px solid #2a2820' }}>
-        <canvas
+        <canvas role="img" aria-label="Drag Ball play area"
           ref={cvs}
           width={W}
           height={H}

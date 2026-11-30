@@ -2,14 +2,25 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { SkillType } from '@prisma/client'
+import { clientIp, limitOr429 } from '@/lib/rate-limit'
 
 const ALL_SKILLS = Object.values(SkillType)
 
 export async function POST(req: Request) {
-  try {
-    const { username, password } = await req.json()
+  // 5 sign-ups per IP per hour
+  const limited = limitOr429('register', clientIp(req), 5, 3600)
+  if (limited) return limited
 
-    if (!username || !password) {
+  try {
+    const { username, password, website, formStartedAt } = await req.json()
+
+    // Bot traps: hidden honeypot field must be empty, and a human can't fill the form in <2s.
+    // Pretend success so bots don't learn what tripped them.
+    if (website || (typeof formStartedAt === 'number' && Date.now() - formStartedAt < 2000)) {
+      return NextResponse.json({ success: true })
+    }
+
+    if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
       return NextResponse.json({ error: 'Username and password required.' }, { status: 400 })
     }
     if (username.length < 3 || username.length > 20) {
@@ -17,6 +28,9 @@ export async function POST(req: Request) {
     }
     if (!/^[a-zA-Z0-9_]+$/.test(username)) {
       return NextResponse.json({ error: 'Username: letters, numbers, underscores only.' }, { status: 400 })
+    }
+    if (password.length > 200) {
+      return NextResponse.json({ error: 'Password is too long.' }, { status: 400 })
     }
     if (password.length < 8) {
       return NextResponse.json({ error: 'Password must be at least 8 characters.' }, { status: 400 })

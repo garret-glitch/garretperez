@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { limitOr429 } from '@/lib/rate-limit'
 
 // Record a Boss Hunter fastest-kill run (boss 0-3). Users may submit many runs per boss.
 export async function POST(req: Request) {
@@ -12,6 +13,9 @@ export async function POST(req: Request) {
   if (session.user.superAdmin) {
     return NextResponse.json({ success: false, skipped: 'superadmin' })
   }
+
+  const limited = limitOr429('boss-run', session.user.id, 1, 15) ?? limitOr429('boss-run-hr', session.user.id, 40, 3600)
+  if (limited) return limited
 
   const body = await req.json().catch(() => null)
   const boss = body?.boss

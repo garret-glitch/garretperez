@@ -16,6 +16,16 @@ export async function POST(req: Request) {
   try {
     const { skill, title, body, imageUrl } = await req.json()
 
+    if (typeof title !== 'string' || typeof body !== 'string') {
+      return NextResponse.json({ error: 'Missing required fields.' }, { status: 400 })
+    }
+    if (body.length > 10_000) {
+      return NextResponse.json({ error: 'Post is too long (10,000 characters max).' }, { status: 400 })
+    }
+    // only https links or small embedded images — never javascript:/data:text URLs
+    if (imageUrl && !(typeof imageUrl === 'string' && (/^https:\/\//.test(imageUrl) || (/^data:image\/(png|jpe?g|gif|webp);base64,/.test(imageUrl) && imageUrl.length < 2_800_000)))) {
+      return NextResponse.json({ error: 'Invalid image.' }, { status: 400 })
+    }
     if (!skill || !title?.trim() || !body?.trim()) {
       return NextResponse.json({ error: 'Missing required fields.' }, { status: 400 })
     }

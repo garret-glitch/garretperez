@@ -61,6 +61,7 @@ export default async function RootLayout({
             background: 'var(--bg-page)',
             paddingTop: session?.user?.role === 'ADMIN' ? 38 : 0,
           }}>
+            <a href="#main-content" className="skip-link">Skip to main content</a>
             <SiteHeader />
             <div className="flex flex-1 min-h-0">
               {/* Sidebar — hidden on mobile, shown on md+ */}
@@ -68,7 +69,7 @@ export default async function RootLayout({
                 <SkillsPanel />
               </div>
 
-              <main className="flex-1 min-w-0 px-4 py-4 sm:px-5 sm:py-5">
+              <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 px-4 py-4 sm:px-5 sm:py-5" style={{ outline: 'none' }}>
                 {children}
               </main>
             </div>

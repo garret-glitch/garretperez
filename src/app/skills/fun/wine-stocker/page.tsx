@@ -1498,7 +1498,7 @@ export default function WineStockerRush() {
              : { width: '100%' }),
          }}
        >
-        <canvas
+        <canvas role="img" aria-label="Wine Stocker Rush play area"
           ref={canvasRef}
           width={CW}
           height={CH}

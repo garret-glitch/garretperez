@@ -2194,7 +2194,7 @@ export default function PirateCarnage() {
       `}</style>
 
       <div className="pc-wrap">
-        <canvas ref={canvasRef} width={VW} height={VH} className="pc-canvas" />
+        <canvas ref={canvasRef} width={VW} role="img" aria-label="Pirate Carnage ocean battle" height={VH} className="pc-canvas" />
 
         {/* MENU */}
         {screen === 'menu' && (

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { limitOr429 } from '@/lib/rate-limit'
+import { SCORE_RULES, validateScore } from '@/lib/score-rules'
 
 const LOWER_IS_BETTER = new Set(['matching'])
 
@@ -21,6 +23,15 @@ export async function POST(req: Request) {
 
   const { game, score } = body
   const userId = session.user.id
+
+  const bad = validateScore(game, score)
+  if (bad) return NextResponse.json({ error: bad }, { status: 400 })
+
+  // overall cap per user, plus a minimum gap between submissions for the same game
+  const limited =
+    limitOr429('score', userId, 60, 600) ??
+    limitOr429(`score:${game}`, userId, 1, SCORE_RULES[game].minIntervalSec)
+  if (limited) return limited
 
   try {
     const existing = await (prisma as any).gameBest.findUnique({

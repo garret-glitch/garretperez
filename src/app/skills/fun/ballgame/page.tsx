@@ -241,7 +241,7 @@ export default function BallGamePage() {
 
       {/* Canvas */}
       <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', border: '1px solid #2a2820' }}>
-        <canvas
+        <canvas role="img" aria-label="Ball Game play area"
           ref={cvs}
           width={W}
           height={H}

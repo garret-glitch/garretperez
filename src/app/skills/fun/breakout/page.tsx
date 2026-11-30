@@ -176,7 +176,7 @@ export default function BreakoutPage() {
         <div className="flex justify-end mb-2"><GodModeToggle /></div>
 
         <div className="relative">
-          <canvas ref={cvs} width={W} height={H}
+          <canvas ref={cvs} role="img" aria-label="Breakout play area" width={W} height={H}
             className="w-full rounded-lg block cursor-none"
             style={{ border: '1px solid var(--border)' }}
             onMouseMove={e => movePad(e.clientX)}

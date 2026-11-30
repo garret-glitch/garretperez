@@ -5602,7 +5602,7 @@ export default function BossHunter() {
         .bh-canvas{display:block;cursor:crosshair;width:auto;height:auto;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain;}
       `}</style>
       <div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',lineHeight:0}}>
-        <canvas ref={canvasRef} width={CW} height={CH} className="bh-canvas" />
+        <canvas ref={canvasRef} width={CW} role="img" aria-label="Boss Hunter battle arena" height={CH} className="bh-canvas" />
       </div>
       <div style={{position:'absolute',top:8,right:8,display:'flex',gap:6,zIndex:1}}>
         <GodModeToggle style={{ fontSize: 7, padding: '4px 10px' }} />
