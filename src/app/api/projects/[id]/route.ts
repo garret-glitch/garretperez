@@ -28,10 +28,11 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
 
   try {
     const body = await req.json()
-    const { tasks, images, status } = body as {
+    const { tasks, images, status, progress } = body as {
       tasks?: string
       images?: string
       status?: string
+      progress?: number
     }
 
     const updateData: Record<string, unknown> = {}
@@ -43,6 +44,13 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       const total = parsedTasks.length
       const done = parsedTasks.filter((t) => t.done).length
       updateData.progress = total > 0 ? Math.round((done / total) * 100) : 0
+    }
+
+    // Manual override by an admin (wins over the task-derived value)
+    if (progress !== undefined) {
+      const n = Number(progress)
+      if (!Number.isFinite(n)) return NextResponse.json({ error: 'Invalid progress' }, { status: 400 })
+      updateData.progress = Math.min(100, Math.max(0, Math.round(n)))
     }
 
     if (images !== undefined) {

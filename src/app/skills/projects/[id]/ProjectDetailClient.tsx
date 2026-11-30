@@ -90,7 +90,11 @@ export default function ProjectDetailClient({
 
   const totalTasks = tasks.length
   const doneTasks = tasks.filter((t) => t.done).length
-  const computedProgress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : project.progress
+  const [progress, setProgress] = useState<number>(
+    totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : project.progress
+  )
+  const [progressInput, setProgressInput] = useState<string>(String(progress))
+  const [progressMsg, setProgressMsg] = useState('')
 
   const isCompleted = project.status === 'completed'
 
@@ -99,6 +103,9 @@ export default function ProjectDetailClient({
       t.id === taskId ? { ...t, done: !t.done } : t
     )
     setTasks(updated)
+    const newPct = Math.round((updated.filter((t) => t.done).length / updated.length) * 100)
+    setProgress(newPct)
+    setProgressInput(String(newPct))
     setSaving(true)
     try {
       await fetch(`/api/projects/${project.id}`, {
@@ -108,6 +115,28 @@ export default function ProjectDetailClient({
       })
     } catch (err) {
       console.error('Failed to save task toggle:', err)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveProgress() {
+    const n = Math.min(100, Math.max(0, Math.round(Number(progressInput))))
+    if (!Number.isFinite(n)) return
+    setSaving(true)
+    setProgressMsg('')
+    try {
+      const res = await fetch(`/api/projects/${project.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ progress: n }),
+      })
+      if (!res.ok) throw new Error('save failed')
+      setProgress(n)
+      setProgressInput(String(n))
+      setProgressMsg('Saved')
+    } catch {
+      setProgressMsg('Could not save')
     } finally {
       setSaving(false)
     }
@@ -246,7 +275,7 @@ export default function ProjectDetailClient({
         </div>
 
         {/* Overall progress */}
-        {totalTasks > 0 && (
+        {(
           <div style={{ marginTop: 20 }}>
             <div
               style={{
@@ -256,7 +285,7 @@ export default function ProjectDetailClient({
                 marginBottom: 8,
               }}
             >
-              {doneTasks} / {totalTasks} tasks complete
+              {totalTasks > 0 ? `${doneTasks} / ${totalTasks} tasks complete` : 'Progress'}
             </div>
             <div
               style={{
@@ -270,7 +299,7 @@ export default function ProjectDetailClient({
               <div
                 style={{
                   height: '100%',
-                  width: `${computedProgress}%`,
+                  width: `${progress}%`,
                   background: 'linear-gradient(90deg, #9a7428, #c89b3c)',
                   borderRadius: 6,
                   transition: 'width 0.4s ease',
@@ -294,8 +323,37 @@ export default function ProjectDetailClient({
               className="body-text"
               style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 5, textAlign: 'right' }}
             >
-              {computedProgress}% complete
+              {progress}% complete
             </div>
+            {isAdmin && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                <label htmlFor="progress-input" className="body-text" style={{ fontSize: 12, color: 'var(--text-3)' }}>
+                  Set % complete
+                </label>
+                <input
+                  id="progress-input"
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={progressInput}
+                  onChange={(e) => { setProgressInput(e.target.value); setProgressMsg('') }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleSaveProgress() }}
+                  className="osrs-input body-text"
+                  style={{ width: 80 }}
+                />
+                <button
+                  onClick={handleSaveProgress}
+                  disabled={saving}
+                  className="osrs-btn"
+                  style={{ fontSize: 8, padding: '8px 14px', cursor: 'pointer', fontFamily: "'Press Start 2P', monospace" }}
+                >
+                  Save
+                </button>
+                {progressMsg && (
+                  <span className="body-text" style={{ fontSize: 12, color: 'var(--gold)' }}>{progressMsg}</span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

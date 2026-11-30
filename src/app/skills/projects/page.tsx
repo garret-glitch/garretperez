@@ -109,6 +109,8 @@ export default async function ProjectsPage() {
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+            gridAutoRows: '1fr',
+            alignItems: 'stretch',
             gap: 20,
           }}
         >
@@ -135,13 +137,16 @@ export default async function ProjectsPage() {
               <Link
                 key={project.id}
                 href={`/skills/projects/${project.id}`}
-                style={{ textDecoration: 'none', display: 'block' }}
+                style={{ textDecoration: 'none', display: 'block', height: '100%' }}
               >
                 <div
                   className="rp-card group cursor-pointer transition-all duration-200 hover:border-[rgba(200,155,60,0.45)] hover:shadow-[0_0_18px_rgba(200,155,60,0.12)]"
                   style={{
                     overflow: 'hidden',
                     borderRadius: 12,
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
                   }}
                 >
                   {/* Cover image / placeholder */}
@@ -205,7 +210,7 @@ export default async function ProjectsPage() {
                   </div>
 
                   {/* Card body */}
-                  <div style={{ padding: 16 }}>
+                  <div style={{ padding: 16, flex: 1, display: 'flex', flexDirection: 'column' }}>
                     {/* Icon + Title */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <span style={{ fontSize: 24, flexShrink: 0 }}>{project.icon}</span>
@@ -236,19 +241,20 @@ export default async function ProjectsPage() {
                         WebkitBoxOrient: 'vertical',
                         overflow: 'hidden',
                         lineHeight: 1.5,
+                        minHeight: 39,
                       }}
                     >
                       {project.desc}
                     </p>
 
                     {/* Progress bar */}
-                    {totalTasks > 0 && (
+                    {(
                       <div style={{ marginTop: 12 }}>
                         <div
                           className="body-text"
                           style={{ fontSize: 11, color: 'var(--text-3)', marginBottom: 5 }}
                         >
-                          {doneTasks} / {totalTasks} tasks complete
+                          {totalTasks > 0 ? `${doneTasks} / ${totalTasks} tasks complete \u00b7 ${project.progress}%` : `${project.progress}% complete`}
                         </div>
                         <div
                           style={{
@@ -273,8 +279,8 @@ export default async function ProjectsPage() {
                     )}
 
                     {/* Priority summary chips */}
-                    {tasks.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                    {(
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10, minHeight: 24, alignContent: 'flex-start' }}>
                         {([1, 2, 3, 4] as const).map((p) => {
                           const count = priorityCounts[p]
                           if (!count) return null
@@ -303,7 +309,7 @@ export default async function ProjectsPage() {
                     )}
 
                     {/* View Build link */}
-                    <div style={{ marginTop: 14, textAlign: 'right' }}>
+                    <div style={{ marginTop: 'auto', paddingTop: 14, textAlign: 'right' }}>
                       <span
                         style={{
                           fontFamily: "'Press Start 2P', monospace",
