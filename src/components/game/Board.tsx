@@ -111,14 +111,23 @@ export default function Board({ puzzle, settings, onWin, onMovesChange, onConnec
   // Responsive cell size
   useEffect(() => {
     function measure() {
-      const vw = window.innerWidth
-      const vh = window.innerHeight
-      const boardPx = Math.min(vw - 32, vh - 220, 520)
-      setCellSize(Math.floor(boardPx / puzzle.size))
+      const vv = window.visualViewport
+      const vw = vv?.width ?? window.innerWidth
+      const vh = vv?.height ?? window.innerHeight
+      // header + stats + progress + buttons + hints take ~300px. On short (landscape) phones the
+      // page scrolls instead of shrinking the board below a playable size.
+      const boardPx = Math.max(Math.min(vw - 20, vh - 300, 520), Math.min(vw - 20, 300))
+      setCellSize(Math.max(24, Math.floor(boardPx / puzzle.size)))
     }
     measure()
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+    window.addEventListener('orientationchange', measure)
+    window.visualViewport?.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('orientationchange', measure)
+      window.visualViewport?.removeEventListener('resize', measure)
+    }
   }, [puzzle.size])
 
   // Keyboard: Ctrl+Z = undo
@@ -161,16 +170,34 @@ export default function Board({ puzzle, settings, onWin, onMovesChange, onConnec
   }
 
   function onPointerMove(e: React.PointerEvent) {
-    if (!isDrawing) return
+    if (!isDrawing || !state.activeColor) return
     const cell = cellFromEvent(e)
     if (!cell) return
-    // Detect: trying to enter another color's endpoint
-    const ep = isEndpoint(puzzle, cell[0], cell[1])
-    if (ep && ep.color !== state.activeColor) {
-      triggerBadMove()
-      return
+    const path = state.paths[state.activeColor] ?? []
+    const last = path[path.length - 1]
+    if (!last) return
+
+    // A fast finger swipe jumps several cells between events. The engine only accepts adjacent
+    // cells, so walk the gap one cell at a time instead of dropping the stroke.
+    const steps: [number, number][] = []
+    const backIdx = path.findIndex(([r, c]) => r === cell[0] && c === cell[1])
+    if (backIdx !== -1) {
+      for (let i = path.length - 2; i >= backIdx; i--) steps.push([path[i][0], path[i][1]])   // retrace along the path
+    } else {
+      let r = last[0], c = last[1]
+      let guard = puzzle.size * 2
+      while ((r !== cell[0] || c !== cell[1]) && guard-- > 0) {
+        const dr = cell[0] - r, dc = cell[1] - c
+        if (Math.abs(dr) >= Math.abs(dc)) r += Math.sign(dr); else c += Math.sign(dc)
+        steps.push([r, c])
+      }
     }
-    dispatch({ type: 'EXTEND', row: cell[0], col: cell[1] })
+
+    for (const [r, c] of steps) {
+      const ep = isEndpoint(puzzle, r, c)
+      if (ep && ep.color !== state.activeColor) { triggerBadMove(); return }   // can't enter another color's dot
+      dispatch({ type: 'EXTEND', row: r, col: c })
+    }
   }
 
   function onPointerUp() { dispatch({ type: 'END' }) }
@@ -302,7 +329,8 @@ export default function Board({ puzzle, settings, onWin, onMovesChange, onConnec
           boxShadow: isDark
             ? '0 0 0 2px #1f1f35, 0 8px 40px rgba(0,0,0,0.7)'
             : '0 0 0 2px #d0ccc0, 0 8px 24px rgba(0,0,0,0.15)',
-          touchAction: 'none',
+          touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
+          WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent',
           cursor: isDrawing ? 'crosshair' : 'default',
           ...(state.won
             ? { boxShadow: `0 0 0 3px ${gold}, 0 0 50px rgba(200,155,60,0.5)`, transition: 'box-shadow 0.4s ease' }
@@ -312,7 +340,9 @@ export default function Board({ puzzle, settings, onWin, onMovesChange, onConnec
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
+        onContextMenu={e => e.preventDefault()}
       >
         {/* Grid cells */}
         {Array.from({ length: puzzle.size }, (_, r) =>
@@ -347,7 +377,7 @@ export default function Board({ puzzle, settings, onWin, onMovesChange, onConnec
       </div>
 
       {/* Controls */}
-      <div style={{ display: 'flex', gap: 10 }}>
+      <div style={{ display: 'flex', gap: 12 }}>
         <button
           onClick={() => dispatch({ type: 'UNDO' })}
           disabled={state.history.length === 0}
@@ -366,7 +396,7 @@ export default function Board({ puzzle, settings, onWin, onMovesChange, onConnec
 
 function ctrlBtn(dark: boolean, disabled: boolean): React.CSSProperties {
   return {
-    padding: '9px 18px',
+    padding: '12px 22px', minHeight: 46, touchAction: 'manipulation',
     background: dark ? '#1a1a2e' : '#e0dbd0',
     border: `1px solid ${dark ? '#2a2a42' : '#c8c4b8'}`,
     borderRadius: 8,

@@ -194,7 +194,7 @@ export default function LuminaGame() {
     setSavedRank(rank)
     setWinData({ moves: m, elapsed: e, base, timeBonus, moveBonus, score, stars, isNewHighScore: isNewHS })
     setScreen('win')
-  }, [puzzle, isZen, settings.sound, session])
+  }, [puzzle, isZen, mode, settings.sound, session])
 
   const handleMovesChange = useCallback((n: number) => setMoves(n), [])
 
@@ -253,7 +253,7 @@ export default function LuminaGame() {
         <style>{ANIM_CSS}</style>
         {tutorialOverlay}{howToPlayOverlay}{settingsOverlay}
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, padding: '20px 20px 32px', maxWidth: 420, margin: '0 auto', width: '100%' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, padding: '20px 16px 32px', maxWidth: 420, margin: '0 auto', width: '100%' }}>
           {/* Logo */}
           <div style={{ textAlign: 'center', marginBottom: 4 }}>
             <div style={{ fontSize: 38, marginBottom: 6, filter: `drop-shadow(0 0 12px ${gold}80)` }}>✦</div>
@@ -278,15 +278,15 @@ export default function LuminaGame() {
           <div style={{ width: '100%', height: 1, background: border, margin: '18px 0' }} />
 
           <div style={{ display: 'flex', gap: 8, width: '100%', marginBottom: 8 }}>
-            <button onClick={() => setScreen('highscores')} style={{ flex: 1, ...outlineBtn(isDark, gold, border, text2), fontSize: 8 }}>
+            <button onClick={() => setScreen('highscores')} style={{ flex: 1, ...outlineBtn(isDark, gold, border, text2), fontSize: 8, minHeight: 46 }}>
               🏆 Scores
             </button>
-            <button onClick={() => setShowHowToPlay(true)} style={{ flex: 1, ...outlineBtn(isDark, border, border, text2), fontSize: 8 }}>
+            <button onClick={() => setShowHowToPlay(true)} style={{ flex: 1, ...outlineBtn(isDark, border, border, text2), fontSize: 8, minHeight: 46 }}>
               ? How to Play
             </button>
           </div>
 
-          <button onClick={() => setShowSettings(true)} style={{ ...outlineBtn(isDark, border, border, text2), width: '100%', fontSize: 8 }}>
+          <button onClick={() => setShowSettings(true)} style={{ ...outlineBtn(isDark, border, border, text2), width: '100%', fontSize: 8, minHeight: 46 }}>
             ⚙ Settings
           </button>
 
@@ -443,14 +443,14 @@ export default function LuminaGame() {
         {/* ── Header ── */}
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '10px 16px', maxWidth: 520, margin: '0 auto', width: '100%',
-          boxSizing: 'border-box',
+          padding: '8px 12px', maxWidth: 520, margin: '0 auto', width: '100%',
+          boxSizing: 'border-box', gap: 8,
         }}>
-          <button onClick={() => setScreen('menu')} style={{ background: 'none', border: 'none', color: text2, fontFamily: "'Press Start 2P', monospace", fontSize: 8, cursor: 'pointer', padding: '4px 0' }}>
+          <button onClick={() => setScreen('menu')} style={{ background: 'none', border: 'none', color: text2, fontFamily: "'Press Start 2P', monospace", fontSize: 8, cursor: 'pointer', padding: '12px 6px', minHeight: 44, flexShrink: 0 }}>
             ← Menu
           </button>
 
-          <div style={{ textAlign: 'center' }}>
+          <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 8, color: gold }}>
               {MODE_LABELS[mode]} {puzzleLabel}
             </div>
@@ -462,24 +462,24 @@ export default function LuminaGame() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
             <button
               onClick={() => setShowHowToPlay(true)}
-              title="How to Play"
-              style={{ background: 'none', border: `1px solid ${border}`, borderRadius: 6, color: text2, width: 28, height: 28, cursor: 'pointer', fontFamily: "'Press Start 2P', monospace", fontSize: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              title="How to Play" aria-label="How to play"
+              style={{ background: 'none', border: `1px solid ${border}`, borderRadius: 8, color: text2, width: 40, height: 40, cursor: 'pointer', fontFamily: "'Press Start 2P', monospace", fontSize: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             >?</button>
             <button
               onClick={() => updateSetting('sound', !settings.sound)}
-              title={settings.sound ? 'Mute' : 'Unmute'}
-              style={{ background: 'none', border: `1px solid ${border}`, borderRadius: 6, color: text2, width: 28, height: 28, cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              title={settings.sound ? 'Mute' : 'Unmute'} aria-label={settings.sound ? 'Mute' : 'Unmute'}
+              style={{ background: 'none', border: `1px solid ${border}`, borderRadius: 8, color: text2, width: 40, height: 40, cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             >{settings.sound ? '🔊' : '🔇'}</button>
           </div>
         </div>
 
         {/* ── Stats bar ── */}
         <div style={{
-          display: 'flex', justifyContent: 'center', gap: 16,
-          padding: '0 16px 10px', maxWidth: 520, margin: '0 auto', width: '100%',
+          display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap',
+          padding: '0 12px 10px', maxWidth: 520, margin: '0 auto', width: '100%',
           boxSizing: 'border-box',
         }}>
           {!isZen && (
@@ -492,7 +492,7 @@ export default function LuminaGame() {
         </div>
 
         {/* ── Board ── */}
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '0 16px 12px' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '0 8px 12px' }}>
           <Board
             puzzle={puzzle}
             settings={settings}
@@ -529,15 +529,15 @@ export default function LuminaGame() {
     const wouldBeHighScore = !isZen && isHighScore(winData.score)
 
     return (
-      <div style={{ ...fullPage(bg), justifyContent: 'center', alignItems: 'center', padding: '20px', boxSizing: 'border-box' }}>
+      <div style={{ ...fullPage(bg), alignItems: 'center', padding: '16px', boxSizing: 'border-box' }}>
         <style>{ANIM_CSS}</style>
         <Sparkles />
 
         {/* Win card */}
         <div style={{
           background: card, border: `2px solid ${gold}`, borderRadius: 20,
-          padding: '24px 28px', textAlign: 'center',
-          maxWidth: 360, width: '100%',
+          padding: '22px 20px', textAlign: 'center',
+          maxWidth: 360, width: '100%', margin: 'auto',
           boxShadow: `0 0 60px ${gold}40`,
           animation: 'luminaFadeIn 0.5s ease',
         }}>
@@ -606,7 +606,7 @@ export default function LuminaGame() {
           {/* Action buttons */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {canNext && (
-              <button onClick={nextPuzzle} style={{ background: gold, border: 'none', borderRadius: 10, padding: '14px 24px', color: '#0a0a10', fontFamily: "'Press Start 2P', monospace", fontSize: 9, cursor: 'pointer', width: '100%', boxShadow: `0 4px 20px ${gold}60` }}>
+              <button onClick={nextPuzzle} style={{ background: gold, border: 'none', borderRadius: 10, padding: '14px 24px', color: '#0a0a10', fontFamily: "'Press Start 2P', monospace", fontSize: 9, cursor: 'pointer', width: '100%', minHeight: 48, boxShadow: `0 4px 20px ${gold}60` }}>
                 Next Puzzle →
               </button>
             )}
@@ -614,10 +614,10 @@ export default function LuminaGame() {
               ↺ Replay
             </button>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => setScreen('highscores')} style={{ flex: 1, background: 'none', border: 'none', color: text3, fontFamily: 'Inter, sans-serif', fontSize: 12, cursor: 'pointer', padding: '6px' }}>
+              <button onClick={() => setScreen('highscores')} style={{ flex: 1, background: 'none', border: 'none', color: text3, fontFamily: 'Inter, sans-serif', fontSize: 12, cursor: 'pointer', padding: '12px 6px', minHeight: 44 }}>
                 🏆 Scores
               </button>
-              <button onClick={() => setScreen('menu')} style={{ flex: 1, background: 'none', border: 'none', color: text3, fontFamily: 'Inter, sans-serif', fontSize: 12, cursor: 'pointer', padding: '6px' }}>
+              <button onClick={() => setScreen('menu')} style={{ flex: 1, background: 'none', border: 'none', color: text3, fontFamily: 'Inter, sans-serif', fontSize: 12, cursor: 'pointer', padding: '12px 6px', minHeight: 44 }}>
                 ← Menu
               </button>
             </div>
@@ -663,7 +663,7 @@ function StatPill({ label, value, warn, gold, text2, border, isDark, note }: {
     <div style={{
       background: isDark ? '#0e0e1a' : '#e8e4da',
       border: `1px solid ${warn ? '#e63946' : border}`,
-      borderRadius: 8, padding: '6px 12px', textAlign: 'center',
+      borderRadius: 8, padding: '6px 10px', textAlign: 'center',
       boxShadow: warn ? '0 0 12px rgba(230,57,70,0.3)' : 'none',
       transition: 'border-color 0.3s, box-shadow 0.3s',
     }}>
@@ -685,7 +685,7 @@ function PowerUpBtn({ icon, label, disabled, onClick, isDark, gold, border, text
       style={{
         background: disabled ? 'none' : (isDark ? '#1a1a2e' : '#e0dbd0'),
         border: `1px solid ${disabled ? border : gold}`,
-        borderRadius: 10, padding: '9px 18px',
+        borderRadius: 10, padding: '12px 22px', minHeight: 46, touchAction: 'manipulation',
         color: disabled ? text2 : gold,
         fontFamily: "'Press Start 2P', monospace", fontSize: 8,
         cursor: disabled ? 'not-allowed' : 'pointer',
@@ -786,7 +786,7 @@ function HowToPlayModal({ onClose, card, border, gold, text1, text2, title, show
     }} onClick={onClose}>
       <div style={{
         background: card, border: `2px solid ${gold}`, borderRadius: 20,
-        padding: '28px 24px', maxWidth: 340, width: 'calc(100% - 40px)',
+        padding: '24px 20px', maxWidth: 340, width: 'calc(100% - 32px)', maxHeight: '92dvh', overflowY: 'auto',
         animation: 'luminaFadeIn 0.25s ease',
         boxShadow: `0 0 40px ${gold}30`,
       }} onClick={e => e.stopPropagation()}>
@@ -806,7 +806,7 @@ function HowToPlayModal({ onClose, card, border, gold, text1, text2, title, show
         <div style={{ display: 'flex', justifyContent: 'center', gap: 7, marginBottom: 20 }}>
           {HOW_TO_PLAY_SLIDES.map((_, i) => (
             <div key={i} onClick={() => setSlide(i)} style={{
-              width: 8, height: 8, borderRadius: '50%', cursor: 'pointer',
+              width: 10, height: 10, borderRadius: '50%', cursor: 'pointer', margin: '0 2px',
               background: i === slide ? gold : border, transition: 'background 0.2s',
               boxShadow: i === slide ? `0 0 6px ${gold}` : 'none',
             }} />
@@ -815,16 +815,16 @@ function HowToPlayModal({ onClose, card, border, gold, text1, text2, title, show
 
         <div style={{ display: 'flex', gap: 8 }}>
           {slide > 0 && (
-            <button onClick={() => setSlide(s => s - 1)} style={{ flex: 1, background: 'none', border: `1px solid ${border}`, borderRadius: 8, padding: '11px', color: text2, fontFamily: "'Press Start 2P', monospace", fontSize: 7, cursor: 'pointer' }}>
+            <button onClick={() => setSlide(s => s - 1)} style={{ flex: 1, minHeight: 46, background: 'none', border: `1px solid ${border}`, borderRadius: 8, padding: '11px', color: text2, fontFamily: "'Press Start 2P', monospace", fontSize: 7, cursor: 'pointer' }}>
               ← Back
             </button>
           )}
           {!isLast ? (
-            <button onClick={() => setSlide(s => s + 1)} style={{ flex: 1, background: gold, border: 'none', borderRadius: 8, padding: '11px', color: '#0a0a10', fontFamily: "'Press Start 2P', monospace", fontSize: 7, cursor: 'pointer' }}>
+            <button onClick={() => setSlide(s => s + 1)} style={{ flex: 1, minHeight: 46, background: gold, border: 'none', borderRadius: 8, padding: '11px', color: '#0a0a10', fontFamily: "'Press Start 2P', monospace", fontSize: 7, cursor: 'pointer' }}>
               Next →
             </button>
           ) : (
-            <button onClick={onClose} style={{ flex: 1, background: gold, border: 'none', borderRadius: 8, padding: '11px', color: '#0a0a10', fontFamily: "'Press Start 2P', monospace", fontSize: 7, cursor: 'pointer' }}>
+            <button onClick={onClose} style={{ flex: 1, minHeight: 46, background: gold, border: 'none', borderRadius: 8, padding: '11px', color: '#0a0a10', fontFamily: "'Press Start 2P', monospace", fontSize: 7, cursor: 'pointer' }}>
               {showGotIt ? 'Got it! Let\'s Play' : 'Close ✓'}
             </button>
           )}
@@ -843,14 +843,14 @@ function SettingsPanel({ settings, onChange, onClose, card, border, text1, text2
 }) {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)' }} onClick={onClose}>
-      <div style={{ background: card, border: `1px solid ${border}`, borderRadius: 16, padding: '28px 32px', minWidth: 300, maxWidth: 380, animation: 'luminaFadeIn 0.2s ease' }} onClick={e => e.stopPropagation()}>
+      <div style={{ background: card, border: `1px solid ${border}`, borderRadius: 16, padding: '24px 22px', width: 'calc(100% - 32px)', maxWidth: 380, maxHeight: '90dvh', overflowY: 'auto', animation: 'luminaFadeIn 0.2s ease' }} onClick={e => e.stopPropagation()}>
         <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 9, color: gold, marginBottom: 24 }}>Settings</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <Toggle label="Sound effects" value={settings.sound} onChange={v => onChange('sound', v)} text1={text1} gold={gold} border={border} />
           <Toggle label="Dark mode"     value={settings.theme === 'dark'} onChange={v => onChange('theme', v ? 'dark' : 'light')} text1={text1} gold={gold} border={border} />
           <Toggle label="Colorblind mode" value={settings.colorblind} onChange={v => onChange('colorblind', v)} text1={text1} gold={gold} border={border} />
         </div>
-        <button onClick={onClose} style={{ marginTop: 24, width: '100%', background: 'none', border: `1px solid ${border}`, borderRadius: 8, padding: '10px', color: text2, fontFamily: "'Press Start 2P', monospace", fontSize: 7, cursor: 'pointer' }}>Close</button>
+        <button onClick={onClose} style={{ marginTop: 24, width: '100%', minHeight: 46, background: 'none', border: `1px solid ${border}`, borderRadius: 8, padding: '10px', color: text2, fontFamily: "'Press Start 2P', monospace", fontSize: 7, cursor: 'pointer' }}>Close</button>
       </div>
     </div>
   )
@@ -863,8 +863,8 @@ function Toggle({ label, value, onChange, text1, gold, border }: {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
       <span style={{ fontFamily: 'Inter, sans-serif', fontSize: 14, color: text1 }}>{label}</span>
-      <button onClick={() => onChange(!value)} style={{ width: 46, height: 26, borderRadius: 13, border: 'none', cursor: 'pointer', background: value ? gold : border, transition: 'background 0.2s', position: 'relative' }}>
-        <div style={{ position: 'absolute', top: 3, left: value ? 22 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.3)' }} />
+      <button onClick={() => onChange(!value)} style={{ width: 54, height: 30, flexShrink: 0, borderRadius: 15, border: 'none', cursor: 'pointer', background: value ? gold : border, transition: 'background 0.2s', position: 'relative' }} role="switch" aria-checked={value} aria-label={label}>
+        <div style={{ position: 'absolute', top: 3, left: value ? 27 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.3)' }} />
       </button>
     </div>
   )
@@ -873,7 +873,11 @@ function Toggle({ label, value, onChange, text1, gold, border }: {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 function fullPage(bg: string): React.CSSProperties {
-  return { minHeight: '100vh', background: bg, display: 'flex', flexDirection: 'column', fontFamily: "'Press Start 2P', monospace" }
+  return {
+    minHeight: '100dvh', background: bg, display: 'flex', flexDirection: 'column', fontFamily: "'Press Start 2P', monospace",
+    touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent', WebkitTextSizeAdjust: '100%',
+    paddingBottom: 'env(safe-area-inset-bottom)',
+  }
 }
 
 function outlineBtn(_isDark: boolean, borderColor: string, _fallback: string, textColor: string): React.CSSProperties {
