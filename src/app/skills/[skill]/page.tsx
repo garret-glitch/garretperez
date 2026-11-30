@@ -9,6 +9,7 @@ import PostForm from '@/components/PostForm'
 import ReplyForm from '@/components/ReplyForm'
 import SkillVisitTracker from '@/components/SkillVisitTracker'
 import UpvoteButton from '@/components/UpvoteButton'
+import DeletePostButton from '@/components/DeletePostButton'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
@@ -26,7 +27,7 @@ export default async function SkillPage({ params }: Props) {
   let communityXp = 0
   let communityMemberCount = 0
   let posts: Array<{
-    id: string; title: string; body: string; imageUrl?: string | null; createdAt: Date
+    id: string; userId: string; title: string; body: string; imageUrl?: string | null; createdAt: Date
     user: { username: string }
     replies: Array<{ id: string; body: string; createdAt: Date; user: { username: string } }>
     upvotes: Array<{ userId: string }>
@@ -109,7 +110,12 @@ export default async function SkillPage({ params }: Props) {
                       {' '}· {new Date(post.createdAt).toLocaleDateString()}
                     </p>
                   </div>
-                  <UpvoteButton postId={post.id} count={upvoteCount} upvoted={hasUpvoted} />
+                  <div className="flex items-center gap-2">
+                    {(session?.user?.role === 'ADMIN' || session?.user?.id === post.userId) && (
+                      <DeletePostButton postId={post.id} />
+                    )}
+                    <UpvoteButton postId={post.id} count={upvoteCount} upvoted={hasUpvoted} />
+                  </div>
                 </div>
                 <p className="text-[9px] text-[#d8d8d8] mt-2 leading-relaxed whitespace-pre-wrap break-words">
                   {post.body}
