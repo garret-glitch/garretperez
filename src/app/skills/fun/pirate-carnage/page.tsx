@@ -2115,11 +2115,15 @@ export default function PirateCarnage() {
       keysRef.current.add(k === ' ' ? ' ' : k)
     }
     const up = (e: KeyboardEvent) => { keysRef.current.delete(e.key.toLowerCase() === ' ' ? ' ' : e.key.toLowerCase()) }
-    const blur = () => { keysRef.current.clear(); if (screenRef.current === 'playing') setPaused(true) }
+    // entering/leaving fullscreen can fire a spurious window blur on phones — don't treat that as the player leaving
+    let fsAt = 0
+    const onFs = () => { fsAt = Date.now() }
+    const blur = () => { keysRef.current.clear(); if (Date.now() - fsAt < 1500) return; if (screenRef.current === 'playing') setPaused(true) }
     const onHide = () => { if (document.hidden) { keysRef.current.clear(); if (screenRef.current === 'playing') setPaused(true) } }
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur)
     document.addEventListener('visibilitychange', onHide)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', onHide) }
+    document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs)
+    return () => { document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', onHide) }
   }, [])
 
   // is this a touch device? (drives the on-screen controls)
@@ -2194,7 +2198,7 @@ export default function PirateCarnage() {
         .pc-vol::-moz-range-track { height:12px; border-radius:6px; background:#2a2820; }
       `}</style>
 
-      <FullscreenStage mode="fit" aspect={VW / VH} maxWidth={960}>
+      <FullscreenStage mode="fit" aspect={VW / VH} maxWidth={960} autoEnterWhen={t => /SET SAIL|SAIL AGAIN|TRY AGAIN/.test(t)}>
       <div className="pc-wrap">
         <canvas ref={canvasRef} width={VW} role="img" aria-label="Pirate Carnage ocean battle" height={VH} className="pc-canvas" />
 

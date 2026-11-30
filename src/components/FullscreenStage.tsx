@@ -13,6 +13,8 @@ type Props = {
   controls?: React.ReactNode
   /** On touch devices, go fullscreen the first time the player taps a button (e.g. Play). */
   autoEnterOnTouch?: boolean
+  /** Only auto-enter when the tapped button's label passes this test (default: any button). */
+  autoEnterWhen?: (label: string) => boolean
 }
 
 type FsDoc = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void }
@@ -23,7 +25,7 @@ type FsEl = HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> }
  * fixed full-viewport overlay where it doesn't (iPhone Safari), so the play area gets the whole screen.
  */
 export default function FullscreenStage({
-  children, mode = 'fit', aspect = 1.5, maxWidth = 1400, baseWidth = 560, controls, autoEnterOnTouch = true,
+  children, mode = 'fit', aspect = 1.5, maxWidth = 1400, baseWidth = 560, controls, autoEnterOnTouch = true, autoEnterWhen,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
@@ -144,11 +146,11 @@ export default function FullscreenStage({
       onClickCapture={e => {
         if (!autoEnterOnTouch || fs || userExited.current || !isTouch) return
         const btn = (e.target as HTMLElement).closest?.('button')
-        if (btn && !btn.hasAttribute('data-fs-toggle')) enter()
+        if (btn && !btn.hasAttribute('data-fs-toggle') && (!autoEnterWhen || autoEnterWhen(btn.textContent ?? ''))) enter()
       }}
       style={fs
         ? { position: 'fixed', inset: 0, zIndex: 9999, background: '#000', overflow: 'hidden',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'none', overscrollBehavior: 'none' }
+            display: 'flex', alignItems: 'center', justifyContent: 'center', overscrollBehavior: 'contain' }
         : { position: 'relative', width: '100%' }}
     >
       {!fs && (

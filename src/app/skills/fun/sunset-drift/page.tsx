@@ -1454,7 +1454,7 @@ export default function SunsetDrift() {
         .sd-title { font-family:"Press Start 2P",monospace; letter-spacing:2px; }
       `}</style>
 
-      <FullscreenStage mode="fit" aspect={VW / VH} maxWidth={900}>
+      <FullscreenStage mode="fit" aspect={VW / VH} maxWidth={900} autoEnterWhen={t => /(RACE|LINE|AGAIN).*▶/.test(t)}>
       <div className="sd-wrap">
         <canvas ref={canvasRef} width={VW} role="img" aria-label="Sunset Drift race track" height={VH} className="sd-canvas" />
 
