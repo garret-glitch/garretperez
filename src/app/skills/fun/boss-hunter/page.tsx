@@ -4957,18 +4957,42 @@ function TouchStick({ size, onVec }: { size: number; onVec: (x: number, y: numbe
 }
 
 /** Round-ish on-screen action button with a cooldown fill. Fires on touch-down (no click delay). */
-function TouchBtn({ label, sub, cd = 0, w = 54, h = 54, accent = '#C89B3C', onPress }: {
-  label: string; sub?: string; cd?: number; w?: number; h?: number; accent?: string; onPress: () => void
+function TouchBtn({ label, sub, cd = 0, w = 54, h = 54, accent = '#C89B3C', aimable = false, onAimChange, onPress }: {
+  label: string; sub?: string; cd?: number; w?: number; h?: number; accent?: string
+  aimable?: boolean
+  onAimChange?: (a: { x: number; y: number; p: number } | null) => void
+  onPress: (aim?: { x: number; y: number; p: number }) => void
 }) {
   const [down, setDown] = useState(false)
+  const st = useRef<{ id: number; aim: { x: number; y: number; p: number } | null } | null>(null)
   const cooling = cd > 0.001
   return (
     <button
       aria-label={sub ? `${label} — ${sub}` : label}
-      onPointerDown={e => { e.preventDefault(); e.stopPropagation(); setDown(true); onPress() }}
-      onPointerUp={() => setDown(false)}
-      onPointerCancel={() => setDown(false)}
-      onPointerLeave={() => setDown(false)}
+      onPointerDown={e => {
+        e.preventDefault(); e.stopPropagation(); setDown(true)
+        if (!aimable) { onPress(); return }
+        st.current = { id: e.pointerId, aim: null }
+        try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
+      }}
+      onPointerMove={e => {
+        if (!aimable || !st.current || st.current.id !== e.pointerId) return
+        const r = e.currentTarget.getBoundingClientRect()
+        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2)
+        const d = Math.hypot(dx, dy)
+        if (d > 26) {
+          const a = { x: dx / d, y: dy / d, p: Math.min(1, (d - 26) / 120) }
+          st.current.aim = a; onAimChange?.(a)
+        } else { st.current.aim = null; onAimChange?.(null) }
+      }}
+      onPointerUp={e => {
+        setDown(false)
+        if (!aimable || !st.current || st.current.id !== e.pointerId) return
+        const aim = st.current.aim
+        st.current = null; onAimChange?.(null)
+        onPress(aim ?? undefined)   // drag = aimed cast, plain tap = auto-aim at the boss
+      }}
+      onPointerCancel={() => { st.current = null; onAimChange?.(null); setDown(false) }}
       onContextMenu={e => e.preventDefault()}
       style={{
         position: 'relative', overflow: 'hidden', width: w, height: h, padding: 0, borderRadius: 12,
@@ -5027,7 +5051,10 @@ export default function BossHunter() {
   const pendingDodgeRef = useRef(false)
 
   // ── touch support ──
-  const actionsRef = useRef<{ dodge: () => void; swap: () => void; ability: (i: number) => void } | null>(null)
+  type Aim = { x: number; y: number; p: number }   // drag-aim: unit direction + 0..1 power
+  const actionsRef = useRef<{ dodge: () => void; swap: () => void; ability: (i: number, aim?: Aim) => void } | null>(null)
+  const aimOverrideRef = useRef<V2 | null>(null)   // world point for the next ability cast (drag-aim)
+  const aimPreviewRef = useRef<Aim | null>(null)   // live aim line while a button is being dragged
   const hudRef = useRef<{ ab: number[]; dodge: number }>({ ab: [0, 0, 0, 0], dodge: 0 })
   const stickRef = useRef({ x: 0, y: 0, m: 0 })          // left stick: unit direction + 0..1 magnitude
   const stickWasRef = useRef(false)
@@ -5380,7 +5407,16 @@ export default function BossHunter() {
     actionsRef.current = {
       dodge: () => { Sfx.resume(); const g = gsRef.current; if (g && g.phase === 'playing') triggerDodge() },
       swap: () => { Sfx.resume(); swapWeapon() },
-      ability: (i: number) => { Sfx.resume(); const g = gsRef.current; if (g && g.phase === 'playing') pendingAbilityRef.current = i },
+      ability: (i: number, aim?: Aim) => {
+        Sfx.resume()
+        const g = gsRef.current
+        if (!g || g.phase !== 'playing') return
+        if (aim) {
+          const d = 80 + aim.p * 380
+          aimOverrideRef.current = { x: clamp(g.player.pos.x + aim.x * d, 0, WW), y: clamp(g.player.pos.y + aim.y * d, 0, WH) }
+        } else aimOverrideRef.current = null   // plain tap: auto-aim at the boss
+        pendingAbilityRef.current = i
+      },
     }
 
     const handleKey = (e: KeyboardEvent, dn: boolean) => {
@@ -5486,8 +5522,9 @@ export default function BossHunter() {
         }
       }
       // on touch there is no cursor: abilities auto-aim at the boss
-      const aimW = lastInputRef.current === 'touch' ? g.boss.pos : mouseWorldRef.current
+      const aimW = aimOverrideRef.current ?? (lastInputRef.current === 'touch' ? g.boss.pos : mouseWorldRef.current)
       tick(g, dt, a.wpn, selBoss, a.gear, aimW, new Set(), aimW, pending)
+      if (pending !== null) aimOverrideRef.current = null
 
       if (g.phase === 'playing') {
         // music escalates with the fight: per-boss theme → per-boss enrage → shared frantic finale
@@ -5525,6 +5562,18 @@ export default function BossHunter() {
       }
 
       render(ctx, g, a.wpn, selBoss, a.gear, g.gtime)
+      const ap = aimPreviewRef.current
+      if (ap && g.phase === 'playing') {
+        const d = 80 + ap.p * 380
+        const px = g.player.pos.x, py = g.player.pos.y
+        const tx = clamp(px + ap.x * d, 0, WW), ty = clamp(py + ap.y * d, 0, WH)
+        ctx.save(); ctx.scale(g.zoom, g.zoom); ctx.translate(-g.camX, -g.camY)
+        ctx.strokeStyle = 'rgba(255,230,160,0.9)'; ctx.lineWidth = 3 / g.zoom; ctx.setLineDash([10, 8])
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([])
+        ctx.beginPath(); ctx.arc(tx, ty, 18, 0, Math.PI * 2); ctx.stroke()
+        ctx.beginPath(); ctx.arc(tx, ty, 4, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,230,160,0.95)'; ctx.fill()
+        ctx.restore()
+      }
       rafRef.current = requestAnimationFrame(loop)
     }
     rafRef.current = requestAnimationFrame(loop)
@@ -5537,6 +5586,7 @@ export default function BossHunter() {
       canvas.removeEventListener('pointerdown', handleTouchPointer)
       canvas.removeEventListener('pointermove', handleTouchPointer)
       actionsRef.current = null
+      aimPreviewRef.current = null; aimOverrideRef.current = null
     }
   }, [screen, selWeapon, selMelee, selRanged, selBoss, selArmour, unlockedGear, getWpn, loadoutPair])
 
@@ -5826,11 +5876,15 @@ export default function BossHunter() {
               ↻ ROTATE YOUR PHONE
             </div>
           )}
-          <div style={{position:'absolute',right:'max(10px, env(safe-area-inset-right))',bottom:'max(10px, env(safe-area-inset-bottom))',zIndex:3,display:'flex',alignItems:'flex-end',gap:10,touchAction:'none'}}>
-            {/* Q W E R abilities — 2×2 */}
+          <div style={{position:'absolute',right:'max(10px, env(safe-area-inset-right))',bottom:'max(10px, env(safe-area-inset-bottom))',zIndex:3,display:'flex',flexDirection:'column',alignItems:'flex-end',gap:4,touchAction:'none'}}>
+            <div style={{fontSize:6,color:'#a09880',opacity:0.8,letterSpacing:1}}>DRAG Q·W·E·R TO AIM</div>
+            <div style={{display:'flex',alignItems:'flex-end',gap:10}}>
+            {/* Q W E R abilities — 2×2. Tap = auto-aim at the boss; drag from a button to aim, release to cast */}
             <div style={{display:'grid',gridTemplateColumns:'repeat(2, 54px)',gridTemplateRows:'repeat(2, 54px)',gap:6}}>
               {(['Q','W','E','R'] as const).map((k, i) => (
-                <TouchBtn key={k} label={k} cd={hud.ab[i] ?? 0} onPress={() => actionsRef.current?.ability(i)} />
+                <TouchBtn key={k} label={k} cd={hud.ab[i] ?? 0} aimable
+                  onAimChange={a => { aimPreviewRef.current = a }}
+                  onPress={aim => actionsRef.current?.ability(i, aim)} />
               ))}
             </div>
             <div style={{display:'flex',flexDirection:'column',gap:6,alignItems:'stretch'}}>
@@ -5840,6 +5894,7 @@ export default function BossHunter() {
               )}
               {/* SPACE — dodge roll */}
               <TouchBtn label="SPACE" sub="DODGE" w={78} h={selBoss === 3 ? 54 : 70} cd={hud.dodge} accent="#E2B44C" onPress={() => actionsRef.current?.dodge()} />
+            </div>
             </div>
           </div>
         </>
