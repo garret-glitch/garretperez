@@ -3,6 +3,11 @@
 import { useState, useRef } from 'react'
 import Link from 'next/link'
 import ProjectComments from '@/components/ProjectComments'
+import MedalMaker from '@/app/apps/medal-maker/MedalMaker'
+
+const EMBEDDED_APPS: Record<string, React.ComponentType> = {
+  '/apps/medal-maker': MedalMaker,
+}
 
 interface ProjectTask {
   id: string
@@ -79,6 +84,8 @@ export default function ProjectDetailClient({
   const liveUrl = /^https?:\/\//i.test(project.href ?? '') ? (project.href as string) : null
   // Projects with a live app show only the app; others show the normal overview
   const tab: 'overview' | 'live' = liveUrl ? 'live' : 'overview'
+  // Built-in apps render right on the project page in place of the photo gallery
+  const EmbeddedApp = EMBEDDED_APPS[project.href ?? ''] ?? null
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const totalTasks = tasks.length
@@ -316,7 +323,12 @@ export default function ProjectDetailClient({
       )}
 
       {tab === 'overview' && (<>
-      {/* === SECTION B: Image Gallery === */}
+      {/* === SECTION B: Embedded app (replaces the photo gallery) or Image Gallery === */}
+      {EmbeddedApp ? (
+        <div style={{ marginBottom: 16 }}>
+          <EmbeddedApp />
+        </div>
+      ) : (
       <div
         className="rp-card"
         style={{ padding: '20px 20px 16px', marginBottom: 16, borderRadius: 12 }}
@@ -433,6 +445,7 @@ export default function ProjectDetailClient({
           </div>
         )}
       </div>
+      )}
 
       {/* === SECTION C: Build Specs === */}
       {(specs.year || specs.make || specs.model || specs.engine || specs.goal || (specs.currentStatus && specs.currentStatus.length > 0)) && (
