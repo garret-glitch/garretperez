@@ -109,7 +109,7 @@ export default async function BuilderPage() {
     recentPosts: recentPosts.map((p: any) => ({ ...p, createdAt: p.createdAt?.toISOString?.() ?? p.createdAt })),
     hasSession: true,
     userBadges: [],
-    contactPhone: settingsMap.contact_phone ?? '(346) 604-1635',
+    contactPhone: '',
     contactEmail: settingsMap.contact_email ?? 'gis.owner@gmail.com',
     contactLinkedin: settingsMap.contact_linkedin ?? 'garretperez',
     quests,

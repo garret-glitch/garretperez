@@ -29,7 +29,7 @@ export const DEFAULT_HERO_CONFIG: HeroBlockConfig = {
   statMembersLabel: 'Members',
   statPostsLabel: 'Posts',
   statLevelLabel: 'Level',
-  contactPhone: '(346) 604-1635',
+  contactPhone: '',
   contactEmail: 'gis.owner@gmail.com',
   contactLinkedin: 'garretperez',
   showPhone: true,

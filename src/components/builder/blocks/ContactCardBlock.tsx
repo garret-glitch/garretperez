@@ -6,12 +6,10 @@ interface Props { block: PageBlock; isEditing: boolean; liveData: BlockLiveData 
 export default function ContactCardBlock({ block, liveData }: Props) {
   const cfg = block.config as ContactCardBlockConfig
   const style = applyStylesToElement(block.styles)
-  const phone = liveData.contactPhone ?? '(346) 604-1635'
   const email = liveData.contactEmail ?? 'gis.owner@gmail.com'
   const linkedin = liveData.contactLinkedin ?? 'garretperez'
 
   const rows = [
-    cfg.showPhone    && { href: `tel:${phone.replace(/\D/g, '')}`,          icon: '📞', label: 'Phone',    value: phone },
     cfg.showEmail    && { href: `mailto:${email}`,                           icon: '✉️',  label: 'Email',    value: email },
     cfg.showLinkedin && { href: `https://www.linkedin.com/in/${linkedin}`,   icon: '🔗', label: 'LinkedIn', value: linkedin },
     cfg.showResume   && { href: '/resume',                                   icon: '📄', label: 'Resume',   value: 'View Resume' },

@@ -14,7 +14,6 @@ export default function ContactHeader() {
           <div className="text-[11px] text-[#e0e0e0] font-bold leading-tight mb-1">Garret Perez</div>
           <div className="text-[7px] text-[#909090] mb-1.5">GIS Developer · Houston, TX</div>
           <div className="flex flex-wrap gap-x-4 gap-y-0.5">
-            <span className="text-[7px] text-[#b0b0b0]">☎ 346-604-1635</span>
             <span className="text-[7px] text-[#b0b0b0]">✉ gis.owner@gmail.com</span>
           </div>
         </div>

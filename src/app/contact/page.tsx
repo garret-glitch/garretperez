@@ -16,15 +16,6 @@ export default function Contact() {
         </p>
       </div>
       <div className="space-y-3">
-        <a href="tel:3466041635" className="osrs-panel-dark rounded-xl block hover:bg-[#282828] transition-colors">
-          <div className="flex items-center gap-3">
-            <span className="text-xl">📞</span>
-            <div>
-              <div className="text-[9px] text-[#c0c0c0]">Phone</div>
-              <div className="text-[8px] text-[#d8d8d8]">346-604-1635</div>
-            </div>
-          </div>
-        </a>
         <a
           href="mailto:gis.owner@gmail.com"
           className="osrs-panel-dark rounded-xl block hover:bg-[#282828] transition-colors"

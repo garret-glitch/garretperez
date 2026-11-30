@@ -1,5 +1,5 @@
 import type { HeroBlockConfig } from '@/types/builder'
-import { Phone, Mail, FileText } from 'lucide-react'
+import { Mail, FileText } from 'lucide-react'
 
 /** "#c89b3c" → "200, 155, 60" (falls back to the default gold on bad input) */
 function hexToRgb(hex: string): string {
@@ -36,7 +36,6 @@ export default function HeroCard({
     cfg.showStats ? { value: garretLevel,  label: cfg.statLevelLabel,   small: true  } : null,
   ].filter(Boolean) as Array<{ value: number; label: string; small: boolean }>
 
-  const phone = cfg.contactPhone
   const email = cfg.contactEmail
   const linkedin = cfg.contactLinkedin
 
@@ -64,15 +63,6 @@ export default function HeroCard({
 
   // Contact rows — desktop column / mobile stack share the same data
   const contactRows = [
-    cfg.showContact && cfg.showPhone && (
-      <a key="phone" href={`tel:${phone.replace(/\D/g, '')}`} style={{ textDecoration: 'none', display: 'block', padding: '10px 14px', background: ga(0.08), borderLeft: `3px solid ${gold}` }} className="hover:brightness-110 transition-all">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-          <Phone size={11} color={gold} strokeWidth={2} />
-          <span style={{ fontSize: 7, color: '#9a7848', textTransform: 'uppercase', letterSpacing: '0.12em' }}>Phone</span>
-        </div>
-        <div className="body-text" style={{ fontSize: 14, color: '#f8edb0', fontWeight: 700 }}>{phone}</div>
-      </a>
-    ),
     cfg.showContact && cfg.showEmail && (
       <a key="email" href={`mailto:${email}`} style={{ textDecoration: 'none', display: 'block', padding: '10px 14px', background: 'rgba(60,110,200,0.1)', borderLeft: '3px solid #7090c8' }} className="hover:brightness-110 transition-all">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
