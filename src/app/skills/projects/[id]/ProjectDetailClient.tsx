@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react'
 import Link from 'next/link'
+import ProjectComments from '@/components/ProjectComments'
 
 interface ProjectTask {
   id: string
@@ -723,6 +724,7 @@ export default function ProjectDetailClient({
         </div>
       )}
       </>)}
+      <ProjectComments projectId={project.id} />
     </div>
   )
 }

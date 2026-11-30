@@ -14,28 +14,28 @@ enum UserRole {
 }
 
 model User {
-  id            String         @id @default(cuid())
-  name          String?
-  email         String?        @unique
-  emailVerified DateTime?
-  image         String?
-  username      String         @unique
-  passwordHash  String
-  lastLoginAt   DateTime?
-  createdAt     DateTime       @default(now())
-  role          UserRole       @default(USER)
-  banned        Boolean        @default(false)
-  shieldColor   String         @default("#1a0e06")
-  accounts      Account[]
-  sessions      Session[]
-  skills        UserSkill[]
-  posts         Post[]
-  recipes       Recipe[]
-  replies       PostReply[]
-  badges        UserBadge[]
-  upvotes       PostUpvote[]
-  skillVisits   SkillVisit[]
-  announcements Announcement[]
+  id                  String               @id @default(cuid())
+  name                String?
+  email               String?              @unique
+  emailVerified       DateTime?
+  image               String?
+  username            String               @unique
+  passwordHash        String
+  lastLoginAt         DateTime?
+  createdAt           DateTime             @default(now())
+  role                UserRole             @default(USER)
+  banned              Boolean              @default(false)
+  shieldColor         String               @default("#1a0e06")
+  accounts            Account[]
+  sessions            Session[]
+  skills              UserSkill[]
+  posts               Post[]
+  recipes             Recipe[]
+  replies             PostReply[]
+  badges              UserBadge[]
+  upvotes             PostUpvote[]
+  skillVisits         SkillVisit[]
+  announcements       Announcement[]
   gameBests           GameBest[]
   bossRuns            BossRun[]
   xpEvents            XpEvent[]
@@ -44,6 +44,7 @@ model User {
   wineFavorites       WineFavorite[]
   wineRatings         WineRating[]
   wineComments        WineComment[]
+  projectComments     ProjectComment[]
   gameLikes           GameLike[]
   businessCard        BusinessCard?
   youtubeChannels     YoutubeChannel[]
@@ -216,8 +217,8 @@ model GameBest {
 model BossRun {
   id        String   @id @default(cuid())
   userId    String
-  boss      Int      // 0 = Spider Queen, 1 = Lava Drake, 2 = Storm Griffin
-  timeMs    Int      // kill time in milliseconds (lower is better)
+  boss      Int // 0 = Spider Queen, 1 = Lava Drake, 2 = Storm Griffin
+  timeMs    Int // kill time in milliseconds (lower is better)
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -225,20 +226,21 @@ model BossRun {
 }
 
 model Project {
-  id        String   @id @default(cuid())
+  id        String           @id @default(cuid())
   icon      String
   title     String
-  desc      String   @db.Text
-  progress  Int      @default(0)
+  desc      String           @db.Text
+  progress  Int              @default(0)
   href      String
   updated   String
-  order     Int      @default(0)
-  createdAt DateTime @default(now())
-  images    String   @db.Text @default("[]")
-  tasks     String   @db.Text @default("[]")
-  specs     String   @db.Text @default("{}")
-  status    String   @default("in_progress")
-  updatedAt DateTime @updatedAt
+  order     Int              @default(0)
+  createdAt DateTime         @default(now())
+  images    String           @default("[]") @db.Text
+  tasks     String           @default("[]") @db.Text
+  specs     String           @default("{}") @db.Text
+  status    String           @default("in_progress")
+  updatedAt DateTime         @updatedAt
+  comments  ProjectComment[]
 }
 
 model Quest {
@@ -301,10 +303,10 @@ model Plant {
 model XpEvent {
   id        String   @id @default(cuid())
   userId    String
-  eventType String   // TAB_CLICK, SKILL_OPEN, POST_VIEW, MINIGAME_PLAY, TIME_SPENT, etc.
-  eventKey  String   @default("")  // tab path, skill slug, post ID, etc.
+  eventType String // TAB_CLICK, SKILL_OPEN, POST_VIEW, MINIGAME_PLAY, TIME_SPENT, etc.
+  eventKey  String   @default("") // tab path, skill slug, post ID, etc.
   amount    Int
-  date      String   // YYYY-MM-DD
+  date      String // YYYY-MM-DD
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -313,9 +315,9 @@ model XpEvent {
 }
 
 model WineIdentification {
-  id           String        @id @default(cuid())
+  id           String         @id @default(cuid())
   userId       String?
-  imageData    String        @db.Text
+  imageData    String         @db.Text
   wineName     String
   winery       String?
   varietal     String?
@@ -323,12 +325,12 @@ model WineIdentification {
   vintage      String?
   style        String?
   abv          String?
-  tastingNotes String?       @db.Text
-  pairings     String        @db.Text @default("[]")
-  flavorNotes  String        @db.Text @default("[]")
-  confidence   String        @default("medium")
-  createdAt    DateTime      @default(now())
-  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  tastingNotes String?        @db.Text
+  pairings     String         @default("[]") @db.Text
+  flavorNotes  String         @default("[]") @db.Text
+  confidence   String         @default("medium")
+  createdAt    DateTime       @default(now())
+  user         User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   favorites    WineFavorite[]
   ratings      WineRating[]
   comments     WineComment[]
@@ -423,7 +425,7 @@ model GardenYardPlant {
   datePlanted   DateTime?
   notes         String?          @db.Text
   harvestStatus Boolean          @default(false)
-  photos        String           @db.Text @default("[]")
+  photos        String           @default("[]") @db.Text
   isAutoGrowth  Boolean          @default(false)
   addedBy       String?
   createdAt     DateTime         @default(now())
@@ -434,7 +436,7 @@ model TravelPin {
   id        String   @id @default(cuid())
   userId    String
   name      String
-  reason    String   @db.Text @default("")
+  reason    String   @default("") @db.Text
   emoji     String   @default("📍")
   mapView   String   @default("world")
   x         Float
@@ -501,7 +503,7 @@ model FeaturedWine {
   abv       String
   tag       String
   notes     String   @db.Text
-  pairings  String   @db.Text @default("[]")
+  pairings  String   @default("[]") @db.Text
   createdAt DateTime @default(now())
 }
 
@@ -525,4 +527,16 @@ model FishingTackle {
   notes     String   @db.Text
   url       String   @default("")
   createdAt DateTime @default(now())
+}
+
+model ProjectComment {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
 }
