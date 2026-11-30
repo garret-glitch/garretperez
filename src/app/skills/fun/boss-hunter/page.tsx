@@ -4922,6 +4922,9 @@ function armourSvg(id: GearId | null, size: number): JSX.Element {
 }
 
 /* ═══ REACT COMPONENT ═══ */
+// abilities that are aimed with the cursor on PC (traps, arrows, bolts, meteor, charge, blink)
+const AIMED_ICONS = new Set<string>(['charge', 'powershot', 'trap', 'rain', 'bolt', 'surge', 'meteor'])
+
 /** Left thumb stick: reports a unit direction + magnitude (0..1). */
 function TouchStick({ size, onVec }: { size: number; onVec: (x: number, y: number, m: number) => void }) {
   const baseRef = useRef<HTMLDivElement>(null)
@@ -4957,50 +4960,29 @@ function TouchStick({ size, onVec }: { size: number; onVec: (x: number, y: numbe
 }
 
 /** Round-ish on-screen action button with a cooldown fill. Fires on touch-down (no click delay). */
-function TouchBtn({ label, sub, cd = 0, w = 54, h = 54, accent = '#C89B3C', aimable = false, onAimChange, onPress }: {
-  label: string; sub?: string; cd?: number; w?: number; h?: number; accent?: string
-  aimable?: boolean
-  onAimChange?: (a: { x: number; y: number; p: number } | null) => void
-  onPress: (aim?: { x: number; y: number; p: number }) => void
+function TouchBtn({ label, sub, cd = 0, w = 54, h = 54, accent = '#C89B3C', active = false, onPress }: {
+  label: string; sub?: string; cd?: number; w?: number; h?: number; accent?: string; active?: boolean
+  onPress: () => void
 }) {
   const [down, setDown] = useState(false)
-  const st = useRef<{ id: number; aim: { x: number; y: number; p: number } | null } | null>(null)
   const cooling = cd > 0.001
   return (
     <button
       aria-label={sub ? `${label} — ${sub}` : label}
-      onPointerDown={e => {
-        e.preventDefault(); e.stopPropagation(); setDown(true)
-        if (!aimable) { onPress(); return }
-        st.current = { id: e.pointerId, aim: null }
-        try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
-      }}
-      onPointerMove={e => {
-        if (!aimable || !st.current || st.current.id !== e.pointerId) return
-        const r = e.currentTarget.getBoundingClientRect()
-        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2)
-        const d = Math.hypot(dx, dy)
-        if (d > 26) {
-          const a = { x: dx / d, y: dy / d, p: Math.min(1, (d - 26) / 120) }
-          st.current.aim = a; onAimChange?.(a)
-        } else { st.current.aim = null; onAimChange?.(null) }
-      }}
-      onPointerUp={e => {
-        setDown(false)
-        if (!aimable || !st.current || st.current.id !== e.pointerId) return
-        const aim = st.current.aim
-        st.current = null; onAimChange?.(null)
-        onPress(aim ?? undefined)   // drag = aimed cast, plain tap = auto-aim at the boss
-      }}
-      onPointerCancel={() => { st.current = null; onAimChange?.(null); setDown(false) }}
+      aria-pressed={active}
+      onPointerDown={e => { e.preventDefault(); e.stopPropagation(); setDown(true); onPress() }}
+      onPointerUp={() => setDown(false)}
+      onPointerCancel={() => setDown(false)}
+      onPointerLeave={() => setDown(false)}
       onContextMenu={e => e.preventDefault()}
       style={{
         position: 'relative', overflow: 'hidden', width: w, height: h, padding: 0, borderRadius: 12,
-        background: down ? `${accent}66` : 'rgba(10,10,22,0.55)',
-        border: `2px solid ${cooling ? '#3a3a4a' : accent}`,
+        background: down || active ? `${accent}66` : 'rgba(10,10,22,0.55)',
+        border: `2px solid ${active ? '#fff' : cooling ? '#3a3a4a' : accent}`,
+        boxShadow: active ? `0 0 14px ${accent}` : 'none',
         color: cooling ? '#6a6a7a' : '#fff', fontFamily: 'inherit',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-        opacity: down ? 1 : 0.8, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
+        opacity: down || active ? 1 : 0.8, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
         WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent',
       }}
     >
@@ -5051,11 +5033,9 @@ export default function BossHunter() {
   const pendingDodgeRef = useRef(false)
 
   // ── touch support ──
-  type Aim = { x: number; y: number; p: number }   // drag-aim: unit direction + 0..1 power
-  const actionsRef = useRef<{ dodge: () => void; swap: () => void; ability: (i: number, aim?: Aim) => void } | null>(null)
+  const actionsRef = useRef<{ dodge: () => void; swap: () => void; ability: (i: number) => void; beginAim: (i: number) => void; castAim: () => void; cancelAim: () => void } | null>(null)
   const aimOverrideRef = useRef<V2 | null>(null)   // world point for the next ability cast (drag-aim)
-  const aimPreviewRef = useRef<Aim | null>(null)   // live aim line while a button is being dragged
-  const hudRef = useRef<{ ab: number[]; dodge: number }>({ ab: [0, 0, 0, 0], dodge: 0 })
+  const hudRef = useRef<{ ab: number[]; dodge: number; aimed: boolean[] }>({ ab: [0, 0, 0, 0], dodge: 0, aimed: [false, false, false, false] })
   const stickRef = useRef({ x: 0, y: 0, m: 0 })          // left stick: unit direction + 0..1 magnitude
   const stickWasRef = useRef(false)
   const lastInputRef = useRef<'mouse' | 'touch'>('mouse')
@@ -5076,7 +5056,11 @@ export default function BossHunter() {
   }
   const [isTouch, setIsTouch] = useState(false)
   const [portrait, setPortrait] = useState(false)
-  const [hud, setHud] = useState<{ ab: number[]; dodge: number }>({ ab: [0, 0, 0, 0], dodge: 0 })
+  const [hud, setHud] = useState<{ ab: number[]; dodge: number; aimed: boolean[] }>({ ab: [0, 0, 0, 0], dodge: 0, aimed: [false, false, false, false] })
+  // touch aim mode: tap an aimed ability, then touch/drag the arena to place the reticle; lift to cast
+  const targetRef = useRef<{ idx: number; x: number; y: number } | null>(null)
+  const [targetIdx, setTargetIdx] = useState<number | null>(null)
+  useEffect(() => { if (screen !== 'playing') { targetRef.current = null; setTargetIdx(null) } }, [screen])
   useEffect(() => {
     setIsTouch(window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)
     const onTouch = () => setIsTouch(true)
@@ -5097,8 +5081,8 @@ export default function BossHunter() {
     let last = ''
     const id = setInterval(() => {
       const h = hudRef.current
-      const key = h.ab.map(x => Math.round(x * 20)).join(',') + '|' + Math.round(h.dodge * 20)
-      if (key !== last) { last = key; setHud({ ab: [...h.ab], dodge: h.dodge }) }
+      const key = h.ab.map(x => Math.round(x * 20)).join(',') + '|' + Math.round(h.dodge * 20) + '|' + h.aimed.join('')
+      if (key !== last) { last = key; setHud({ ab: [...h.ab], dodge: h.dodge, aimed: [...h.aimed] }) }
     }, 120)
     return () => clearInterval(id)
   }, [screen, isTouch])
@@ -5407,16 +5391,28 @@ export default function BossHunter() {
     actionsRef.current = {
       dodge: () => { Sfx.resume(); const g = gsRef.current; if (g && g.phase === 'playing') triggerDodge() },
       swap: () => { Sfx.resume(); swapWeapon() },
-      ability: (i: number, aim?: Aim) => {
+      ability: (i: number) => {   // instant cast (non-aimed abilities)
         Sfx.resume()
         const g = gsRef.current
         if (!g || g.phase !== 'playing') return
-        if (aim) {
-          const d = 80 + aim.p * 380
-          aimOverrideRef.current = { x: clamp(g.player.pos.x + aim.x * d, 0, WW), y: clamp(g.player.pos.y + aim.y * d, 0, WH) }
-        } else aimOverrideRef.current = null   // plain tap: auto-aim at the boss
+        aimOverrideRef.current = null
         pendingAbilityRef.current = i
       },
+      beginAim: (i: number) => {  // enter aim mode — reticle starts on the boss
+        Sfx.resume()
+        const g = gsRef.current
+        if (!g || g.phase !== 'playing') return
+        targetRef.current = { idx: i, x: g.boss.pos.x, y: g.boss.pos.y }
+        setTargetIdx(i)
+      },
+      castAim: () => {            // cast at the reticle's current spot
+        const g = gsRef.current, tg = targetRef.current
+        if (!g || !tg || g.phase !== 'playing') return
+        aimOverrideRef.current = { x: tg.x, y: tg.y }
+        pendingAbilityRef.current = tg.idx
+        targetRef.current = null; setTargetIdx(null)
+      },
+      cancelAim: () => { targetRef.current = null; setTargetIdx(null) },
     }
 
     const handleKey = (e: KeyboardEvent, dn: boolean) => {
@@ -5460,17 +5456,32 @@ export default function BossHunter() {
       if (e.pointerType === 'mouse') return
       lastInputRef.current = 'touch'; lastTouchTsRef.current = performance.now()
       Sfx.resume()
+      const g = gsRef.current
+      const rect = canvas.getBoundingClientRect()
+      const tg = targetRef.current
+      if (tg) {
+        // AIM MODE (the touch version of "move the mouse, click to drop"): the reticle floats above
+        // the finger so the thumb never hides the spot; lifting the finger casts there.
+        e.preventDefault()
+        if (!g || g.phase !== 'playing') return
+        const lift = 56 * (CH / rect.height)   // 56 CSS px above the touch point, in canvas px
+        const sx = (e.clientX - rect.left) * (CW / rect.width)
+        const sy = (e.clientY - rect.top) * (CH / rect.height) - lift
+        tg.x = clamp(sx / g.zoom + g.camX, 0, WW); tg.y = clamp(sy / g.zoom + g.camY, 0, WH)
+        if (e.type === 'pointerup') actionsRef.current?.castAim()
+        return
+      }
+      if (e.type === 'pointerup') return
       if (ctlModeRef.current === 'stick') return   // stick-only: taps on the arena do nothing
       e.preventDefault()
-      const g = gsRef.current
       if (!g || g.phase !== 'playing') return
-      const rect = canvas.getBoundingClientRect()
       const sx = (e.clientX - rect.left) * (CW / rect.width)
       const sy = (e.clientY - rect.top) * (CH / rect.height)
       g.player.targetPos = { x: sx / g.zoom + g.camX, y: sy / g.zoom + g.camY }
     }
     canvas.addEventListener('pointerdown', handleTouchPointer)
     canvas.addEventListener('pointermove', handleTouchPointer)
+    canvas.addEventListener('pointerup', handleTouchPointer)
 
     const onKeyDown = (e: KeyboardEvent) => handleKey(e, true)
     window.addEventListener('keydown', onKeyDown)
@@ -5494,6 +5505,7 @@ export default function BossHunter() {
         hudRef.current = {
           ab: a.wpn.abilities.map((ab, i) => clamp((pl.abilityCds[i] ?? 0) / ab.cd, 0, 1)),
           dodge: pl.dodgeChargeMode ? (pl.featherCharges > 0 ? 0 : 1) : clamp(pl.dodgeCd / DODGE_CD, 0, 1),
+          aimed: a.wpn.abilities.map(ab => AIMED_ICONS.has(ab.icon as string)),
         }
       }
 
@@ -5562,16 +5574,17 @@ export default function BossHunter() {
       }
 
       render(ctx, g, a.wpn, selBoss, a.gear, g.gtime)
-      const ap = aimPreviewRef.current
-      if (ap && g.phase === 'playing') {
-        const d = 80 + ap.p * 380
+      const tg = targetRef.current
+      if (tg && g.phase === 'playing') {
         const px = g.player.pos.x, py = g.player.pos.y
-        const tx = clamp(px + ap.x * d, 0, WW), ty = clamp(py + ap.y * d, 0, WH)
+        const pulse = 1 + Math.sin(g.gtime * 9) * 0.12
         ctx.save(); ctx.scale(g.zoom, g.zoom); ctx.translate(-g.camX, -g.camY)
         ctx.strokeStyle = 'rgba(255,230,160,0.9)'; ctx.lineWidth = 3 / g.zoom; ctx.setLineDash([10, 8])
-        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([])
-        ctx.beginPath(); ctx.arc(tx, ty, 18, 0, Math.PI * 2); ctx.stroke()
-        ctx.beginPath(); ctx.arc(tx, ty, 4, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,230,160,0.95)'; ctx.fill()
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tg.x, tg.y); ctx.stroke(); ctx.setLineDash([])
+        ctx.beginPath(); ctx.arc(tg.x, tg.y, 26 * pulse, 0, Math.PI * 2); ctx.stroke()
+        ctx.beginPath(); ctx.arc(tg.x, tg.y, 5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,230,160,0.95)'; ctx.fill()
+        ctx.beginPath(); ctx.moveTo(tg.x - 36, tg.y); ctx.lineTo(tg.x - 16, tg.y); ctx.moveTo(tg.x + 16, tg.y); ctx.lineTo(tg.x + 36, tg.y)
+        ctx.moveTo(tg.x, tg.y - 36); ctx.lineTo(tg.x, tg.y - 16); ctx.moveTo(tg.x, tg.y + 16); ctx.lineTo(tg.x, tg.y + 36); ctx.stroke()
         ctx.restore()
       }
       rafRef.current = requestAnimationFrame(loop)
@@ -5585,8 +5598,9 @@ export default function BossHunter() {
       canvas.removeEventListener('click', handleClick)
       canvas.removeEventListener('pointerdown', handleTouchPointer)
       canvas.removeEventListener('pointermove', handleTouchPointer)
+      canvas.removeEventListener('pointerup', handleTouchPointer)
       actionsRef.current = null
-      aimPreviewRef.current = null; aimOverrideRef.current = null
+      targetRef.current = null; aimOverrideRef.current = null
     }
   }, [screen, selWeapon, selMelee, selRanged, selBoss, selArmour, unlockedGear, getWpn, loadoutPair])
 
@@ -5871,20 +5885,30 @@ export default function BossHunter() {
               <TouchStick size={120} onVec={(x, y, m) => { stickRef.current = { x, y, m }; if (m > 0) { lastInputRef.current = 'touch'; lastTouchTsRef.current = performance.now() } }} />
             </div>
           )}
+          {targetIdx !== null && (
+            <div style={{position:'absolute',top:'max(40px, env(safe-area-inset-top))',left:'50%',transform:'translateX(-50%)',zIndex:4,display:'flex',alignItems:'center',gap:8,padding:'6px 10px',borderRadius:999,background:'rgba(8,8,20,0.88)',border:'1px solid #E2B44C',color:'#E2B44C',fontSize:7,whiteSpace:'nowrap'}}>
+              <span>TOUCH THE ARENA TO AIM · LIFT TO CAST</span>
+              <button onClick={() => actionsRef.current?.cancelAim()} aria-label="Cancel aim" style={{background:'#2a1414',border:'1px solid #c0392b',color:'#ff8a80',borderRadius:6,padding:'6px 8px',fontSize:7,fontFamily:'inherit',cursor:'pointer',touchAction:'manipulation'}}>✕ CANCEL</button>
+            </div>
+          )}
           {portrait && (
             <div aria-live="polite" style={{position:'absolute',top:'max(48px, env(safe-area-inset-top))',left:'50%',transform:'translateX(-50%)',zIndex:3,padding:'6px 12px',borderRadius:999,pointerEvents:'none',whiteSpace:'nowrap',background:'rgba(8,8,20,0.85)',border:'1px solid rgba(200,155,60,0.55)',color:'#C89B3C',fontSize:7}}>
               ↻ ROTATE YOUR PHONE
             </div>
           )}
           <div style={{position:'absolute',right:'max(10px, env(safe-area-inset-right))',bottom:'max(10px, env(safe-area-inset-bottom))',zIndex:3,display:'flex',flexDirection:'column',alignItems:'flex-end',gap:4,touchAction:'none'}}>
-            <div style={{fontSize:6,color:'#a09880',opacity:0.8,letterSpacing:1}}>DRAG Q·W·E·R TO AIM</div>
+            <div style={{fontSize:6,color:'#a09880',opacity:0.8,letterSpacing:1}}>TAP · AIM · RELEASE</div>
             <div style={{display:'flex',alignItems:'flex-end',gap:10}}>
-            {/* Q W E R abilities — 2×2. Tap = auto-aim at the boss; drag from a button to aim, release to cast */}
+            {/* Q W E R abilities — 2×2. Aimed ones open aim mode: touch/drag the arena, lift to cast */}
             <div style={{display:'grid',gridTemplateColumns:'repeat(2, 54px)',gridTemplateRows:'repeat(2, 54px)',gap:6}}>
               {(['Q','W','E','R'] as const).map((k, i) => (
-                <TouchBtn key={k} label={k} cd={hud.ab[i] ?? 0} aimable
-                  onAimChange={a => { aimPreviewRef.current = a }}
-                  onPress={aim => actionsRef.current?.ability(i, aim)} />
+                <TouchBtn key={k} label={k} cd={hud.ab[i] ?? 0} active={targetIdx === i}
+                  onPress={() => {
+                    const act = actionsRef.current; if (!act) return
+                    if (targetIdx === i) { act.castAim(); return }         // tap the same button again: cast at the reticle
+                    if (hud.aimed[i]) act.beginAim(i)                      // aimed ability: enter aim mode
+                    else { act.cancelAim(); act.ability(i) }               // self-cast ability: fire now
+                  }} />
               ))}
             </div>
             <div style={{display:'flex',flexDirection:'column',gap:6,alignItems:'stretch'}}>
