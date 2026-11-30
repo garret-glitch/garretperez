@@ -28,6 +28,7 @@ interface Props {
     desc: string
     status: string
     progress: number
+    href?: string
   }
   tasks: ProjectTask[]
   images: string[]
@@ -74,6 +75,8 @@ export default function ProjectDetailClient({
   const [tasks, setTasks] = useState<ProjectTask[]>(initialTasks)
   const [images, setImages] = useState<string[]>(initialImages)
   const [saving, setSaving] = useState(false)
+  const [tab, setTab] = useState<'overview' | 'live'>('overview')
+  const liveUrl = /^https?:\/\//i.test(project.href ?? '') ? (project.href as string) : null
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const totalTasks = tasks.length
@@ -288,6 +291,52 @@ export default function ProjectDetailClient({
         )}
       </div>
 
+      {/* Tabs — only for projects that have a live app */}
+      {liveUrl && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+          {([['overview', 'Overview'], ['live', '▶ Live App']] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setTab(key)}
+              className={tab === key ? 'osrs-btn' : 'rp-card'}
+              style={{
+                fontFamily: "'Press Start 2P', monospace",
+                fontSize: 9,
+                padding: '10px 16px',
+                cursor: 'pointer',
+                borderRadius: 8,
+                color: tab === key ? undefined : 'var(--text-2)',
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {liveUrl && tab === 'live' && (
+        <div className="rp-card" style={{ padding: 12, borderRadius: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+            <a
+              href={liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="body-text"
+              style={{ fontSize: 12, color: 'var(--gold)', textDecoration: 'none' }}
+            >
+              Open in new tab ↗
+            </a>
+          </div>
+          <iframe
+            src={liveUrl}
+            title={project.title}
+            style={{ width: '100%', height: 640, border: '1px solid var(--border)', borderRadius: 8, background: '#101a25' }}
+            allow="clipboard-write; autoplay"
+          />
+        </div>
+      )}
+
+      {tab === 'overview' && (<>
       {/* === SECTION B: Image Gallery === */}
       <div
         className="rp-card"
@@ -695,6 +744,7 @@ export default function ProjectDetailClient({
           })}
         </div>
       )}
+      </>)}
     </div>
   )
 }

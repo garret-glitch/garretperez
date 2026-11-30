@@ -77,6 +77,7 @@ export default async function ProjectDetailPage({ params }: Props) {
         desc: project.desc,
         status: project.status,
         progress,
+        href: (project as { href?: string }).href ?? '',
       }}
       tasks={tasks}
       images={images}
