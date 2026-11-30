@@ -79,19 +79,14 @@ export default function ResumePage() {
           </h2>
           <div className="space-y-2">
             {[
-              { skill: 'Sales & Account Management', pct: 92 },
-              { skill: 'Team Leadership & Coaching',  pct: 85 },
-              { skill: 'Route Planning & Strategy',   pct: 88 },
-              { skill: 'Client Relationship Building', pct: 90 },
-              { skill: 'Wine & Spirits Knowledge',    pct: 80 },
-            ].map(s => (
-              <div key={s.skill}>
-                <div className="mb-1">
-                  <span className="body-text text-[11px]" style={{ color: 'var(--text-2)' }}>{s.skill}</span>
-                </div>
-                <div className="prog-bar">
-                  <div className="prog-bar-fill" style={{ width: `${s.pct}%` }} />
-                </div>
+              'Sales & Account Management',
+              'Team Leadership & Coaching',
+              'Route Planning & Strategy',
+              'Client Relationship Building',
+              'Wine & Spirits Knowledge',
+            ].map(skill => (
+              <div key={skill}>
+                <span className="body-text text-[11px]" style={{ color: 'var(--text-2)' }}>{skill}</span>
               </div>
             ))}
           </div>
