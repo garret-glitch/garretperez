@@ -75,8 +75,9 @@ export default function ProjectDetailClient({
   const [tasks, setTasks] = useState<ProjectTask[]>(initialTasks)
   const [images, setImages] = useState<string[]>(initialImages)
   const [saving, setSaving] = useState(false)
-  const [tab, setTab] = useState<'overview' | 'live'>('overview')
   const liveUrl = /^https?:\/\//i.test(project.href ?? '') ? (project.href as string) : null
+  // Projects with a live app show only the app; others show the normal overview
+  const tab: 'overview' | 'live' = liveUrl ? 'live' : 'overview'
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const totalTasks = tasks.length
@@ -290,29 +291,6 @@ export default function ProjectDetailClient({
           </div>
         )}
       </div>
-
-      {/* Tabs — only for projects that have a live app */}
-      {liveUrl && (
-        <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-          {([['overview', 'Overview'], ['live', '▶ Live App']] as const).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={tab === key ? 'osrs-btn' : 'rp-card'}
-              style={{
-                fontFamily: "'Press Start 2P', monospace",
-                fontSize: 9,
-                padding: '10px 16px',
-                cursor: 'pointer',
-                borderRadius: 8,
-                color: tab === key ? undefined : 'var(--text-2)',
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
 
       {liveUrl && tab === 'live' && (
         <div className="rp-card" style={{ padding: 12, borderRadius: 12 }}>
