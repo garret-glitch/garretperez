@@ -4922,6 +4922,71 @@ function armourSvg(id: GearId | null, size: number): JSX.Element {
 }
 
 /* ═══ REACT COMPONENT ═══ */
+/** Left thumb stick: reports a unit direction + magnitude (0..1). */
+function TouchStick({ size, onVec }: { size: number; onVec: (x: number, y: number, m: number) => void }) {
+  const baseRef = useRef<HTMLDivElement>(null)
+  const idRef = useRef<number | null>(null)
+  const [knob, setKnob] = useState({ x: 0, y: 0 })
+  const [active, setActive] = useState(false)
+  const update = (e: React.PointerEvent) => {
+    const el = baseRef.current; if (!el) return
+    const r = el.getBoundingClientRect()
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2)
+    const max = r.width / 2, d = Math.hypot(dx, dy)
+    if (d > max) { dx = dx / d * max; dy = dy / d * max }
+    setKnob({ x: dx, y: dy })
+    const len = Math.hypot(dx, dy)
+    onVec(len > 0 ? dx / len : 0, len > 0 ? dy / len : 0, Math.min(1, len / max))
+  }
+  const end = (e: React.PointerEvent) => {
+    if (idRef.current !== e.pointerId) return
+    idRef.current = null; setActive(false); setKnob({ x: 0, y: 0 }); onVec(0, 0, 0)
+  }
+  return (
+    <div ref={baseRef} role="group" aria-label="Movement stick"
+      onPointerDown={e => { e.preventDefault(); e.stopPropagation(); idRef.current = e.pointerId; setActive(true); try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}; update(e) }}
+      onPointerMove={e => { if (idRef.current === e.pointerId) update(e) }}
+      onPointerUp={end} onPointerCancel={end} onContextMenu={e => e.preventDefault()}
+      style={{ width: size, height: size, borderRadius: '50%', position: 'relative', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
+        background: 'rgba(200,155,60,0.14)', border: '2px solid rgba(200,155,60,0.7)', opacity: active ? 0.95 : 0.55, transition: 'opacity 0.15s' }}>
+      <div style={{ position: 'absolute', left: '50%', top: '50%', width: size * 0.42, height: size * 0.42, marginLeft: -size * 0.21, marginTop: -size * 0.21,
+        borderRadius: '50%', background: 'rgba(200,155,60,0.7)', border: '2px solid rgba(255,230,160,0.9)',
+        transform: `translate(${knob.x}px, ${knob.y}px)`, pointerEvents: 'none' }} />
+    </div>
+  )
+}
+
+/** Round-ish on-screen action button with a cooldown fill. Fires on touch-down (no click delay). */
+function TouchBtn({ label, sub, cd = 0, w = 54, h = 54, accent = '#C89B3C', onPress }: {
+  label: string; sub?: string; cd?: number; w?: number; h?: number; accent?: string; onPress: () => void
+}) {
+  const [down, setDown] = useState(false)
+  const cooling = cd > 0.001
+  return (
+    <button
+      aria-label={sub ? `${label} — ${sub}` : label}
+      onPointerDown={e => { e.preventDefault(); e.stopPropagation(); setDown(true); onPress() }}
+      onPointerUp={() => setDown(false)}
+      onPointerCancel={() => setDown(false)}
+      onPointerLeave={() => setDown(false)}
+      onContextMenu={e => e.preventDefault()}
+      style={{
+        position: 'relative', overflow: 'hidden', width: w, height: h, padding: 0, borderRadius: 12,
+        background: down ? `${accent}66` : 'rgba(10,10,22,0.55)',
+        border: `2px solid ${cooling ? '#3a3a4a' : accent}`,
+        color: cooling ? '#6a6a7a' : '#fff', fontFamily: 'inherit',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+        opacity: down ? 1 : 0.8, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent',
+      }}
+    >
+      {cooling && <span aria-hidden style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${cd * 100}%`, background: 'rgba(0,0,0,0.55)' }} />}
+      <span style={{ position: 'relative', fontSize: label.length > 1 ? 9 : 15, lineHeight: 1 }}>{label}</span>
+      {sub && <span style={{ position: 'relative', fontSize: 6, opacity: 0.8 }}>{sub}</span>}
+    </button>
+  )
+}
+
 export default function BossHunter() {
   const [screen, setScreen] = useState<'menu'|'hunt_select'|'playing'|'victory'|'defeat'>('menu')
   const [selWeapon, setSelWeapon] = useState<string>('bow')    // single equipped weapon (bosses 0-2)
@@ -4961,6 +5026,56 @@ export default function BossHunter() {
   const pendingAbilityRef = useRef<number|null>(null)
   const pendingDodgeRef = useRef(false)
 
+  // ── touch support ──
+  const actionsRef = useRef<{ dodge: () => void; swap: () => void; ability: (i: number) => void } | null>(null)
+  const hudRef = useRef<{ ab: number[]; dodge: number }>({ ab: [0, 0, 0, 0], dodge: 0 })
+  const stickRef = useRef({ x: 0, y: 0, m: 0 })          // left stick: unit direction + 0..1 magnitude
+  const stickWasRef = useRef(false)
+  const lastInputRef = useRef<'mouse' | 'touch'>('mouse')
+  const lastTouchTsRef = useRef(0)
+  const [ctlMode, setCtlMode] = useState<'stick' | 'tap' | 'both'>('stick')
+  const ctlModeRef = useRef<'stick' | 'tap' | 'both'>('stick')
+  useEffect(() => {
+    try {
+      const m = localStorage.getItem('bh-touch-ctl')
+      if (m === 'stick' || m === 'tap' || m === 'both') { setCtlMode(m); ctlModeRef.current = m }
+    } catch {}
+  }, [])
+  const cycleCtlMode = () => {
+    const next = ctlMode === 'stick' ? 'tap' : ctlMode === 'tap' ? 'both' : 'stick'
+    setCtlMode(next); ctlModeRef.current = next
+    stickRef.current = { x: 0, y: 0, m: 0 }
+    try { localStorage.setItem('bh-touch-ctl', next) } catch {}
+  }
+  const [isTouch, setIsTouch] = useState(false)
+  const [portrait, setPortrait] = useState(false)
+  const [hud, setHud] = useState<{ ab: number[]; dodge: number }>({ ab: [0, 0, 0, 0], dodge: 0 })
+  useEffect(() => {
+    setIsTouch(window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)
+    const onTouch = () => setIsTouch(true)
+    window.addEventListener('touchstart', onTouch, { once: true, passive: true })
+    const onResize = () => setPortrait(window.innerHeight > window.innerWidth)
+    onResize()
+    window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onResize)
+    return () => {
+      window.removeEventListener('touchstart', onTouch)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onResize)
+    }
+  }, [])
+  // cooldown fills for the on-screen buttons (read ~8x/sec, only re-render on change)
+  useEffect(() => {
+    if (screen !== 'playing' || !isTouch) return
+    let last = ''
+    const id = setInterval(() => {
+      const h = hudRef.current
+      const key = h.ab.map(x => Math.round(x * 20)).join(',') + '|' + Math.round(h.dodge * 20)
+      if (key !== last) { last = key; setHud({ ab: [...h.ab], dodge: h.dodge }) }
+    }, 120)
+    return () => clearInterval(id)
+  }, [screen, isTouch])
+
   const getWpn = useCallback((wid: WeaponId) => WEAPON_DEFS.find(w => w.id === wid)!, [])
 
   // the equipped pair: a melee weapon (slot 0) + a ranged weapon (slot 1), sharing the armour
@@ -4991,6 +5106,20 @@ export default function BossHunter() {
     submittedRunRef.current = false
     Sfx.resume(); Sfx.roar()
     setScreen('playing')
+    // Phones/tablets: real fullscreen where supported (iPhone Safari has none — the game
+    // already covers the whole viewport via position:fixed), and try to lock landscape.
+    if (window.matchMedia?.('(pointer: coarse)').matches) {
+      const de = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }
+      const d = document as Document & { webkitFullscreenElement?: Element }
+      if (!document.fullscreenElement && !d.webkitFullscreenElement) {
+        const req = de.requestFullscreen?.bind(de) ?? de.webkitRequestFullscreen?.bind(de)
+        try {
+          Promise.resolve(req?.())
+            .then(() => { try { (window.screen.orientation as any)?.lock?.('landscape')?.catch?.(() => {}) } catch {} })
+            .catch(() => {})
+        } catch {}
+      }
+    }
   }, [loadoutPair, selBoss, selArmour, selWeapon, getWpn])
 
   const toggleFullscreen = useCallback(() => {
@@ -5011,8 +5140,9 @@ export default function BossHunter() {
     if (!c) return
     // Measure the true visible viewport, independent of the overlay element.
     const de = document.documentElement
-    const vw = Math.min(window.innerWidth || Infinity, de.clientWidth || Infinity)
-    const vh = Math.min(window.innerHeight || Infinity, de.clientHeight || Infinity)
+    const vv = window.visualViewport
+    const vw = Math.min(vv?.width || Infinity, window.innerWidth || Infinity, de.clientWidth || Infinity)
+    const vh = Math.min(vv?.height || Infinity, window.innerHeight || Infinity, de.clientHeight || Infinity)
     if (!isFinite(vw) || !isFinite(vh)) return
     const s = Math.min(vw / CW, vh / CH)
     c.style.width = Math.floor(CW * s) + 'px'
@@ -5028,6 +5158,8 @@ export default function BossHunter() {
     fitCanvas()
     const raf = requestAnimationFrame(fitCanvas)
     window.addEventListener('resize', fitCanvas)
+    window.addEventListener('orientationchange', fitCanvas)
+    window.visualViewport?.addEventListener('resize', fitCanvas)
     document.addEventListener('fullscreenchange', fitCanvas)
     document.addEventListener('webkitfullscreenchange', fitCanvas)
     return () => {
@@ -5035,6 +5167,8 @@ export default function BossHunter() {
       document.documentElement.style.overflow = prevHtml
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', fitCanvas)
+      window.removeEventListener('orientationchange', fitCanvas)
+      window.visualViewport?.removeEventListener('resize', fitCanvas)
       document.removeEventListener('fullscreenchange', fitCanvas)
       document.removeEventListener('webkitfullscreenchange', fitCanvas)
     }
@@ -5184,6 +5318,15 @@ export default function BossHunter() {
     }
   }, [])
 
+  useEffect(() => {
+    if (screen !== 'menu') return
+    const d = document as Document & { webkitExitFullscreen?: () => void; webkitFullscreenElement?: Element }
+    if (d.fullscreenElement || d.webkitFullscreenElement) {
+      try { Promise.resolve(d.exitFullscreen?.() ?? d.webkitExitFullscreen?.()).catch(() => {}) } catch {}
+    }
+    try { window.screen.orientation?.unlock?.() } catch {}
+  }, [screen])
+
   const beginHunt = useCallback(() => {
     Sfx.resume(); Sfx.uiClick()
     startGame()
@@ -5223,6 +5366,23 @@ export default function BossHunter() {
       }
     }
 
+    const swapWeapon = () => {
+      const g = gsRef.current
+      if (!dual || !g || g.phase !== 'playing') return
+      activeSlotRef.current = activeSlotRef.current === 0 ? 1 : 0
+      g.player.atkTimer = Math.max(g.player.atkTimer, 0.3)   // brief swap recovery
+      g.meleeHit = null; g.attackFlash = null
+      spawnParticles(g, g.player.pos, 10, activeSlotRef.current === 0 ? '#E74C3C' : '#5fe0ff', 150, 0.4)
+      Sfx.dodge()
+    }
+
+    // hooks for the on-screen touch buttons
+    actionsRef.current = {
+      dodge: () => { Sfx.resume(); const g = gsRef.current; if (g && g.phase === 'playing') triggerDodge() },
+      swap: () => { Sfx.resume(); swapWeapon() },
+      ability: (i: number) => { Sfx.resume(); const g = gsRef.current; if (g && g.phase === 'playing') pendingAbilityRef.current = i },
+    }
+
     const handleKey = (e: KeyboardEvent, dn: boolean) => {
       if (!dn) return
       Sfx.resume()
@@ -5231,13 +5391,7 @@ export default function BossHunter() {
       if (e.code === 'Space') { e.preventDefault(); triggerDodge() }
       if (e.code === 'Tab' || e.code === 'KeyF') {   // swap melee ⇄ ranged (Frost Wyrm only)
         e.preventDefault()
-        if (dual) {
-          activeSlotRef.current = activeSlotRef.current === 0 ? 1 : 0
-          g.player.atkTimer = Math.max(g.player.atkTimer, 0.3)   // brief swap recovery
-          g.meleeHit = null; g.attackFlash = null
-          spawnParticles(g, g.player.pos, 10, activeSlotRef.current === 0 ? '#E74C3C' : '#5fe0ff', 150, 0.4)
-          Sfx.dodge()
-        }
+        swapWeapon()
       }
       if (e.code === 'KeyQ') pendingAbilityRef.current = 0
       if (e.code === 'KeyW') pendingAbilityRef.current = 1
@@ -5246,6 +5400,7 @@ export default function BossHunter() {
     }
 
     const handleMouseMove = (e: MouseEvent) => {
+      if (performance.now() - lastTouchTsRef.current > 800) lastInputRef.current = 'mouse'
       const rect = canvas.getBoundingClientRect()
       const sx = (e.clientX - rect.left) * (CW / rect.width)
       const sy = (e.clientY - rect.top) * (CH / rect.height)
@@ -5255,12 +5410,31 @@ export default function BossHunter() {
 
     const handleClick = (e: MouseEvent) => {
       Sfx.resume()
+      if (performance.now() - lastTouchTsRef.current < 800) return   // a touch tap — handled by the pointer handler
       const g = gsRef.current; if (!g || g.phase !== 'playing') return
       const rect = canvas.getBoundingClientRect()
       const sx = (e.clientX - rect.left) * (CW / rect.width)
       const sy = (e.clientY - rect.top) * (CH / rect.height)
       g.player.targetPos = { x: sx / g.zoom + g.camX, y: sy / g.zoom + g.camY }
     }
+
+    // Touch: in TAP / BOTH mode a tap (or finger drag) moves the hero there. Abilities auto-aim at the
+    // boss on touch (a phone has no cursor). Mouse input keeps using the mousemove/click handlers above.
+    const handleTouchPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return
+      lastInputRef.current = 'touch'; lastTouchTsRef.current = performance.now()
+      Sfx.resume()
+      if (ctlModeRef.current === 'stick') return   // stick-only: taps on the arena do nothing
+      e.preventDefault()
+      const g = gsRef.current
+      if (!g || g.phase !== 'playing') return
+      const rect = canvas.getBoundingClientRect()
+      const sx = (e.clientX - rect.left) * (CW / rect.width)
+      const sy = (e.clientY - rect.top) * (CH / rect.height)
+      g.player.targetPos = { x: sx / g.zoom + g.camX, y: sy / g.zoom + g.camY }
+    }
+    canvas.addEventListener('pointerdown', handleTouchPointer)
+    canvas.addEventListener('pointermove', handleTouchPointer)
 
     const onKeyDown = (e: KeyboardEvent) => handleKey(e, true)
     window.addEventListener('keydown', onKeyDown)
@@ -5279,6 +5453,13 @@ export default function BossHunter() {
       g.activeSlot = activeSlotRef.current
       if (dual) { const inactive = activeSlotRef.current === 0 ? rl : ml; g.altWeapon = { name: inactive.name, color: inactive.color, melee: activeSlotRef.current === 1 } }
       else g.altWeapon = null
+      {
+        const pl = g.player
+        hudRef.current = {
+          ab: a.wpn.abilities.map((ab, i) => clamp((pl.abilityCds[i] ?? 0) / ab.cd, 0, 1)),
+          dodge: pl.dodgeChargeMode ? (pl.featherCharges > 0 ? 0 : 1) : clamp(pl.dodgeCd / DODGE_CD, 0, 1),
+        }
+      }
 
       // ── hitstop: briefly freeze the simulation on heavy impacts (still renders) ──
       if (g.hitstop > 0 && (g.phase === 'playing' || g.phase === 'dying' || g.phase === 'player_dying')) {
@@ -5293,7 +5474,20 @@ export default function BossHunter() {
       pendingDodgeRef.current = false
 
       g.god = godRef.current
-      tick(g, dt, a.wpn, selBoss, a.gear, mouseWorldRef.current, new Set(), mouseWorldRef.current, pending)
+      // left stick: steer toward a point just ahead of the hero; letting go stops the hero
+      if (g.phase === 'playing') {
+        const sv = stickRef.current
+        if (ctlModeRef.current !== 'tap' && sv.m > 0.2) {
+          g.player.targetPos = { x: clamp(g.player.pos.x + sv.x * 220, 30, WW - 30), y: clamp(g.player.pos.y + sv.y * 220, 30, WH - 30) }
+          stickWasRef.current = true
+        } else if (stickWasRef.current) {
+          stickWasRef.current = false
+          g.player.targetPos = null
+        }
+      }
+      // on touch there is no cursor: abilities auto-aim at the boss
+      const aimW = lastInputRef.current === 'touch' ? g.boss.pos : mouseWorldRef.current
+      tick(g, dt, a.wpn, selBoss, a.gear, aimW, new Set(), aimW, pending)
 
       if (g.phase === 'playing') {
         // music escalates with the fight: per-boss theme → per-boss enrage → shared frantic finale
@@ -5340,6 +5534,9 @@ export default function BossHunter() {
       window.removeEventListener('keydown', onKeyDown)
       canvas.removeEventListener('mousemove', handleMouseMove)
       canvas.removeEventListener('click', handleClick)
+      canvas.removeEventListener('pointerdown', handleTouchPointer)
+      canvas.removeEventListener('pointermove', handleTouchPointer)
+      actionsRef.current = null
     }
   }, [screen, selWeapon, selMelee, selRanged, selBoss, selArmour, unlockedGear, getWpn, loadoutPair])
 
@@ -5606,10 +5803,47 @@ export default function BossHunter() {
       </div>
       <div style={{position:'absolute',top:8,right:8,display:'flex',gap:6,zIndex:1}}>
         <GodModeToggle style={{ fontSize: 7, padding: '4px 10px' }} />
-        <button onClick={() => { const nm = !muted; setMuted(nm); Sfx.setMuted(nm); Sfx.resume() }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'4px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>{muted ? '🔇 SOUND OFF' : '🔊 SOUND ON'}</button>
-        <button onClick={toggleFullscreen} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'4px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>{isFullscreen ? '⊠ WINDOW' : '⛶ FULLSCREEN'}</button>
-        <button onClick={() => { cancelAnimationFrame(rafRef.current); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setScreen('menu') }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'4px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>✕ QUIT</button>
+        {isTouch && (
+          <button onClick={cycleCtlMode} aria-label="Change touch controls" style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C89B3C',padding:'8px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>
+            {ctlMode === 'stick' ? '🕹 STICK' : ctlMode === 'tap' ? '👆 TAP' : '🕹+👆 BOTH'}
+          </button>
+        )}
+        <button onClick={() => { const nm = !muted; setMuted(nm); Sfx.setMuted(nm); Sfx.resume() }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'8px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>{muted ? '🔇 SOUND OFF' : '🔊 SOUND ON'}</button>
+        <button onClick={toggleFullscreen} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'8px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>{isFullscreen ? '⊠ WINDOW' : '⛶ FULLSCREEN'}</button>
+        <button onClick={() => { cancelAnimationFrame(rafRef.current); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setScreen('menu') }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'8px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>✕ QUIT</button>
       </div>
+
+      {/* ── Touch controls: tap the arena to move; these fire the actions ── */}
+      {isTouch && (
+        <>
+          {ctlMode !== 'tap' && (
+            <div style={{position:'absolute',left:'max(14px, env(safe-area-inset-left))',bottom:'max(14px, env(safe-area-inset-bottom))',zIndex:3}}>
+              <TouchStick size={120} onVec={(x, y, m) => { stickRef.current = { x, y, m }; if (m > 0) { lastInputRef.current = 'touch'; lastTouchTsRef.current = performance.now() } }} />
+            </div>
+          )}
+          {portrait && (
+            <div aria-live="polite" style={{position:'absolute',top:'max(48px, env(safe-area-inset-top))',left:'50%',transform:'translateX(-50%)',zIndex:3,padding:'6px 12px',borderRadius:999,pointerEvents:'none',whiteSpace:'nowrap',background:'rgba(8,8,20,0.85)',border:'1px solid rgba(200,155,60,0.55)',color:'#C89B3C',fontSize:7}}>
+              ↻ ROTATE YOUR PHONE
+            </div>
+          )}
+          <div style={{position:'absolute',right:'max(10px, env(safe-area-inset-right))',bottom:'max(10px, env(safe-area-inset-bottom))',zIndex:3,display:'flex',alignItems:'flex-end',gap:10,touchAction:'none'}}>
+            {/* Q W E R abilities — 2×2 */}
+            <div style={{display:'grid',gridTemplateColumns:'repeat(2, 54px)',gridTemplateRows:'repeat(2, 54px)',gap:6}}>
+              {(['Q','W','E','R'] as const).map((k, i) => (
+                <TouchBtn key={k} label={k} cd={hud.ab[i] ?? 0} onPress={() => actionsRef.current?.ability(i)} />
+              ))}
+            </div>
+            <div style={{display:'flex',flexDirection:'column',gap:6,alignItems:'stretch'}}>
+              {/* TAB — only the Frost Wyrm fight swaps melee ⇄ ranged */}
+              {selBoss === 3 && (
+                <TouchBtn label="TAB" sub="SWAP" w={78} h={54} accent="#5fe0ff" onPress={() => actionsRef.current?.swap()} />
+              )}
+              {/* SPACE — dodge roll */}
+              <TouchBtn label="SPACE" sub="DODGE" w={78} h={selBoss === 3 ? 54 : 70} cd={hud.dodge} accent="#E2B44C" onPress={() => actionsRef.current?.dodge()} />
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 
