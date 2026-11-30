@@ -118,8 +118,8 @@ export default async function Home() {
     } catch { /* relation tables may not exist yet */ }
 
     dbProjects = await (prisma as any).project.findMany({
-      orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
-      take: 3,
+      orderBy: { createdAt: 'desc' },
+      take: 2,
     })
 
     quests = await (prisma as any).quest.findMany({
