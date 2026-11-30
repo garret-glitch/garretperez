@@ -1,6 +1,9 @@
 // Server component: container garden — pot inventory + live NWS forecast.
 // Forecast is fetched server-side and cached for 30 minutes; if the fetch fails the
 // section still renders without the forecast strip.
+// The live tracker link is a private claude.ai artifact, so it is shown to admins only.
+
+import { auth } from '@/auth'
 
 const S = {
   card: '#16120e',
@@ -50,6 +53,8 @@ async function getForecast(): Promise<Period[] | null> {
 }
 
 export default async function ContainerGarden() {
+  const session = await auth()
+  const isAdmin = session?.user?.role === 'ADMIN'
   const forecast = await getForecast()
   const totalPots = POTS.reduce((n, p) => n + p.count, 0)
 
@@ -102,6 +107,7 @@ export default async function ContainerGarden() {
         ))}
       </div>
 
+      {isAdmin && (
       <p style={{ textAlign: 'center', margin: '14px 0 0' }}>
         <a
           href="https://claude.ai/artifact/XJ91FNPfuuAqqqgukrjf8N"
@@ -112,6 +118,7 @@ export default async function ContainerGarden() {
           Open the live garden tracker →
         </a>
       </p>
+      )}
 
       <p style={{ fontFamily: 'Inter, sans-serif', fontSize: 12, color: S.text3, margin: '12px 0 0' }}>
         <strong style={{ color: S.text2 }}>Next up:</strong> {PLANNED.join(' · ')}
