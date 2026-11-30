@@ -174,6 +174,11 @@ export default async function Home() {
 
       </div>
 
+      {/* ─── Mobile-only: skills panel right under the account card ─── */}
+      <div className="md:hidden mobile-skills-panel">
+        <SkillsPanel />
+      </div>
+
       <HomepageBlockRenderer
         blocks={homeBlocks}
         dbProjects={dbProjects}
@@ -185,11 +190,6 @@ export default async function Home() {
         contactLinkedin={contactLinkedin}
         quests={quests}
       />
-
-      {/* ─── Mobile-only: full skills panel at bottom ────────── */}
-      <div className="md:hidden mobile-skills-panel">
-        <SkillsPanel />
-      </div>
 
     </div>
   )
