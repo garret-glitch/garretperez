@@ -1251,6 +1251,7 @@ function Joystick({ onDirs, size }: { onDirs: (d: Dirs) => void; size: number })
   const baseRef = useRef<HTMLDivElement>(null)
   const idRef = useRef<number | null>(null)
   const [knob, setKnob] = useState({ x: 0, y: 0 })
+  const [active, setActive] = useState(false)
 
   const update = (e: React.PointerEvent) => {
     const el = baseRef.current
@@ -1271,6 +1272,7 @@ function Joystick({ onDirs, size }: { onDirs: (d: Dirs) => void; size: number })
   const end = (e: React.PointerEvent) => {
     if (idRef.current !== e.pointerId) return
     idRef.current = null
+    setActive(false)
     setKnob({ x: 0, y: 0 })
     onDirs(NO_DIRS)
   }
@@ -1282,6 +1284,7 @@ function Joystick({ onDirs, size }: { onDirs: (d: Dirs) => void; size: number })
       onPointerDown={e => {
         e.preventDefault()
         idRef.current = e.pointerId
+        setActive(true)
         try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
         update(e)
       }}
@@ -1291,6 +1294,7 @@ function Joystick({ onDirs, size }: { onDirs: (d: Dirs) => void; size: number })
         width: size, height: size, borderRadius: '50%', position: 'relative',
         background: 'rgba(200,155,60,0.16)', border: '2px solid rgba(200,155,60,0.7)',
         touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none',
+        opacity: active ? 0.95 : 0.4, transition: 'opacity 0.15s',
       }}
     >
       <span aria-hidden style={{ position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', color: 'rgba(255,255,255,0.35)', fontSize: size * 0.13, lineHeight: 1 }}>▲</span>
@@ -1327,6 +1331,7 @@ export default function WineStockerRush() {
   const [pseudoFs, setPseudoFs] = useState(false)   // CSS fullscreen fallback (iPhone Safari has no element fullscreen)
   const [isTouch, setIsTouch] = useState(false)
   const [portrait, setPortrait] = useState(false)
+  const [sprintDown, setSprintDown] = useState(false)
   const [stageSize, setStageSize] = useState<{ w: number; h: number } | null>(null)
 
   const [screen, setScreen]   = useState<'menu' | 'playing' | 'gameover'>('menu')
@@ -1588,7 +1593,7 @@ export default function WineStockerRush() {
     const set = (k: string, on: boolean) => { if (on) t.add(k); else t.delete(k) }
     set('KeyW', d.up); set('KeyS', d.down); set('KeyA', d.left); set('KeyD', d.right)
   }, [])
-  const ctlSize = Math.round(Math.max(110, Math.min(170, (typeof window !== 'undefined' ? Math.min(window.innerWidth, window.innerHeight) : 400) * 0.36)))
+  const ctlSize = Math.round(Math.max(88, Math.min(124, (typeof window !== 'undefined' ? Math.min(window.innerWidth, window.innerHeight) : 400) * 0.27)))
 
   return (
     <div className="space-y-4">
@@ -1624,7 +1629,7 @@ export default function WineStockerRush() {
         />
 
         {/* God Mode (super admins only) */}
-        <div style={{ position: 'absolute', top: 8, left: 56, zIndex: 60 }}><GodModeToggle /></div>
+        <div style={{ position: 'absolute', top: 8, left: 50, zIndex: 60 }}><GodModeToggle /></div>
 
         {/* ── Menu overlay (scaled to match the canvas) ── */}
         {screen === 'menu' && (
@@ -1810,7 +1815,7 @@ export default function WineStockerRush() {
         {screen === 'playing' && (
           <button onClick={quitToMenu} aria-label="Quit to menu"
             style={{ position: 'absolute', top: 'max(8px, env(safe-area-inset-top))', left: 'max(8px, env(safe-area-inset-left))', zIndex: 80,
-              width: 40, height: 40, borderRadius: 8, padding: 0, fontSize: 18, lineHeight: 1,
+              width: 34, height: 34, borderRadius: 8, padding: 0, fontSize: 16, lineHeight: 1, opacity: 0.6,
               background: 'rgba(8,8,20,0.72)', border: '1px solid rgba(200,155,60,0.55)', color: '#C89B3C' }}>
             ✕
           </button>
@@ -1828,22 +1833,23 @@ export default function WineStockerRush() {
         {/* Touch controls — pinned to the screen corners (the letterbox margins in landscape) */}
         {screen === 'playing' && isTouch && (
           <>
-            <div style={{ position: 'absolute', left: 'max(16px, env(safe-area-inset-left))', bottom: 'max(16px, env(safe-area-inset-bottom))', zIndex: 70 }}>
+            <div style={{ position: 'absolute', left: 'max(10px, env(safe-area-inset-left))', bottom: 'max(10px, env(safe-area-inset-bottom))', zIndex: 70 }}>
               <Joystick onDirs={setDirs} size={ctlSize} />
             </div>
             <button
               aria-label="Sprint (hold)"
               style={{
-                position: 'absolute', right: 'max(16px, env(safe-area-inset-right))', bottom: 'max(16px, env(safe-area-inset-bottom))', zIndex: 70,
-                width: ctlSize * 0.72, height: ctlSize * 0.72, borderRadius: '50%', padding: 0,
+                position: 'absolute', right: 'max(10px, env(safe-area-inset-right))', bottom: 'max(10px, env(safe-area-inset-bottom))', zIndex: 70,
+                width: ctlSize * 0.68, height: ctlSize * 0.68, borderRadius: '50%', padding: 0,
                 background: 'rgba(200,155,60,0.35)', border: '2px solid rgba(200,155,60,0.9)', color: '#fff',
                 fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', fontWeight: 800,
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
                 WebkitUserSelect: 'none', userSelect: 'none', touchAction: 'none',
+                opacity: sprintDown ? 0.95 : 0.4, transition: 'opacity 0.15s',
               }}
-              onPointerDown={e => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}; touchKey('ShiftLeft', true) }}
-              onPointerUp={() => touchKey('ShiftLeft', false)}
-              onPointerCancel={() => touchKey('ShiftLeft', false)}
+              onPointerDown={e => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}; touchKey('ShiftLeft', true); setSprintDown(true) }}
+              onPointerUp={() => { touchKey('ShiftLeft', false); setSprintDown(false) }}
+              onPointerCancel={() => { touchKey('ShiftLeft', false); setSprintDown(false) }}
             >
               <span style={{ fontSize: ctlSize * 0.2 }}>⚡</span>
               <span style={{ fontSize: ctlSize * 0.1, letterSpacing: 1 }}>SPRINT</span>
