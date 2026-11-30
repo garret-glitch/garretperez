@@ -6,6 +6,7 @@ import SkillHeroBar from '@/components/SkillHeroBar'
 import Link from 'next/link'
 import GardenYard, { type YardPlant, type PlantType } from './GardenYard'
 import GardeningPostForm from './GardeningPostForm'
+import ContainerGarden from './ContainerGarden'
 
 export const dynamic = 'force-dynamic'
 
@@ -66,6 +67,9 @@ export default async function GardeningPage() {
         postCount={posts.length}
         isLoggedIn={!!session?.user}
       />
+
+      {/* ── CONTAINER GARDEN ────────────────────────────────── */}
+      <ContainerGarden />
 
       {/* ── THE GARDEN ──────────────────────────────────────── */}
       <div>
