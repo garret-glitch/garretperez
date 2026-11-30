@@ -28,7 +28,8 @@ export default function HeroCard({
   const ga = (a: number) => `rgba(${rgb}, ${a})`
 
   const photo = cfg.heroPhoto || headshot
-  const initials = (cfg.heroName || 'GP').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'GP'
+  // No photo => no photo box at all (no initials placeholder)
+  const showPhoto = !!cfg.showPhoto && !!photo
 
   const stats = [
     cfg.showStats ? { value: totalMembers, label: cfg.statMembersLabel, small: false } : null,
@@ -57,7 +58,7 @@ export default function HeroCard({
     }}>
       {photo
         ? <img src={photo} alt={cfg.heroName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-        : initials}
+        : null}
     </div>
   )
 
@@ -117,12 +118,12 @@ export default function HeroCard({
 
       {/* ── DESKTOP: 3-col grid ─────────────────────────────── */}
       <div className="hidden sm:grid" style={{
-        gridTemplateColumns: `${cfg.showPhoto ? '200px ' : ''}1fr ${cfg.showContact ? '250px' : ''}`.trim(),
+        gridTemplateColumns: `${showPhoto ? '200px ' : ''}1fr ${cfg.showContact ? '250px' : ''}`.trim(),
         gap: 28, minHeight: 210, alignItems: 'stretch',
       }}>
 
         {/* Col 1 — Photo */}
-        {cfg.showPhoto && (
+        {showPhoto && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <PhotoBox size={200} font={38} />
           </div>
@@ -196,7 +197,7 @@ export default function HeroCard({
       {/* ── MOBILE: premium centered layout ──────────────────── */}
       <div className="sm:hidden flex flex-col" style={{ gap: 16 }}>
 
-        {cfg.showPhoto && (
+        {showPhoto && (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <PhotoBox size={140} font={36} />
           </div>
