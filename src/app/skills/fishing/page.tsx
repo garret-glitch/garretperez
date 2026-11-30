@@ -11,6 +11,7 @@ import FishingFeed, { type FeedPost } from './FishingFeed'
 import TackleBoxToggle from './TackleBoxToggle'
 import AdminSpotSection from './AdminSpotSection'
 import AdminTackleItemSection from './AdminTackleItemSection'
+import ConditionsSection from './conditions/ConditionsSection'
 
 export const dynamic = 'force-dynamic'
 
@@ -122,7 +123,7 @@ function StatChip({ value, sub, label }: { value: string; sub?: string; label: s
 }
 
 /* ── Page ──────────────────────────────────────────────────────── */
-export default async function FishingPage() {
+export default async function FishingPage({ searchParams }: { searchParams?: { area?: string; day?: string } }) {
   const session = await auth()
 
   let communityXp   = 0
@@ -193,26 +194,8 @@ export default async function FishingPage() {
         isLoggedIn={!!session?.user}
       />
 
-      {/* ── Fishing Conditions link ─────────────────────────── */}
-      <Link
-        href="/skills/fishing/conditions"
-        style={{
-          display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', textDecoration: 'none',
-          padding: '16px 20px', borderRadius: 12, background: S.card,
-          border: `1px solid ${S.borderLit}`, boxShadow: '0 0 18px rgba(200,155,60,0.12)',
-        }}
-      >
-        <span style={{ fontSize: 30 }}>🌊</span>
-        <span style={{ flex: 1, minWidth: 200 }}>
-          <span style={{ display: 'block', fontFamily: "'Press Start 2P', monospace", fontSize: 10, color: S.gold, lineHeight: 1.6 }}>
-            FISHING CONDITIONS
-          </span>
-          <span style={{ display: 'block', fontFamily: 'Inter, sans-serif', fontSize: 13, color: S.text2, marginTop: 6, lineHeight: 1.5 }}>
-            Live bite forecast: tides, moon periods, wind and weather scored hour by hour, with the best window each day.
-          </span>
-        </span>
-        <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 9, color: S.gold }}>Check today →</span>
-      </Link>
+      {/* ── Fishing Conditions (live bite forecast) ─────────── */}
+      <ConditionsSection areaParam={searchParams?.area} dayParam={searchParams?.day} basePath="/skills/fishing" />
 
       {/* ── Fishing Stats ───────────────────────────────────── */}
       {(!statsHidden || isAdmin) && (
