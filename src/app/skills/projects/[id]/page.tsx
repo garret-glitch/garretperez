@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import ProjectDetailClient from './ProjectDetailClient'
@@ -69,6 +69,11 @@ export default async function ProjectDetailPage({ params }: Props) {
   }
 
   if (!project) notFound()
+
+  // Projects that are built-in apps on this site (e.g. /apps/medal-maker) open the app itself
+  // instead of the overview — iframing our own site would just nest the whole layout.
+  const appHref = (project as { href?: string }).href ?? ''
+  if (appHref.startsWith('/apps/')) redirect(appHref)
 
   const tasks: ProjectTask[] = (() => {
     try { return JSON.parse(project.tasks) as ProjectTask[] } catch { return [] }
