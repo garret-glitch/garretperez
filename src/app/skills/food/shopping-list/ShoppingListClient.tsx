@@ -75,6 +75,14 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
 
   const copy = () => navigator.clipboard?.writeText(remaining.map(label).join('\n'))
 
+  // Shop mode: step through the list one item at a time against a chosen store
+  const [shopOn, setShopOn] = useState(false)
+  const [storeIdx, setStoreIdx] = useState(0)
+  useEffect(() => { try { const n = Number(localStorage.getItem('shop-store')); if (n >= 0 && n < STORES.length) setStoreIdx(n) } catch {} }, [])
+  const queue = AISLE_ORDER.flatMap(a => items.filter(i => i.aisle === a)).filter(i => !done[i.key])
+  const cur = queue[0]
+  const store = STORES[storeIdx]
+
   const [ordering, setOrdering] = useState(false)
   const [orderMsg, setOrderMsg] = useState('')
   const orderOnInstacart = async () => {
@@ -152,11 +160,43 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
         )}
       </div>
 
+      {shopOn && (
+        <div style={{ ...card, border: '1px solid rgba(200,155,60,0.7)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+            <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>🛍 Shop mode</h2>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              {STORES.map((s, i) => (
+                <button key={s.label} style={{ ...btn, ...(i === storeIdx ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }}
+                  onClick={() => { setStoreIdx(i); try { localStorage.setItem('shop-store', String(i)) } catch {} }}>{s.label}</button>
+              ))}
+              <button style={btn} onClick={() => setShopOn(false)} aria-label="Close shop mode">✕</button>
+            </div>
+          </div>
+          {cur ? (
+            <div style={{ textAlign: 'center', padding: '8px 0' }}>
+              <div style={{ fontSize: 12, color: '#7a5e3c', marginBottom: 6 }}>{queue.length} left · {cur.aisle}</div>
+              <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 16 }}>{label(cur)}</div>
+              <a href={store.url(cur.name)} target="_blank" rel="noopener noreferrer"
+                style={{ ...btn, display: 'inline-block', textDecoration: 'none', background: gold, color: '#0a0600', fontWeight: 700, fontSize: 16, padding: '14px 22px' }}>
+                Find in {store.label} ↗
+              </a>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
+                <button style={{ ...btn, padding: '12px 20px', fontSize: 15 }} onClick={() => setDone(d => ({ ...d, [cur.key]: true }))}>✓ Added to cart</button>
+                <button style={{ ...btn, padding: '12px 20px', fontSize: 15 }} onClick={() => setDone(d => ({ ...d, [cur.key]: true }))}>Skip</button>
+              </div>
+            </div>
+          ) : (
+            <p style={{ textAlign: 'center', fontSize: 15, margin: '12px 0' }}>🎉 That&apos;s everything. Open your {store.label} cart and check out.</p>
+          )}
+        </div>
+      )}
+
       <div style={card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>3. Your list ({remaining.length} left)</h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button style={{ ...btn, background: gold, color: '#0a0600', fontWeight: 700 }} onClick={orderOnInstacart} disabled={!remaining.length || ordering}>
+            <button style={{ ...btn, background: gold, color: '#0a0600', fontWeight: 700 }} onClick={() => setShopOn(true)} disabled={!remaining.length}>🛍 Shop mode</button>
+            <button style={btn} onClick={orderOnInstacart} disabled={!remaining.length || ordering}>
               {ordering ? 'Sending…' : '🛒 Order on Instacart'}
             </button>
             <button style={btn} onClick={copy} disabled={!remaining.length}>Copy</button>
