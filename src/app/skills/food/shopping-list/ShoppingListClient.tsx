@@ -23,6 +23,7 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
   const [draft, setDraft] = useState('')
   const [pantry, setPantry] = useState<string[]>([])     // "2 lb chicken", "1 dozen eggs" ...
   const [pdraft, setPdraft] = useState('')
+  const [search, setSearch] = useState('')
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -135,8 +136,12 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
       <div style={card}>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px' }}>1. Pick recipes</h2>
         {recipes.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>No recipes yet. Add some on the Food page, or just type items below.</p>}
-        <div style={{ display: 'grid', gap: 8 }}>
-          {recipes.map(r => (
+        {recipes.length > 8 && (
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder={`Search ${recipes.length} recipes…`} aria-label="Search recipes"
+            style={{ width: '100%', boxSizing: 'border-box', marginBottom: 10, background: '#0e0a08', border: '1px solid rgba(200,155,60,0.3)', borderRadius: 6, color: '#f0e8d8', padding: '10px 12px', fontSize: 16 }} />
+        )}
+        <div style={{ display: 'grid', gap: 8, maxHeight: 420, overflowY: 'auto' }}>
+          {recipes.filter(r => picked[r.id] || !search.trim() || r.title.toLowerCase().includes(search.trim().toLowerCase())).map(r => (
             <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 40 }}>
               <input type="checkbox" id={`r-${r.id}`} checked={!!picked[r.id]} style={{ width: 20, height: 20 }}
                 onChange={e => setPicked(p => { const n = { ...p }; if (e.target.checked) n[r.id] = 1; else delete n[r.id]; return n })} />

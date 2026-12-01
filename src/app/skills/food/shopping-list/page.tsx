@@ -9,7 +9,7 @@ export default async function ShoppingListPage() {
   let recipes: Array<{ id: string; title: string; ingredients: string }> = []
   try {
     recipes = await prisma.recipe.findMany({
-      orderBy: { createdAt: 'desc' }, take: 50,
+      orderBy: { createdAt: 'desc' }, take: 200,
       select: { id: true, title: true, ingredients: true },
     })
   } catch { /* DB not configured */ }

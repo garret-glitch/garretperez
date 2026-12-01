@@ -148,7 +148,7 @@ export default async function FoodPage() {
     communityXp = communityData.xp
     communityMemberCount = communityData.memberCount
     recipes = await prisma.recipe.findMany({
-      orderBy: { createdAt: 'desc' }, take: 20,
+      orderBy: { createdAt: 'desc' }, take: 200,
       include: { user: { select: { username: true } } },
     })
     posts = await prisma.post.findMany({
