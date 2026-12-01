@@ -39,6 +39,7 @@ model User {
   gameBests           GameBest[]
   bossRuns            BossRun[]
   xpEvents            XpEvent[]
+  adventureQuests     AdventureQuest[]
   plants              Plant[]
   wineIdentifications WineIdentification[]
   wineFavorites       WineFavorite[]
@@ -430,6 +431,24 @@ model GardenYardPlant {
   addedBy       String?
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
+}
+
+model AdventureQuest {
+  id           String    @id @default(cuid())
+  userId       String
+  adventureId  String // id from src/lib/adventures.ts
+  rarity       String
+  status       String    @default("PLANNED") // PLANNED | COMPLETED
+  plannedFor   String // YYYY-MM-DD (Central)
+  tasksDone    String    @default("[]") // JSON array of completed task indexes
+  completedAt  DateTime?
+  completedDay String? // YYYY-MM-DD (Central) — drives the streak
+  xpAwarded    Int       @default(0)
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, completedDay])
 }
 
 model TravelPin {

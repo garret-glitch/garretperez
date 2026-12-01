@@ -1,0 +1,465 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import {
+  ADVENTURE_BY_ID, RARITY_META, VIBE_LABELS,
+  type Adventure, type Rarity, type Vibe,
+} from '@/lib/adventures'
+import {
+  DEFAULT_FILTERS, computeStreak, rollAdventure,
+  type RollFilters, type RollResult,
+} from '@/lib/adventure-roll'
+import { buildIcs, timingFor } from '@/lib/adventure-time'
+import { addDays, fmtTime, moonInfo, prettyDate, sunInfo } from '@/lib/sun'
+import type { QuestDTO } from '@/lib/adventure-quest'
+
+const MAX_ROLLS = 4 // 1 roll + 3 rerolls per day
+const HEAD: React.CSSProperties = { fontFamily: "'Press Start 2P', monospace" }
+
+interface Props {
+  today: string
+  isLoggedIn: boolean
+  initialQuests: QuestDTO[]
+}
+
+function RarityBadge({ rarity }: { rarity: Rarity | string }) {
+  const m = RARITY_META[rarity as Rarity] ?? RARITY_META.common
+  return (
+    <span style={{
+      ...HEAD, fontSize: 7, color: m.color, border: `1px solid ${m.color}`,
+      padding: '3px 6px', borderRadius: 4, background: m.glow, whiteSpace: 'nowrap',
+    }}>
+      {m.label.toUpperCase()}
+    </span>
+  )
+}
+
+function Dice({ n, rolling, color }: { n: number | null; rolling: boolean; color: string }) {
+  return (
+    <div className={rolling ? 'dice-tumble' : ''} style={{ width: 84, height: 84, flexShrink: 0 }}>
+      <svg viewBox="0 0 100 100" width="84" height="84" aria-label={n ? `D20 rolled ${n}` : 'D20'}>
+        <polygon points="50,4 91,27 91,73 50,96 9,73 9,27" fill="#1a1a28" stroke={color} strokeWidth="3" />
+        <polygon points="50,18 78,62 22,62" fill="none" stroke={color} strokeWidth="1.5" opacity="0.55" />
+        <line x1="50" y1="4" x2="50" y2="18" stroke={color} strokeWidth="1.5" opacity="0.55" />
+        <line x1="91" y1="27" x2="78" y2="62" stroke={color} strokeWidth="1.5" opacity="0.55" />
+        <line x1="9" y1="27" x2="22" y2="62" stroke={color} strokeWidth="1.5" opacity="0.55" />
+        <line x1="50" y1="96" x2="22" y2="62" stroke={color} strokeWidth="1.5" opacity="0.55" />
+        <line x1="50" y1="96" x2="78" y2="62" stroke={color} strokeWidth="1.5" opacity="0.55" />
+        <text x="50" y="58" textAnchor="middle" fontSize={n && n >= 10 ? 22 : 26} fill={color}
+          style={{ fontFamily: "'Press Start 2P', monospace" }}>
+          {n ?? '?'}
+        </text>
+      </svg>
+    </div>
+  )
+}
+
+function Select<T extends string>({
+  label, value, onChange, options,
+}: { label: string; value: T; onChange: (v: T) => void; options: Array<[T, string]> }) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 110, flex: '1 1 110px' }}>
+      <span style={{ ...HEAD, fontSize: 6, color: 'var(--text-3)' }}>{label}</span>
+      <select
+        className="osrs-input body-text"
+        value={value}
+        onChange={e => onChange(e.target.value as T)}
+        style={{ fontSize: 12, padding: '6px 8px' }}
+      >
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </label>
+  )
+}
+
+function TimingLines({ adv, date }: { adv: Adventure; date: string }) {
+  const t = useMemo(() => timingFor(adv, date), [adv, date])
+  if (!t.lines.length) return null
+  return (
+    <div style={{ marginTop: 8, padding: '8px 10px', background: 'rgba(200,155,60,0.07)', borderRadius: 8, border: '1px solid rgba(200,155,60,0.2)' }}>
+      {t.lines.map((l, i) => (
+        <div key={i} className="body-text" style={{ fontSize: 12, color: 'var(--text-1)', lineHeight: 1.6 }}>{l}</div>
+      ))}
+    </div>
+  )
+}
+
+function downloadIcs(adv: Adventure, date: string, id: string) {
+  const ics = buildIcs(adv, date, id, window.location.href)
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${adv.id}-${date}.ics`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
+export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Props) {
+  const [mounted, setMounted] = useState(false)
+  const [filters, setFilters] = useState<RollFilters>(() => DEFAULT_FILTERS(today))
+  const [rollsUsed, setRollsUsed] = useState(0)
+  const [rolling, setRolling] = useState(false)
+  const [diceNum, setDiceNum] = useState<number | null>(null)
+  const [result, setResult] = useState<(RollResult & { date: string }) | null>(null)
+  const [quests, setQuests] = useState<QuestDTO[]>(initialQuests)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const storeKey = `adv-rolls-${today}`
+
+  useEffect(() => {
+    setMounted(true)
+    try { setRollsUsed(Number(localStorage.getItem(storeKey)) || 0) } catch {}
+    return () => { if (timer.current) clearTimeout(timer.current) }
+  }, [storeKey])
+
+  const dayOptions = useMemo(
+    () => Array.from({ length: 8 }, (_, i) => addDays(today, i)),
+    [today],
+  )
+
+  const strip = useMemo(() => {
+    if (!mounted) return null
+    const s = sunInfo(today)
+    return { sun: s, moon: moonInfo(today) }
+  }, [mounted, today])
+
+  const rollsLeft = Math.max(0, MAX_ROLLS - rollsUsed)
+  const set = <K extends keyof RollFilters>(k: K, v: RollFilters[K]) =>
+    setFilters(f => ({ ...f, [k]: v }))
+
+  function roll() {
+    if (rolling || rollsLeft === 0) return
+    const date = filters.date
+    const res = rollAdventure(filters)
+    const used = rollsUsed + 1
+    setRollsUsed(used)
+    try { localStorage.setItem(storeKey, String(used)) } catch {}
+    setResult(null)
+    setMsg(null)
+
+    const reduce = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) {
+      setDiceNum(res.d20)
+      setResult({ ...res, date })
+      return
+    }
+    setRolling(true)
+    let i = 0
+    const steps = 16
+    const tick = () => {
+      i++
+      if (i < steps) {
+        setDiceNum(Math.floor(Math.random() * 20) + 1)
+        timer.current = setTimeout(tick, 45 + i * 14)
+      } else {
+        setDiceNum(res.d20)
+        setRolling(false)
+        setResult({ ...res, date })
+      }
+    }
+    tick()
+  }
+
+  async function accept() {
+    if (!result?.adventure) return
+    setBusy('accept')
+    setMsg(null)
+    try {
+      const r = await fetch('/api/adventure/quest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adventureId: result.adventure.id, plannedFor: result.date }),
+      })
+      const data = await r.json()
+      if (!r.ok) { setMsg(data.error || 'Could not accept the quest.'); return }
+      setQuests(q => q.some(x => x.id === data.quest.id) ? q : [data.quest, ...q])
+      setResult(null)
+      setDiceNum(null)
+      setMsg(data.duplicate ? 'That quest is already on your list.' : 'Quest accepted — find it under My Quests below.')
+    } catch {
+      setMsg('Network error — try again.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function patchQuest(id: string, body: object) {
+    setBusy(id)
+    setMsg(null)
+    try {
+      const r = await fetch(`/api/adventure/quest/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const data = await r.json()
+      if (!r.ok) { setMsg(data.error || 'Something went wrong.'); return }
+      setQuests(q => q.map(x => x.id === id ? data.quest : x))
+      if ((body as any).complete) {
+        setMsg(
+          data.xpAwarded
+            ? `Quest complete! +${data.xpAwarded} Adventure XP`
+            : data.xpNote || 'Quest complete!',
+        )
+      }
+    } catch {
+      setMsg('Network error — try again.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function cancelQuest(id: string) {
+    if (!window.confirm('Remove this quest?')) return
+    setBusy(id)
+    try {
+      const r = await fetch(`/api/adventure/quest/${id}`, { method: 'DELETE' })
+      if (r.ok) setQuests(q => q.filter(x => x.id !== id))
+      else setMsg((await r.json()).error || 'Could not remove it.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const planned = quests.filter(q => q.status === 'PLANNED').sort((a, b) => a.plannedFor.localeCompare(b.plannedFor))
+  const done = quests.filter(q => q.status === 'COMPLETED')
+  const streak = computeStreak(done.map(q => q.completedDay).filter(Boolean) as string[], today)
+  const adv = result?.adventure ?? null
+  const rarityMeta = result?.rarity ? RARITY_META[result.rarity] : RARITY_META.common
+  const diceColor = rolling ? '#c89b3c' : result?.rarity ? rarityMeta.color : '#c89b3c'
+
+  return (
+    <div className="rp-card" style={{ padding: 20, borderRadius: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 20 }}>🎲</span>
+        <h2 style={{ ...HEAD, fontSize: 10, color: 'var(--text-1)', margin: 0, flex: 1 }}>Roll for Adventure</h2>
+        {streak > 0 && (
+          <span className="body-text" style={{ fontSize: 12, color: 'var(--gold)' }}>🔥 {streak}-day streak</span>
+        )}
+      </div>
+
+      {/* Today strip */}
+      {strip && (
+        <div className="body-text" style={{
+          display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-2)',
+          padding: '8px 12px', background: 'rgba(0,0,0,0.25)', borderRadius: 8, marginBottom: 14,
+        }}>
+          <span>🌅 Sunrise {fmtTime(strip.sun.sunrise)}</span>
+          <span>🌇 Sunset {fmtTime(strip.sun.sunset)}</span>
+          <span>{strip.moon.emoji} {strip.moon.name}</span>
+          <span style={{ color: 'var(--text-3)' }}>Pearland, TX · today</span>
+        </div>
+      )}
+
+      {/* Filters */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+        <Select label="WHEN" value={filters.date} onChange={v => set('date', v)}
+          options={dayOptions.map(d => [d, prettyDate(d, today)] as [string, string])} />
+        <Select label="TIME" value={filters.time} onChange={v => set('time', v)}
+          options={[['any', 'Any length'], ['quick', 'Quick (under 1 hr)'], ['half', 'Half day'], ['full', 'Full day']]} />
+        <Select label="BUDGET" value={filters.budget} onChange={v => set('budget', v)}
+          options={[['any', 'Any budget'], ['free', 'Free only'], ['$', '$ or less'], ['$$', '$$ or less']]} />
+        <Select label="VIBE" value={filters.vibe} onChange={v => set('vibe', v as RollFilters['vibe'])}
+          options={[['any', 'Any vibe'], ...(Object.keys(VIBE_LABELS) as Vibe[]).map(v => [v, VIBE_LABELS[v]] as [string, string])] as Array<[string, string]>} />
+        <Select label="WHO" value={filters.who} onChange={v => set('who', v)}
+          options={[['any', 'Anyone'], ['date', 'Date night'], ['kid', 'With the kids']]} />
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 6 }}>
+        <label className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+          <input type="checkbox" checked={filters.rainy} onChange={e => set('rainy', e.target.checked)} />
+          🌧 Raining — indoor only
+        </label>
+        <div style={{ flex: 1 }} />
+        <span className="body-text" style={{ fontSize: 11, color: 'var(--text-3)' }}>
+          {rollsLeft === 0 ? 'No rolls left today' : `${rollsLeft} ${rollsLeft === 1 ? 'roll' : 'rolls'} left today`}
+        </span>
+        <button className="osrs-btn" onClick={roll} disabled={rolling || rollsLeft === 0 || !mounted}
+          style={{ opacity: rolling || rollsLeft === 0 ? 0.5 : 1 }}>
+          {rollsUsed === 0 ? '🎲 Roll the dice' : '🎲 Reroll'}
+        </button>
+      </div>
+
+      {/* Dice + result */}
+      {(rolling || result) && (
+        <div style={{
+          marginTop: 14, padding: 16, borderRadius: 12,
+          border: `2px solid ${diceColor}`,
+          background: `linear-gradient(135deg, ${rarityMeta.glow}, rgba(19,19,28,0.9))`,
+          boxShadow: result ? `0 0 24px ${rarityMeta.glow}` : 'none',
+          display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start',
+        }}>
+          <Dice n={diceNum} rolling={rolling} color={diceColor} />
+          <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+            {rolling && <div style={{ ...HEAD, fontSize: 9, color: 'var(--gold)', paddingTop: 30 }}>Rolling…</div>}
+            {result && !adv && (
+              <p className="body-text" style={{ fontSize: 13, color: 'var(--text-2)', margin: 0 }}>
+                Nothing fits those filters for that day. Try loosening the budget, time or vibe — or pick another day.
+              </p>
+            )}
+            {result && adv && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <RarityBadge rarity={result.rarity!} />
+                  <span className="body-text" style={{ fontSize: 11, color: 'var(--text-3)' }}>
+                    You rolled {result.d20}
+                    {result.d20 === 20 && ' — natural 20!'}
+                    {result.d20 === 1 && ' — natural 1... cursed!'}
+                  </span>
+                </div>
+                <h3 style={{ ...HEAD, fontSize: 10, color: 'var(--text-1)', margin: '0 0 8px', lineHeight: 1.7 }}>
+                  {adv.emoji} {adv.title}
+                </h3>
+                <p className="body-text" style={{ fontSize: 13, color: 'var(--text-2)', margin: '0 0 8px', lineHeight: 1.6 }}>{adv.desc}</p>
+                <div className="body-text" style={{ fontSize: 11, color: 'var(--text-3)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                  <span>⏱ {adv.minutes >= 90 ? `${Math.round(adv.minutes / 60)} hr` : `${adv.minutes} min`}</span>
+                  <span>💲 {adv.cost === 'free' ? 'Free' : adv.cost}</span>
+                  {adv.driveMin && <span>🚗 ~{adv.driveMin} min from Pearland</span>}
+                  <span>📅 {prettyDate(result.date, today)}</span>
+                </div>
+                {adv.tasks && (
+                  <ul className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', margin: '8px 0 0', paddingLeft: 18 }}>
+                    {adv.tasks.map((t, i) => <li key={i}>{t}</li>)}
+                  </ul>
+                )}
+                <TimingLines adv={adv} date={result.date} />
+                {adv.note && (
+                  <p className="body-text" style={{ fontSize: 11, color: '#d9a441', margin: '8px 0 0' }}>⚠ {adv.note}</p>
+                )}
+                {(result.fellBack || result.relaxed.length > 0) && (
+                  <p className="body-text" style={{ fontSize: 11, color: 'var(--text-3)', margin: '8px 0 0' }}>
+                    {result.relaxed.length > 0 && `Nothing matched every filter, so I loosened: ${result.relaxed.join(', ')}. `}
+                    {result.fellBack && 'No quests of the rolled rarity were available for that day.'}
+                  </p>
+                )}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                  {isLoggedIn ? (
+                    <button className="osrs-btn" onClick={accept} disabled={busy === 'accept'}>⚔ Accept quest</button>
+                  ) : (
+                    <Link href="/login" className="osrs-btn" style={{ textDecoration: 'none' }}>Log in to accept</Link>
+                  )}
+                  <button className="osrs-btn" onClick={() => downloadIcs(adv, result.date, `preview-${adv.id}`)}
+                    style={{ background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-2)' }}>
+                    📅 Add to calendar
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {msg && (
+        <p className="body-text" role="status" style={{ fontSize: 12, color: 'var(--gold)', margin: '12px 0 0' }}>{msg}</p>
+      )}
+
+      {/* My quests */}
+      {isLoggedIn && (planned.length > 0 || done.length > 0) && (
+        <div style={{ marginTop: 22, borderTop: '1px solid var(--border-dim)', paddingTop: 16 }}>
+          <h3 style={{ ...HEAD, fontSize: 9, color: 'var(--text-1)', margin: '0 0 12px' }}>📜 My Quests</h3>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {planned.map(q => {
+              const a = ADVENTURE_BY_ID[q.adventureId]
+              if (!a) return null
+              const isToday = q.plannedFor === today
+              const missed = q.plannedFor < today
+              const allTasks = !a.tasks || q.tasksDone.length >= a.tasks.length
+              return (
+                <div key={q.id} style={{
+                  padding: 12, borderRadius: 10, border: '1px solid var(--border)', background: 'rgba(0,0,0,0.2)',
+                  opacity: missed ? 0.65 : 1,
+                }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
+                    <span style={{ ...HEAD, fontSize: 8, color: 'var(--text-1)', lineHeight: 1.6 }}>{a.emoji} {a.title}</span>
+                    <RarityBadge rarity={q.rarity} />
+                    <span className="body-text" style={{ fontSize: 11, color: missed ? '#c0504a' : 'var(--gold)' }}>
+                      {missed ? 'Missed' : prettyDate(q.plannedFor, today)}
+                    </span>
+                  </div>
+                  {!missed && <TimingLines adv={a} date={q.plannedFor} />}
+                  {a.tasks && !missed && (
+                    <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {a.tasks.map((t, i) => (
+                        <label key={i} className="body-text" style={{
+                          fontSize: 12, color: isToday ? 'var(--text-1)' : 'var(--text-3)',
+                          display: 'flex', gap: 8, alignItems: 'center',
+                        }}>
+                          <input
+                            type="checkbox"
+                            checked={q.tasksDone.includes(i)}
+                            disabled={!isToday || busy === q.id}
+                            onChange={e => {
+                              const next = e.target.checked ? [...q.tasksDone, i] : q.tasksDone.filter(n => n !== i)
+                              patchQuest(q.id, { tasksDone: next })
+                            }}
+                          />
+                          {t}
+                        </label>
+                      ))}
+                      {!isToday && (
+                        <span className="body-text" style={{ fontSize: 10, color: 'var(--text-3)' }}>
+                          Checklist unlocks on the day.
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                    {isToday && (
+                      <button className="osrs-btn" disabled={!allTasks || busy === q.id}
+                        onClick={() => patchQuest(q.id, { complete: true })}
+                        style={{ opacity: allTasks ? 1 : 0.5 }}>
+                        ✔ Complete
+                      </button>
+                    )}
+                    {!missed && (
+                      <button className="osrs-btn" onClick={() => downloadIcs(a, q.plannedFor, q.id)}
+                        style={{ background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-2)' }}>
+                        📅 Calendar
+                      </button>
+                    )}
+                    <button className="osrs-btn" onClick={() => cancelQuest(q.id)} disabled={busy === q.id}
+                      style={{ background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-3)' }}>
+                      {missed ? 'Remove' : 'Cancel'}
+                    </button>
+                  </div>
+                  {!isToday && !missed && (
+                    <p className="body-text" style={{ fontSize: 10, color: 'var(--text-3)', margin: '8px 0 0' }}>
+                      You can complete this on the day it is planned for.
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {done.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ ...HEAD, fontSize: 7, color: 'var(--text-3)', marginBottom: 8 }}>
+                COMPLETED · {done.length}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {done.slice(0, 6).map(q => {
+                  const a = ADVENTURE_BY_ID[q.adventureId]
+                  if (!a) return null
+                  return (
+                    <div key={q.id} className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <span>✅ {a.emoji} {a.title}</span>
+                      <span style={{ color: 'var(--text-3)' }}>{q.completedDay && prettyDate(q.completedDay, today)}</span>
+                      {q.xpAwarded > 0 && <span style={{ color: 'var(--gold)' }}>+{q.xpAwarded} XP</span>}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

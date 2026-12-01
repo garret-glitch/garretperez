@@ -10,6 +10,9 @@ import UpvoteButton from '@/components/UpvoteButton'
 import ReplyForm from '@/components/ReplyForm'
 import Link from 'next/link'
 import nextDynamic from 'next/dynamic'
+import AdventureRoller from './AdventureRoller'
+import { centralDateStr } from '@/lib/sun'
+import { serializeQuest, type QuestDTO } from '@/lib/adventure-quest'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,8 +36,10 @@ export default async function TravelPage() {
     id: string; userId: string; name: string; reason: string; emoji: string; mapView: string; x: number; y: number; createdAt: string
   }> = []
 
+  let initialQuests: QuestDTO[] = []
+
   try {
-    const [communityData, postRows, pinRows] = await Promise.all([
+    const [communityData, postRows, pinRows, questRows] = await Promise.all([
       getCommunityXpForSkill('TRAVEL' as SkillType),
       (prisma as any).post.findMany({
         where: { skill: 'TRAVEL' },
@@ -55,11 +60,19 @@ export default async function TravelPage() {
             orderBy: { createdAt: 'desc' },
           })
         : Promise.resolve([]),
+      userId
+        ? (prisma as any).adventureQuest.findMany({
+            where: { userId },
+            orderBy: { createdAt: 'desc' },
+            take: 40,
+          })
+        : Promise.resolve([]),
     ])
 
     communityXp = communityData.xp
     communityMemberCount = communityData.memberCount
     posts = postRows
+    initialQuests = questRows.map(serializeQuest)
     initialPins = pinRows.map((p: any) => ({
       ...p,
       createdAt: p.createdAt.toISOString(),
@@ -78,6 +91,13 @@ export default async function TravelPage() {
         memberCount={communityMemberCount}
         postCount={posts.length}
         isLoggedIn={!!session?.user}
+      />
+
+      {/* ── ADVENTURE ROLLER ── */}
+      <AdventureRoller
+        today={centralDateStr()}
+        isLoggedIn={!!session?.user}
+        initialQuests={initialQuests}
       />
 
       {/* ── WORLD MAP ── */}

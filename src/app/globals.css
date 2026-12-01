@@ -1007,3 +1007,16 @@ canvas[role="img"] { max-width: 100%; touch-action: none; -webkit-tap-highlight-
 
 /* Snappier taps on touch screens: no double-tap-zoom delay on buttons and links */
 button, a, [role="button"], input, select, label { touch-action: manipulation; }
+
+/* ── Adventure roller dice ── */
+@keyframes dice-tumble {
+  0%   { transform: rotate(0deg) scale(1); }
+  25%  { transform: rotate(120deg) scale(1.12) translateY(-6px); }
+  50%  { transform: rotate(250deg) scale(0.95); }
+  75%  { transform: rotate(330deg) scale(1.1) translateY(-4px); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+.dice-tumble { animation: dice-tumble 0.5s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .dice-tumble { animation: none; }
+}
