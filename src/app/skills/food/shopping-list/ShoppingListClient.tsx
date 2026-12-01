@@ -73,13 +73,28 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
   const label = (i: typeof items[number]) => [fmtQty(i.qty), i.unit, i.name].filter(Boolean).join(' ')
   const remaining = items.filter(i => !done[i.key])
 
-  const download = () => {
-    const data = JSON.stringify({ items: remaining.map(i => ({ name: i.name, qty: i.qty, unit: i.unit })) }, null, 2)
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
-    a.download = 'shopping-list.json'; a.click(); URL.revokeObjectURL(a.href)
-  }
   const copy = () => navigator.clipboard?.writeText(remaining.map(label).join('\n'))
+
+  const [ordering, setOrdering] = useState(false)
+  const [orderMsg, setOrderMsg] = useState('')
+  const orderOnInstacart = async () => {
+    setOrdering(true); setOrderMsg('')
+    // open the tab synchronously so mobile browsers don't treat it as a blocked popup
+    const tab = window.open('', '_blank')
+    try {
+      const res = await fetch('/api/instacart/list', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: remaining.map(i => ({ name: i.name, qty: i.qty, unit: i.unit })) }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (res.ok && j.url) { if (tab) tab.location.href = j.url; else window.location.href = j.url; return }
+      tab?.close()
+      setOrderMsg(j.error === 'not-configured'
+        ? 'Instacart ordering is not switched on yet (the site needs an Instacart API key).'
+        : (j.error || 'Something went wrong.'))
+    } catch { tab?.close(); setOrderMsg('Could not reach the server.') }
+    finally { setOrdering(false) }
+  }
 
   return (
     <div style={{ display: 'grid', gap: 16, fontFamily: 'Inter, sans-serif', color: '#f0e8d8' }}>
@@ -141,11 +156,14 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>3. Your list ({remaining.length} left)</h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button style={{ ...btn, background: gold, color: '#0a0600', fontWeight: 700 }} onClick={orderOnInstacart} disabled={!remaining.length || ordering}>
+              {ordering ? 'Sending…' : '🛒 Order on Instacart'}
+            </button>
             <button style={btn} onClick={copy} disabled={!remaining.length}>Copy</button>
-            <button style={btn} onClick={download} disabled={!remaining.length}>Download for HEB cart tool</button>
             <button style={btn} onClick={() => { setPicked({}); setExtras([]); setDone({}) }}>Clear</button>
           </div>
         </div>
+        {orderMsg && <p role="alert" style={{ color: '#e07a5f', fontSize: 13, margin: '0 0 10px' }}>{orderMsg}</p>}
         {grouped.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>{covered.length ? 'You already have everything you need.' : 'Pick a recipe or add an item to start your list.'}</p>}
         {covered.length > 0 && <p style={{ color: '#7a5e3c', fontSize: 12, margin: '0 0 10px' }}>Already in your kitchen: {covered.join(', ')}</p>}
         {grouped.map(g => (
