@@ -11,6 +11,22 @@ import WineIdentifier from './WineIdentifier'
 import AdminWineSection from './AdminWineSection'
 import WineImageEditor from './WineImageEditor'
 import RecipeSearch from './RecipeSearch'
+import { RECIPE_CATEGORIES, recipeCategory } from '@/lib/recipe-category'
+
+function parseIngredients(raw: string): string[] {
+  try { const j = JSON.parse(raw); if (Array.isArray(j)) return j.map(String) } catch {}
+  return raw.split('\n').filter(Boolean)
+}
+
+/** Category chips in a fixed order, skipping empty ones. */
+function recipeCategoryCounts(recipes: Array<{ title: string; ingredients: string }>) {
+  const counts = new Map<string, number>()
+  for (const r of recipes) {
+    const c = recipeCategory(r.title, parseIngredients(r.ingredients))
+    counts.set(c, (counts.get(c) ?? 0) + 1)
+  }
+  return RECIPE_CATEGORIES.filter(c => counts.has(c)).map(name => ({ name, count: counts.get(name)! }))
+}
 
 export const dynamic = 'force-dynamic'
 
@@ -364,15 +380,17 @@ export default async function FoodPage() {
 
       {/* ── RECIPE CARDS ─────────────────────────────────────── */}
       {recipes.length > 0 && (
-        <RecipeSearch total={recipes.length}>
+        <RecipeSearch total={recipes.length} categories={recipeCategoryCounts(recipes)}>
           {recipes.map(recipe => {
             let ingredients: string[] = []
             try { ingredients = JSON.parse(recipe.ingredients) }
             catch { ingredients = recipe.ingredients.split('\n').filter(Boolean) }
+            const category = recipeCategory(recipe.title, ingredients)
             return (
               <div
                 key={recipe.id}
                 className="recipe-card"
+                data-cat={category}
                 data-search={`${recipe.title} ${recipe.description} ${ingredients.join(' ')}`.toLowerCase()}
                 style={{
                   background: S.card, border: `1px solid rgba(200,155,60,0.18)`,
@@ -403,7 +421,7 @@ export default async function FoodPage() {
                       fontFamily: "'Press Start 2P', monospace", fontSize: 7, color: S.goldDim,
                       letterSpacing: '0.06em',
                     }}>
-                      🍴 RECIPE
+                      🍴 {category.toUpperCase()}
                     </div>
                     <Link href={`/skills/food/shopping-list?recipe=${recipe.id}&shop=1`} style={{
                       background: 'linear-gradient(135deg, #c89b3c 0%, #a07828 100%)', color: '#0a0600',
