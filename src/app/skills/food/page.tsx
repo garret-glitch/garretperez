@@ -10,6 +10,7 @@ import FoodPostForm from './FoodPostForm'
 import WineIdentifier from './WineIdentifier'
 import AdminWineSection from './AdminWineSection'
 import WineImageEditor from './WineImageEditor'
+import RecipeSearch from './RecipeSearch'
 
 export const dynamic = 'force-dynamic'
 
@@ -363,7 +364,7 @@ export default async function FoodPage() {
 
       {/* ── RECIPE CARDS ─────────────────────────────────────── */}
       {recipes.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <RecipeSearch total={recipes.length}>
           {recipes.map(recipe => {
             let ingredients: string[] = []
             try { ingredients = JSON.parse(recipe.ingredients) }
@@ -372,6 +373,7 @@ export default async function FoodPage() {
               <div
                 key={recipe.id}
                 className="recipe-card"
+                data-search={`${recipe.title} ${recipe.description} ${ingredients.join(' ')}`.toLowerCase()}
                 style={{
                   background: S.card, border: `1px solid rgba(200,155,60,0.18)`,
                   borderLeft: `3px solid rgba(130,20,48,0.6)`,
@@ -443,7 +445,7 @@ export default async function FoodPage() {
               </div>
             )
           })}
-        </div>
+        </RecipeSearch>
       )}
 
       {/* ── FOOD DISCUSSIONS ─────────────────────────────────── */}
