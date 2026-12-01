@@ -16,7 +16,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const limited = limitOr429('adv-patch', userId, 60, 3600)
   if (limited) return limited
 
-  let body: { tasksDone?: number[]; complete?: boolean }
+  let body: { tasksDone?: number[]; complete?: boolean; photo?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Bad request.' }, { status: 400 }) }
 
   const db = prisma as any
@@ -49,6 +49,15 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return NextResponse.json({ error: 'Finish every task on the checklist first.' }, { status: 400 })
   }
 
+  const photo = body.photo
+  if (
+    typeof photo !== 'string' ||
+    !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo) ||
+    photo.length > 700_000
+  ) {
+    return NextResponse.json({ error: 'Add a photo to finish this quest (JPEG, under about 500 KB).' }, { status: 400 })
+  }
+
   let xpAwarded = 0
   let xpNote: string | null = null
   try {
@@ -69,6 +78,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       completedAt: new Date(),
       completedDay: today,
       xpAwarded,
+      photo,
+      hasPhoto: true,
+    },
+    select: {
+      id: true, adventureId: true, rarity: true, status: true, plannedFor: true,
+      tasksDone: true, completedDay: true, xpAwarded: true, hasPhoto: true,
     },
   })
   return NextResponse.json({ quest: serialize(updated), xpAwarded, xpNote })

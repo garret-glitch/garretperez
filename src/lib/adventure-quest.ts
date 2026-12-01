@@ -7,6 +7,7 @@ export interface QuestDTO {
   tasksDone: number[]
   completedDay: string | null
   xpAwarded: number
+  hasPhoto: boolean
 }
 
 export function serializeQuest(q: any): QuestDTO {
@@ -21,5 +22,6 @@ export function serializeQuest(q: any): QuestDTO {
     tasksDone,
     completedDay: q.completedDay ?? null,
     xpAwarded: q.xpAwarded ?? 0,
+    hasPhoto: !!q.hasPhoto,
   }
 }

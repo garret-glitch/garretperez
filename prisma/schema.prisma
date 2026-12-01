@@ -444,6 +444,8 @@ model AdventureQuest {
   completedAt  DateTime?
   completedDay String? // YYYY-MM-DD (Central) — drives the streak
   xpAwarded    Int       @default(0)
+  hasPhoto     Boolean   @default(false)
+  photo        String?   @db.Text // compressed JPEG data URL — never selected by list queries
   createdAt    DateTime  @default(now())
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 

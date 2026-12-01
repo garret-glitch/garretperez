@@ -85,6 +85,29 @@ function TimingLines({ adv, date }: { adv: Adventure; date: string }) {
   )
 }
 
+/** Downscale + re-encode to a small JPEG data URL (~100-150 KB). */
+function compressPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      const MAX = 1000
+      const scale = Math.min(1, MAX / Math.max(img.width, img.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(img.width * scale)
+      canvas.height = Math.round(img.height * scale)
+      canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
+      URL.revokeObjectURL(url)
+      let q = 0.72
+      let out = canvas.toDataURL('image/jpeg', q)
+      while (out.length > 600_000 && q > 0.35) { q -= 0.1; out = canvas.toDataURL('image/jpeg', q) }
+      resolve(out)
+    }
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that image.')) }
+    img.src = url
+  })
+}
+
 function downloadIcs(adv: Adventure, date: string, id: string) {
   const ics = buildIcs(adv, date, id, window.location.href)
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
@@ -108,6 +131,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
   const [quests, setQuests] = useState<QuestDTO[]>(initialQuests)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [photos, setPhotos] = useState<Record<string, string>>({})
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const storeKey = `adv-rolls-${today}`
 
@@ -201,6 +225,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
       if (!r.ok) { setMsg(data.error || 'Something went wrong.'); return }
       setQuests(q => q.map(x => x.id === id ? data.quest : x))
       if ((body as any).complete) {
+        setPhotos(p => { const n = { ...p }; delete n[id]; return n })
         setMsg(
           data.xpAwarded
             ? `Quest complete! +${data.xpAwarded} Adventure XP`
@@ -211,6 +236,18 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
       setMsg('Network error — try again.')
     } finally {
       setBusy(null)
+    }
+  }
+
+  async function pickPhoto(id: string, file: File | undefined) {
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setMsg('Please choose an image file.'); return }
+    try {
+      const data = await compressPhoto(file)
+      setPhotos(p => ({ ...p, [id]: data }))
+      setMsg(null)
+    } catch (e: any) {
+      setMsg(e?.message || 'Could not read that image.')
     }
   }
 
@@ -409,11 +446,29 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
                       )}
                     </div>
                   )}
+                  {isToday && (
+                    <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      {photos[q.id] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={photos[q.id]} alt="Your quest photo" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+                      ) : null}
+                      <label className="osrs-btn" style={{ cursor: 'pointer', background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-2)' }}>
+                        📸 {photos[q.id] ? 'Change photo' : 'Add photo'}
+                        <input type="file" accept="image/*" style={{ display: 'none' }}
+                          onChange={e => { pickPhoto(q.id, e.target.files?.[0]); e.target.value = '' }} />
+                      </label>
+                      {!photos[q.id] && (
+                        <span className="body-text" style={{ fontSize: 11, color: 'var(--text-3)' }}>
+                          A photo is needed to complete the quest.
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                     {isToday && (
-                      <button className="osrs-btn" disabled={!allTasks || busy === q.id}
-                        onClick={() => patchQuest(q.id, { complete: true })}
-                        style={{ opacity: allTasks ? 1 : 0.5 }}>
+                      <button className="osrs-btn" disabled={!allTasks || !photos[q.id] || busy === q.id}
+                        onClick={() => patchQuest(q.id, { complete: true, photo: photos[q.id] })}
+                        style={{ opacity: allTasks && photos[q.id] ? 1 : 0.5 }}>
                         ✔ Complete
                       </button>
                     )}
@@ -448,7 +503,12 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
                   const a = ADVENTURE_BY_ID[q.adventureId]
                   if (!a) return null
                   return (
-                    <div key={q.id} className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <div key={q.id} className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {q.hasPhoto && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={`/api/adventure/quest/${q.id}/photo`} alt="" loading="lazy"
+                          style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)' }} />
+                      )}
                       <span>✅ {a.emoji} {a.title}</span>
                       <span style={{ color: 'var(--text-3)' }}>{q.completedDay && prettyDate(q.completedDay, today)}</span>
                       {q.xpAwarded > 0 && <span style={{ color: 'var(--gold)' }}>+{q.xpAwarded} XP</span>}

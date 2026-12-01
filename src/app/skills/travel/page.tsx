@@ -65,6 +65,11 @@ export default async function TravelPage() {
             where: { userId },
             orderBy: { createdAt: 'desc' },
             take: 40,
+            // never pull the photo column into the page — it is served lazily
+            select: {
+              id: true, adventureId: true, rarity: true, status: true, plannedFor: true,
+              tasksDone: true, completedDay: true, xpAwarded: true, hasPhoto: true,
+            },
           })
         : Promise.resolve([]),
     ])
