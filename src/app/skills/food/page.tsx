@@ -195,7 +195,7 @@ export default async function FoodPage() {
         display: 'block', padding: '14px 18px', background: S.card, border: `1px solid ${S.border}`, borderRadius: 10,
         color: S.gold, textDecoration: 'none', fontFamily: 'Inter, sans-serif', fontSize: 15, fontWeight: 600,
       }}>
-        🛒 Smart Shopping List <span style={{ color: S.text3, fontWeight: 400 }}>— turn recipes into a grocery list</span>
+        🛒 Grocery HQ <span style={{ color: S.text3, fontWeight: 400 }}>— plan meals, pantry, list and shopping in one app</span>
       </Link>
 
       {/* ── FEATURED WINES ───────────────────────────────────── */}
