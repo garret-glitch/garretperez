@@ -1,9 +1,9 @@
 'use client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AISLE_ORDER, STORES, buildList, fmtQty, itemKey, parseIngredient } from '@/lib/shopping-list'
 
 type Recipe = { id: string; title: string; ingredients: string; instructions: string; category: string }
-type Tab = 'recipes' | 'pantry' | 'list' | 'shop' | 'cook'
+type Tab = 'recipes' | 'pantry' | 'list' | 'shop'
 
 const gold = '#c89b3c'
 const card: React.CSSProperties = { background: '#16120e', border: '1px solid rgba(200,155,60,0.24)', borderRadius: 10, padding: 16 }
@@ -44,19 +44,8 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   const [storeIdx, setStoreIdx] = useState(0)
   const [ordering, setOrdering] = useState(false)
   const [msg, setMsg] = useState('')
-  const [cookId, setCookId] = useState<string | null>(null)
-  const [step, setStep] = useState(0)
-  const [awake, setAwake] = useState(false)
-  const wakeLock = useRef<{ release: () => Promise<void> } | null>(null)
-  const toggleAwake = async () => {
-    try {
-      if (wakeLock.current) { await wakeLock.current.release(); wakeLock.current = null; setAwake(false); return }
-      const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }
-      if (!nav.wakeLock) { setMsg('Your browser cannot keep the screen on.'); return }
-      wakeLock.current = await nav.wakeLock.request('screen'); setAwake(true)
-    } catch { setAwake(false) }
-  }
-  useEffect(() => () => { wakeLock.current?.release().catch(() => {}) }, [])
+  const [pinned, setPinned] = useState<Record<string, boolean>>({})   // recipes opened by click (stay open)
+  const [hoverId, setHoverId] = useState<string | null>(null)           // recipe being hovered (opens temporarily)
   const [focusId, setFocusId] = useState<string | null>(null)   // recipe to scroll to + highlight (Surprise me)
   useEffect(() => {
     if (!focusId) return
@@ -193,13 +182,11 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
     finally { setOrdering(false) }
   }
 
-  const startCooking = (id: string) => { setCookId(id); setStep(0); setTab('cook') }
   const tabs: Array<{ id: Tab; label: string; badge?: number }> = [
     { id: 'recipes', label: '🍽 Recipes', badge: pickedCount },
     { id: 'pantry', label: '🥫 Pantry', badge: pantry.length },
     { id: 'list', label: '📝 List', badge: remaining.length },
     { id: 'shop', label: '🛍 Shop' },
-    { id: 'cook', label: '🍳 Cook' },
   ]
   const chip = (name: string, count: number) => {
     const on = cat === name
@@ -214,10 +201,10 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   return (
     <div style={{ display: 'grid', gap: 14, fontFamily: 'Inter, sans-serif', color: '#f0e8d8' }}>
       {/* tab bar */}
-      <div role="tablist" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: 6, position: 'sticky', top: 0, zIndex: 5, background: '#0a0600', padding: '6px 0' }}>
+      <div role="tablist" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 6, position: 'sticky', top: 0, zIndex: 5, background: '#0a0600', padding: '6px 0' }}>
         {tabs.map(t => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            style={{ ...btn, padding: '12px 2px', fontSize: 12, ...(tab === t.id ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }}>
+            style={{ ...btn, padding: '12px 4px', fontSize: 13, ...(tab === t.id ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }}>
             {t.label}{t.badge ? <span style={{ marginLeft: 4, opacity: 0.8 }}>({t.badge})</span> : null}
           </button>
         ))}
@@ -249,24 +236,44 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
             {categories.filter(c => catCounts[c]).map(c => chip(c, catCounts[c]))}
           </div>
           <div style={{ display: 'grid', gap: 4, maxHeight: 520, overflowY: 'auto' }}>
-            {shownRecipes.map(r => (
-              <div key={r.id} id={`row-${r.id}`} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, borderBottom: '1px solid rgba(200,155,60,0.08)', borderRadius: 6, background: focusId === r.id ? 'rgba(200,155,60,0.22)' : 'transparent', transition: 'background .4s' }}>
-                <input type="checkbox" id={`r-${r.id}`} checked={!!picked[r.id]} style={{ width: 22, height: 22 }}
-                  onChange={e => setPicked(p => { const n = { ...p }; if (e.target.checked) n[r.id] = 1; else delete n[r.id]; return n })} />
-                <label htmlFor={`r-${r.id}`} style={{ flex: 1, fontSize: 14, minWidth: 0 }}>
-                  {r.title}
-                  <span style={{ display: 'block', fontSize: 11, color: '#7a5e3c' }}>{r.category}</span>
-                </label>
-                {picked[r.id] ? (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button style={btn} aria-label={`Cook ${r.title}`} onClick={() => startCooking(r.id)}>🍳</button>
-                    <button style={btn} aria-label="Fewer batches" onClick={() => setPicked(p => { const n = { ...p }; if (n[r.id] <= 1) delete n[r.id]; else n[r.id] -= 1; return n })}>−</button>
-                    <span style={{ fontSize: 13, minWidth: 28, textAlign: 'center' }}>×{picked[r.id]}</span>
-                    <button style={btn} aria-label="More batches" onClick={() => setPicked(p => ({ ...p, [r.id]: Math.min(10, p[r.id] + 1) }))}>+</button>
-                  </span>
-                ) : null}
-              </div>
-            ))}
+            {shownRecipes.map(r => {
+              const pinnedOpen = !!pinned[r.id]
+              const isOpen = pinnedOpen || hoverId === r.id
+              return (
+                <div key={r.id} onMouseEnter={() => setHoverId(r.id)} onMouseLeave={() => setHoverId(h => (h === r.id ? null : h))}
+                  style={{ borderBottom: '1px solid rgba(200,155,60,0.08)', borderRadius: 6, background: focusId === r.id ? 'rgba(200,155,60,0.22)' : 'transparent', transition: 'background .4s' }}>
+                  <div id={`row-${r.id}`} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
+                    <input type="checkbox" aria-label={`Add ${r.title} to my plan`} checked={!!picked[r.id]} style={{ width: 22, height: 22, flexShrink: 0 }}
+                      onChange={e => setPicked(p => { const n = { ...p }; if (e.target.checked) n[r.id] = 1; else delete n[r.id]; return n })} />
+                    <button type="button" aria-expanded={isOpen} onClick={() => setPinned(p => ({ ...p, [r.id]: !p[r.id] }))}
+                      style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', color: 'inherit', fontFamily: 'inherit', fontSize: 14, cursor: 'pointer', padding: '8px 0' }}>
+                      {r.title} <span style={{ color: gold, fontSize: 11 }}>{pinnedOpen ? '▾ pinned' : '▸'}</span>
+                      <span style={{ display: 'block', fontSize: 11, color: '#7a5e3c' }}>{r.category}</span>
+                    </button>
+                    {picked[r.id] ? (
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <button style={btn} aria-label="Fewer batches" onClick={() => setPicked(p => { const n = { ...p }; if (n[r.id] <= 1) delete n[r.id]; else n[r.id] -= 1; return n })}>−</button>
+                        <span style={{ fontSize: 13, minWidth: 28, textAlign: 'center' }}>×{picked[r.id]}</span>
+                        <button style={btn} aria-label="More batches" onClick={() => setPicked(p => ({ ...p, [r.id]: Math.min(10, p[r.id] + 1) }))}>+</button>
+                      </span>
+                    ) : null}
+                  </div>
+                  {isOpen && (
+                    <div style={{ padding: '2px 6px 14px 32px', fontSize: 13, color: '#d8ccb4', lineHeight: 1.6 }}>
+                      <div style={{ color: gold, fontSize: 12, margin: '4px 0' }}>INGREDIENTS</div>
+                      <div style={{ marginBottom: 10 }}>{lines(r.ingredients).join(' · ')}</div>
+                      <div style={{ color: gold, fontSize: 12, margin: '4px 0' }}>HOW TO COOK IT</div>
+                      <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 6 }}>
+                        {stepsOf(r.instructions).map((s, i) => <li key={i}>{s}</li>)}
+                      </ol>
+                      {!picked[r.id] && (
+                        <button style={{ ...btn, marginTop: 10 }} onClick={() => setPicked(p => ({ ...p, [r.id]: 1 }))}>+ Add to my plan</button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
             {recipes.length > 0 && shownRecipes.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>No recipes match.</p>}
           </div>
           {pickedCount > 0 && <button style={{ ...primary, marginTop: 14, width: '100%', padding: 14 }} onClick={() => setTab('list')}>See my list ({remaining.length} items) →</button>}
@@ -352,75 +359,6 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
           ))}
         </div>
       )}
-
-      {tab === 'cook' && (() => {
-        const planned = recipes.filter(r => picked[r.id])
-        if (!planned.length) return (
-          <div style={card}>
-            <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 8px' }}>Cook mode</h2>
-            <p style={{ color: '#b8986c', fontSize: 14, margin: '0 0 12px' }}>Pick a recipe on the Recipes tab and its step-by-step instructions show up here.</p>
-            <button style={primary} onClick={() => setTab('recipes')}>Pick recipes</button>
-          </div>
-        )
-        const rec = planned.find(r => r.id === cookId) ?? planned[0]
-        const steps = stepsOf(rec.instructions)
-        const at = Math.min(step, Math.max(0, steps.length - 1))
-        const scale = picked[rec.id] || 1
-        const ingLine = (l: string) => {
-          const p = parseIngredient(l)
-          if (!p || p.qty == null || scale === 1) return l
-          return [fmtQty(p.qty * scale), p.unit, p.name].filter(Boolean).join(' ')
-        }
-        const next = planned[(planned.indexOf(rec) + 1) % planned.length]
-        return (
-          <div style={card}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-              {planned.map(r => (
-                <button key={r.id} aria-pressed={r.id === rec.id} onClick={() => { setCookId(r.id); setStep(0) }}
-                  style={{ ...btn, borderRadius: 999, ...(r.id === rec.id ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }}>{r.title}</button>
-              ))}
-            </div>
-            <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 4px' }}>{rec.title}</h2>
-            <div style={{ fontSize: 12, color: '#7a5e3c', marginBottom: 12 }}>
-              {rec.category}{scale > 1 ? ` · making ×${scale} (ingredient amounts are already multiplied; step amounts are for one batch)` : ''}
-            </div>
-            <details style={{ marginBottom: 14 }}>
-              <summary style={{ cursor: 'pointer', color: gold, fontSize: 14, padding: '6px 0' }}>Ingredients ({lines(rec.ingredients).length})</summary>
-              <ul style={{ margin: '8px 0 0', padding: 0, listStyle: 'none', display: 'grid', gap: 4 }}>
-                {lines(rec.ingredients).map((l, i) => <li key={i} style={{ fontSize: 14, color: '#d8ccb4' }}>◆ {ingLine(l)}</li>)}
-              </ul>
-            </details>
-            {steps.length === 0 ? <p style={{ color: '#b8986c', fontSize: 14 }}>No instructions saved for this recipe.</p> : (
-              <>
-                <div style={{ display: 'flex', gap: 4, marginBottom: 10 }} aria-hidden>
-                  {steps.map((_, i) => <div key={i} style={{ flex: 1, height: 5, borderRadius: 3, background: i <= at ? gold : 'rgba(200,155,60,0.18)' }} />)}
-                </div>
-                <div style={{ fontSize: 12, color: '#7a5e3c', marginBottom: 6 }}>Step {at + 1} of {steps.length}</div>
-                <p style={{ fontSize: 20, lineHeight: 1.55, margin: '0 0 16px', minHeight: 90 }}>{steps[at]}</p>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button style={{ ...btn, padding: '14px 18px', fontSize: 15 }} disabled={at === 0} onClick={() => setStep(at - 1)}>← Back</button>
-                  {at < steps.length - 1
-                    ? <button style={{ ...primary, flex: 1, padding: 14, fontSize: 16 }} onClick={() => setStep(at + 1)}>Next step →</button>
-                    : <button style={{ ...primary, flex: 1, padding: 14, fontSize: 16 }}
-                        onClick={() => { if (planned.length > 1) { setCookId(next.id); setStep(0) } else setTab('list') }}>
-                        {planned.length > 1 ? `🎉 Done. Next: ${next.title}` : '🎉 Done'}</button>}
-                </div>
-                <details style={{ marginTop: 14 }}>
-                  <summary style={{ cursor: 'pointer', color: gold, fontSize: 14, padding: '6px 0' }}>All steps</summary>
-                  <ol style={{ margin: '8px 0 0', paddingLeft: 20, display: 'grid', gap: 8, fontSize: 14, color: '#d8ccb4', lineHeight: 1.6 }}>
-                    {steps.map((s, i) => <li key={i} style={{ cursor: 'pointer', color: i === at ? gold : undefined }} onClick={() => setStep(i)}>{s}</li>)}
-                  </ol>
-                </details>
-              </>
-            )}
-            <div style={{ marginTop: 14 }}>
-              <button style={{ ...btn, ...(awake ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }} onClick={toggleAwake}>
-                {awake ? '☀ Screen stays on' : '☀ Keep screen on'}
-              </button>
-            </div>
-          </div>
-        )
-      })()}
 
       {tab === 'shop' && (
         <div style={{ ...card, border: '1px solid rgba(200,155,60,0.7)' }}>
