@@ -62,7 +62,6 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
       if (s.extras) setExtras(s.extras)
       if (s.done) setDone(s.done)
       if (s.pantry) setPantry(s.pantry)
-      if (Object.keys(s.picked ?? {}).length || (s.extras ?? []).length) start = 'list'
       const n = Number(localStorage.getItem('shop-store')); if (n >= 0 && n < STORES.length) setStoreIdx(n)
     } catch {}
     // arriving from a recipe's "Shop this recipe" button
