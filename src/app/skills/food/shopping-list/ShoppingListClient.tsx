@@ -40,6 +40,13 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   const [storeIdx, setStoreIdx] = useState(0)
   const [ordering, setOrdering] = useState(false)
   const [msg, setMsg] = useState('')
+  const [focusId, setFocusId] = useState<string | null>(null)   // recipe to scroll to + highlight (Surprise me)
+  useEffect(() => {
+    if (!focusId) return
+    document.getElementById(`row-${focusId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const t = setTimeout(() => setFocusId(null), 2500)
+    return () => clearTimeout(t)
+  }, [focusId])
 
   useEffect(() => {
     let start: Tab = 'recipes'
@@ -122,6 +129,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
     const pool = recipes.filter(r => !picked[r.id] && (cat === 'All' || r.category === cat))
     const pick = [...pool].sort(() => Math.random() - 0.5).slice(0, 5)
     setPicked(p => { const n = { ...p }; pick.forEach(r => { n[r.id] = 1 }); return n })
+    if (pick[0]) { setSearch(''); setFocusId(pick[0].id) }
   }
   const deletePicked = async () => {
     const ids = Object.keys(picked)
@@ -223,7 +231,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
           </div>
           <div style={{ display: 'grid', gap: 4, maxHeight: 520, overflowY: 'auto' }}>
             {shownRecipes.map(r => (
-              <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, borderBottom: '1px solid rgba(200,155,60,0.08)' }}>
+              <div key={r.id} id={`row-${r.id}`} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, borderBottom: '1px solid rgba(200,155,60,0.08)', borderRadius: 6, background: focusId === r.id ? 'rgba(200,155,60,0.22)' : 'transparent', transition: 'background .4s' }}>
                 <input type="checkbox" id={`r-${r.id}`} checked={!!picked[r.id]} style={{ width: 22, height: 22 }}
                   onChange={e => setPicked(p => { const n = { ...p }; if (e.target.checked) n[r.id] = 1; else delete n[r.id]; return n })} />
                 <label htmlFor={`r-${r.id}`} style={{ flex: 1, fontSize: 14, minWidth: 0 }}>
