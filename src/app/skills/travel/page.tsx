@@ -11,7 +11,7 @@ import ReplyForm from '@/components/ReplyForm'
 import Link from 'next/link'
 import nextDynamic from 'next/dynamic'
 import AdventureRoller from './AdventureRoller'
-import CampsiteHub from './CampsiteHub'
+import { CampProvider, CampCanvas, CampLinks } from './CampsiteHub'
 import { computeStreak } from '@/lib/adventure-roll'
 import { centralDateStr } from '@/lib/sun'
 import { serializeQuest, type QuestDTO } from '@/lib/adventure-quest'
@@ -88,26 +88,27 @@ export default async function TravelPage() {
     // DB not configured
   }
 
+  const streak = computeStreak(
+    initialQuests.filter(q => q.status === 'COMPLETED' && q.completedDay).map(q => q.completedDay as string),
+    centralDateStr(),
+  )
+
   return (
     <div className="space-y-4">
       {session?.user && <SkillVisitTracker skill="TRAVEL" />}
 
-      <SkillHeroBar
-        skill={skillMeta}
-        communityXp={communityXp}
-        memberCount={communityMemberCount}
-        postCount={posts.length}
-        isLoggedIn={!!session?.user}
-      />
-
-      {/* ── CAMPSITE HUB ── */}
-      <CampsiteHub
-        today={centralDateStr()}
-        streak={computeStreak(
-          initialQuests.filter(q => q.status === 'COMPLETED' && q.completedDay).map(q => q.completedDay as string),
-          centralDateStr(),
-        )}
-      />
+      <CampProvider today={centralDateStr()} streak={streak}>
+        <SkillHeroBar
+          skill={skillMeta}
+          communityXp={communityXp}
+          memberCount={communityMemberCount}
+          postCount={posts.length}
+          isLoggedIn={!!session?.user}
+          backdrop={<CampCanvas />}
+          belowContent={<CampLinks />}
+          reserveBottom="28cqw"
+        />
+      </CampProvider>
 
       {/* ── ADVENTURE ROLLER ── */}
       <AdventureRoller

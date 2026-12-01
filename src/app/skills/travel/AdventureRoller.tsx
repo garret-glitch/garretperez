@@ -73,40 +73,96 @@ function Select<T extends string>({
   )
 }
 
-function ChipGroup<T extends string>({
-  label, options, selected, onToggle,
-}: { label: string; options: Array<[T, string]>; selected: T[]; onToggle: (v: T) => void }) {
+function MultiSelect<T extends string>({
+  label, anyLabel, options, selected, onChange,
+}: {
+  label: string
+  anyLabel: string
+  options: Array<[T, string]>
+  selected: T[]
+  onChange: (v: T[]) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+
+  const text =
+    selected.length === 0
+      ? anyLabel
+      : selected.length <= 2
+        ? options.filter(([v]) => selected.includes(v)).map(([, l]) => l).join(', ')
+        : `${selected.length} selected`
+
   return (
-    <div style={{ marginBottom: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 5 }}>
-        <span style={{ ...HEAD, fontSize: 6, color: 'var(--text-3)' }}>{label}</span>
-        <span className="body-text" style={{ fontSize: 10, color: 'var(--text-3)' }}>
-          {selected.length === 0 ? 'any — tap to pick one or more' : `${selected.length} selected`}
-        </span>
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {options.map(([v, l]) => {
-          const on = selected.includes(v)
-          return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 110, flex: '1 1 110px', position: 'relative' }}>
+      <span style={{ ...HEAD, fontSize: 6, color: 'var(--text-3)' }}>{label}</span>
+      <button
+        type="button"
+        className="osrs-input body-text"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(o => !o)}
+        style={{
+          fontSize: 12, padding: '6px 8px', textAlign: 'left', cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6,
+        }}
+      >
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</span>
+        <span aria-hidden style={{ fontSize: 9, opacity: 0.7 }}>▾</span>
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-multiselectable
+          style={{
+            position: 'absolute', top: '100%', left: 0, minWidth: '100%', zIndex: 30, marginTop: 2,
+            background: 'var(--bg-elevated, #1a1a28)', border: '1px solid var(--border)', borderRadius: 8,
+            padding: 6, boxShadow: '0 8px 24px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', gap: 2,
+          }}
+        >
+          {options.map(([v, l]) => {
+            const on = selected.includes(v)
+            return (
+              <label
+                key={v}
+                role="option"
+                aria-selected={on}
+                className="body-text"
+                style={{
+                  fontSize: 12, color: on ? 'var(--gold)' : 'var(--text-2)', padding: '5px 8px', borderRadius: 6,
+                  display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', whiteSpace: 'nowrap',
+                  background: on ? 'rgba(200,155,60,0.1)' : 'transparent',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() => onChange(on ? selected.filter(x => x !== v) : [...selected, v])}
+                />
+                {l}
+              </label>
+            )
+          })}
+          {selected.length > 0 && (
             <button
-              key={v}
               type="button"
-              aria-pressed={on}
-              onClick={() => onToggle(v)}
               className="body-text"
-              style={{
-                fontSize: 12, padding: '5px 11px', borderRadius: 999, cursor: 'pointer',
-                color: on ? '#0d0d14' : 'var(--text-2)',
-                background: on ? 'var(--gold)' : 'rgba(0,0,0,0.25)',
-                border: `1px solid ${on ? 'var(--gold)' : 'var(--border)'}`,
-                fontWeight: on ? 600 : 400,
-              }}
+              onClick={() => onChange([])}
+              style={{ fontSize: 11, color: 'var(--text-3)', background: 'none', border: 'none', cursor: 'pointer', padding: '5px 8px', textAlign: 'left' }}
             >
-              {l}
+              Clear ({anyLabel.toLowerCase()})
             </button>
-          )
-        })}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -338,24 +394,17 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
         <Select label="WHEN" value={filters.date} onChange={v => set('date', v)}
           options={dayOptions.map(d => [d, prettyDate(d, today)] as [string, string])} />
+        <MultiSelect label="TIME" anyLabel="Any length"
+          options={[['quick', 'Quick (under 1 hr)'], ['half', 'Half day'], ['full', 'Full day']] as Array<[TimeChoice, string]>}
+          selected={filters.time} onChange={v => set('time', v)} />
         <Select label="BUDGET" value={filters.budget} onChange={v => set('budget', v)}
           options={[['any', 'Any budget'], ['free', 'Free only'], ['$', '$ or less'], ['$$', '$$ or less']]} />
+        <MultiSelect label="VIBE" anyLabel="Any vibe"
+          options={(Object.keys(VIBE_LABELS) as Vibe[]).map(v => [v, VIBE_LABELS[v]] as [Vibe, string])}
+          selected={filters.vibe} onChange={v => set('vibe', v)} />
         <Select label="WHO" value={filters.who} onChange={v => set('who', v)}
           options={[['any', 'Anyone'], ['date', 'Date night'], ['kid', 'With the kids']]} />
       </div>
-
-      <ChipGroup
-        label="TIME"
-        options={[['quick', 'Quick (under 1 hr)'], ['half', 'Half day'], ['full', 'Full day']] as Array<[TimeChoice, string]>}
-        selected={filters.time}
-        onToggle={v => set('time', filters.time.includes(v) ? filters.time.filter(x => x !== v) : [...filters.time, v])}
-      />
-      <ChipGroup
-        label="VIBE"
-        options={(Object.keys(VIBE_LABELS) as Vibe[]).map(v => [v, VIBE_LABELS[v]] as [Vibe, string])}
-        selected={filters.vibe}
-        onToggle={v => set('vibe', filters.vibe.includes(v) ? filters.vibe.filter(x => x !== v) : [...filters.vibe, v])}
-      />
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 6 }}>
         <label className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>

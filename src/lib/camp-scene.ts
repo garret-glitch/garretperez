@@ -45,6 +45,8 @@ export interface CampState {
   fireLabel?: string
   /** Label font size in logical px (raise on small screens). Default 7. */
   labelPx?: number
+  /** Extra sky (logical px) to draw above the scene so it can fill a taller box. */
+  extraTop?: number
   /** Draw the always-on object labels (turn off on small screens; hover labels still show). */
   showLabels?: boolean
 }
@@ -130,16 +132,17 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
   const october = s.month === 10
   const hover = s.hover
   const fscale = 1 + Math.min(s.streak, 10) * 0.07
+  const extra = Math.max(0, s.extraTop ?? 0)
 
   ctx.save()
-  ctx.clearRect(0, 0, CAMP_W, CAMP_H)
+  ctx.clearRect(0, -extra, CAMP_W, CAMP_H + extra)
 
   // sky
-  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON + 10)
+  const sky = ctx.createLinearGradient(0, -extra, 0, HORIZON + 10)
   sky.addColorStop(0, mix('#05071a', '#3d86d6', light))
   sky.addColorStop(1, mix('#1b2145', '#bfe3f7', light))
   ctx.fillStyle = sky
-  ctx.fillRect(0, 0, CAMP_W, HORIZON + 10)
+  ctx.fillRect(0, -extra, CAMP_W, HORIZON + 10 + extra)
   if (s.warm > 0) {
     const g = ctx.createLinearGradient(0, HORIZON - 150, 0, HORIZON + 10)
     g.addColorStop(0, `rgba(160,70,150,${s.warm * 0.25})`)
@@ -153,7 +156,8 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     for (const st of STARS) {
       const a = Math.pow(dark, 1.3) * (0.55 + 0.45 * Math.sin(t * 1.3 + st.p))
       ctx.fillStyle = `rgba(255,250,230,${a})`
-      ctx.fillRect(st.x, st.y, st.r, st.r)
+      const sy = -extra + st.y * ((HORIZON - 40 + extra) / (HORIZON - 40))
+      ctx.fillRect(st.x, sy, st.r, st.r)
     }
   }
 
@@ -379,7 +383,7 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
   // ── night tint (lights are drawn after this so they stay bright) ──
   if (dark > 0.02) {
     ctx.fillStyle = `rgba(4,7,26,${dark * 0.4})`
-    ctx.fillRect(0, 0, CAMP_W, CAMP_H)
+    ctx.fillRect(0, -extra, CAMP_W, CAMP_H + extra)
   }
 
   // lantern glow

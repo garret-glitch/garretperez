@@ -27,6 +27,12 @@ interface Props {
   memberCount: number
   postCount?: number
   isLoggedIn: boolean
+  /** Optional animated scene drawn behind the content (fills the panel; content stays on top). */
+  backdrop?: React.ReactNode
+  /** Optional row rendered inside the content block, e.g. quick links. */
+  belowContent?: React.ReactNode
+  /** Bottom space (CSS length) kept clear of text so a backdrop's interactive area stays reachable. */
+  reserveBottom?: string
 }
 
 function StatChip({ value, label, highlight }: { value: string | number; label: string; highlight?: boolean }) {
@@ -48,13 +54,15 @@ function StatChip({ value, label, highlight }: { value: string | number; label: 
   )
 }
 
-export default function SkillHeroBar({ skill, communityXp, memberCount, postCount, isLoggedIn }: Props) {
+export default function SkillHeroBar({
+  skill, communityXp, memberCount, postCount, isLoggedIn, backdrop, belowContent, reserveBottom,
+}: Props) {
   const p = xpProgress(communityXp)
   const SkillIcon = SKILL_ICONS[skill.slug] ?? Gamepad2
   const xpRemaining = p.neededXp - p.currentXp
 
-  return (
-    <div className="hero-panel">
+  const body = (
+    <>
 
       {/* ── Main row: identity | stats | level ── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
@@ -136,6 +144,27 @@ export default function SkillHeroBar({ skill, communityXp, memberCount, postCoun
         </div>
       )}
 
+      {belowContent}
+
+    </>
+  )
+
+  if (!backdrop) return <div className="hero-panel">{body}</div>
+
+  // With a backdrop the panel becomes a clipped, relative box; the container lets the reserved
+  // bottom space scale with the panel width (cqw) so the scene's clickable area is never covered.
+  return (
+    <div style={{ containerType: 'inline-size' }}>
+      <div
+        className="hero-panel"
+        style={{
+          position: 'relative', overflow: 'hidden',
+          paddingBottom: `calc(${reserveBottom ?? '0px'} + 14px)`,
+        }}
+      >
+        {backdrop}
+        <div style={{ position: 'relative', zIndex: 1 }}>{body}</div>
+      </div>
     </div>
   )
 }
