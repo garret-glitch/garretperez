@@ -113,7 +113,12 @@ export function fmtQty(q: number | null): string {
 export const AISLE_ORDER = ['Produce', 'Meat & Seafood', 'Dairy & Eggs', 'Bakery', 'Pantry', 'Frozen', 'Drinks & Wine', 'Other']
 
 export const STORES: Array<{ label: string; url: (q: string) => string }> = [
+  { label: 'H-E-B', url: q => `https://www.heb.com/search?q=${encodeURIComponent(q)}` },
   { label: 'Walmart', url: q => `https://www.walmart.com/search?q=${encodeURIComponent(q)}` },
   { label: 'Instacart', url: q => `https://www.instacart.com/store/s?k=${encodeURIComponent(q)}` },
   { label: 'Target', url: q => `https://www.target.com/s?searchTerm=${encodeURIComponent(q)}` },
 ]
+
+export function itemKey(p: Pick<Parsed, 'name' | 'unit'>): string {
+  return `${normName(p.name)}|${p.unit}`
+}

@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { AISLE_ORDER, STORES, buildList, fmtQty } from '@/lib/shopping-list'
+import { AISLE_ORDER, STORES, buildList, fmtQty, itemKey, parseIngredient } from '@/lib/shopping-list'
 
 type Recipe = { id: string; title: string; ingredients: string }
 
@@ -21,6 +21,8 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
   const [extras, setExtras] = useState<string[]>([])
   const [done, setDone] = useState<Record<string, boolean>>({})
   const [draft, setDraft] = useState('')
+  const [pantry, setPantry] = useState<string[]>([])     // "2 lb chicken", "1 dozen eggs" ...
+  const [pdraft, setPdraft] = useState('')
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -29,17 +31,43 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
       if (s.picked) setPicked(s.picked)
       if (s.extras) setExtras(s.extras)
       if (s.done) setDone(s.done)
+      if (s.pantry) setPantry(s.pantry)
     } catch {}
     setReady(true)
   }, [])
   useEffect(() => {
-    if (ready) try { localStorage.setItem('shopping-list', JSON.stringify({ picked, extras, done })) } catch {}
-  }, [picked, extras, done, ready])
+    if (ready) try { localStorage.setItem('shopping-list', JSON.stringify({ picked, extras, done, pantry })) } catch {}
+  }, [picked, extras, done, pantry, ready])
 
-  const items = useMemo(() => buildList(
+  // what you already have, keyed like the list items
+  const have = useMemo(() => {
+    const m = new Map<string, number | null>()
+    for (const l of pantry) {
+      const p = parseIngredient(l); if (!p) continue
+      const k = itemKey(p)
+      const prev = m.get(k)
+      m.set(k, p.qty == null ? (prev ?? null) : (prev ?? 0) + p.qty)
+    }
+    return m
+  }, [pantry])
+
+  const allItems = useMemo(() => buildList(
     recipes.filter(r => picked[r.id]).map(r => ({ recipe: r.title, lines: lines(r.ingredients), scale: picked[r.id] })),
     extras,
   ), [recipes, picked, extras])
+
+  // subtract the pantry: fully covered items drop off, partly covered ones show only what's missing
+  const { items, covered } = useMemo(() => {
+    const need: typeof allItems = []; const cov: string[] = []
+    for (const i of allItems) {
+      if (!have.has(i.key)) { need.push(i); continue }
+      const h = have.get(i.key)
+      if (h == null || i.qty == null) { cov.push(i.name); continue }
+      if (h >= i.qty - 1e-9) cov.push(i.name)
+      else need.push({ ...i, qty: i.qty - h })
+    }
+    return { items: need, covered: cov }
+  }, [allItems, have])
 
   const grouped = AISLE_ORDER.map(a => ({ aisle: a, rows: items.filter(i => i.aisle === a) })).filter(g => g.rows.length)
   const label = (i: typeof items[number]) => [fmtQty(i.qty), i.unit, i.name].filter(Boolean).join(' ')
@@ -55,6 +83,23 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
 
   return (
     <div style={{ display: 'grid', gap: 16, fontFamily: 'Inter, sans-serif', color: '#f0e8d8' }}>
+      <div style={card}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px' }}>🥫 What I have ({pantry.length})</h2>
+        <p style={{ color: '#b8986c', fontSize: 13, margin: '0 0 10px' }}>Add what&apos;s in your kitchen. Anything you already have is taken off the list below.</p>
+        <form onSubmit={e => { e.preventDefault(); const v = pdraft.trim(); if (v) { setPantry(x => [...x, v]); setPdraft('') } }} style={{ display: 'flex', gap: 8 }}>
+          <input value={pdraft} onChange={e => setPdraft(e.target.value)} placeholder="e.g. 2 cups flour, 6 eggs, milk" maxLength={120}
+            style={{ flex: 1, background: '#0e0a08', border: '1px solid rgba(200,155,60,0.3)', borderRadius: 6, color: '#f0e8d8', padding: '10px 12px', fontSize: 16 }} />
+          <button style={btn} type="submit">Add</button>
+        </form>
+        {pantry.length > 0 && (
+          <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {pantry.map((x, i) => (
+              <button key={i} style={{ ...btn, fontSize: 12 }} onClick={() => setPantry(p => p.filter((_, j) => j !== i))} aria-label={`Used up ${x}`}>{x} ✕</button>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div style={card}>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px' }}>1. Pick recipes</h2>
         {recipes.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>No recipes yet. Add some on the Food page, or just type items below.</p>}
@@ -101,7 +146,8 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
             <button style={btn} onClick={() => { setPicked({}); setExtras([]); setDone({}) }}>Clear</button>
           </div>
         </div>
-        {grouped.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>Pick a recipe or add an item to start your list.</p>}
+        {grouped.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>{covered.length ? 'You already have everything you need.' : 'Pick a recipe or add an item to start your list.'}</p>}
+        {covered.length > 0 && <p style={{ color: '#7a5e3c', fontSize: 12, margin: '0 0 10px' }}>Already in your kitchen: {covered.join(', ')}</p>}
         {grouped.map(g => (
           <div key={g.aisle} style={{ marginBottom: 14 }}>
             <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 8, color: '#7a5a20', marginBottom: 8 }}>{g.aisle.toUpperCase()}</div>
