@@ -14,11 +14,11 @@ function lines(ing: string): string[] {
 
 export default async function ShoppingListPage() {
   const session = await auth()
-  let recipes: Array<{ id: string; title: string; ingredients: string; category: string }> = []
+  let recipes: Array<{ id: string; title: string; ingredients: string; instructions: string; category: string }> = []
   try {
     const rows = await prisma.recipe.findMany({
       orderBy: { createdAt: 'desc' }, take: 200,
-      select: { id: true, title: true, ingredients: true },
+      select: { id: true, title: true, ingredients: true, instructions: true },
     })
     recipes = rows.map(r => ({ ...r, category: recipeCategory(r.title, lines(r.ingredients)) }))
   } catch { /* DB not configured */ }
