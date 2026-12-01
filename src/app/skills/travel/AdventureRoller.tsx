@@ -35,10 +35,10 @@ function RarityBadge({ rarity }: { rarity: Rarity | string }) {
   )
 }
 
-function Dice({ n, rolling, color }: { n: number | null; rolling: boolean; color: string }) {
+function Dice({ n, rolling, color, size = 84 }: { n: number | null; rolling: boolean; color: string; size?: number }) {
   return (
-    <div className={rolling ? 'dice-tumble' : ''} style={{ width: 84, height: 84, flexShrink: 0 }}>
-      <svg viewBox="0 0 100 100" width="84" height="84" aria-label={n ? `D20 rolled ${n}` : 'D20'}>
+    <div className={rolling ? 'dice-tumble' : ''} style={{ width: size, height: size, flexShrink: 0 }}>
+      <svg viewBox="0 0 100 100" width={size} height={size} aria-label={n ? `D20 rolled ${n}` : 'D20'}>
         <polygon points="50,4 91,27 91,73 50,96 9,73 9,27" fill="#1a1a28" stroke={color} strokeWidth="3" />
         <polygon points="50,18 78,62 22,62" fill="none" stroke={color} strokeWidth="1.5" opacity="0.55" />
         <line x1="50" y1="4" x2="50" y2="18" stroke={color} strokeWidth="1.5" opacity="0.55" />
@@ -412,6 +412,18 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
           🌧 Raining — indoor only
         </label>
         <div style={{ flex: 1 }} />
+        {!rolling && !result && (
+          <button
+            type="button"
+            onClick={roll}
+            disabled={rollsLeft === 0 || !mounted}
+            aria-label="Roll the D20"
+            title="Roll the dice"
+            style={{ background: 'none', border: 'none', padding: 0, cursor: rollsLeft === 0 ? 'default' : 'pointer', opacity: rollsLeft === 0 ? 0.5 : 1 }}
+          >
+            <Dice n={null} rolling={false} color="#c89b3c" size={48} />
+          </button>
+        )}
         <span className="body-text" style={{ fontSize: 11, color: 'var(--text-3)' }}>
           {rollsLeft === 0 ? 'No rolls left today' : `${rollsLeft} ${rollsLeft === 1 ? 'roll' : 'rolls'} left today`}
         </span>

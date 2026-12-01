@@ -4,25 +4,22 @@ import {
   createContext, useContext, useEffect, useMemo, useRef, useState,
 } from 'react'
 import {
-  CAMP_HITS, CAMP_H, CAMP_W, drawCamp, skyState,
-  type CampHit, type HitId,
+  CAMP_HITS, CAMP_H, CAMP_W, CAMP_CROP_BOTTOM, drawCamp, skyState,
+  type CampHit, type CampWeather, type HitId,
 } from '@/lib/camp-scene'
 import { moonInfo, sunInfo } from '@/lib/sun'
-
-type SkyMode = 'auto' | 'day' | 'night'
 
 /** Where each clickable object takes you on the page. */
 const TARGETS: Partial<Record<HitId, string[]>> = {
   map: ['adv-map'],
   quests: ['adv-quests', 'adv-roller'],
-  roll: ['adv-roller'],
   log: ['adv-log'],
 }
 
 interface CampCtx {
   today: string
   streak: number
-  mode: SkyMode
+  weather: CampWeather | null
   reduce: boolean
   go: (id: HitId) => void
 }
@@ -33,7 +30,7 @@ export function CampProvider({
   today, streak: initialStreak, children,
 }: { today: string; streak: number; children: React.ReactNode }) {
   const [streak, setStreak] = useState(initialStreak)
-  const [mode, setMode] = useState<SkyMode>('auto')
+  const [weather, setWeather] = useState<CampWeather | null>(null)
   const [reduce, setReduce] = useState(false)
 
   useEffect(() => {
@@ -44,6 +41,19 @@ export function CampProvider({
     return () => mq.removeEventListener('change', on)
   }, [])
 
+  // Real weather (cached server-side for 10 min). Falls back to clear skies if it can't load.
+  useEffect(() => {
+    let alive = true
+    const load = () =>
+      fetch('/api/weather')
+        .then(r => (r.ok ? r.json() : null))
+        .then(w => { if (alive && w && typeof w.kind === 'string') setWeather(w) })
+        .catch(() => {})
+    load()
+    const id = setInterval(load, 10 * 60 * 1000)
+    return () => { alive = false; clearInterval(id) }
+  }, [])
+
   // The roller announces the streak whenever it changes (e.g. right after you finish a quest).
   useEffect(() => {
     const on = (e: Event) => setStreak(Number((e as CustomEvent).detail) || 0)
@@ -52,12 +62,8 @@ export function CampProvider({
   }, [])
 
   const value = useMemo<CampCtx>(() => ({
-    today, streak, mode, reduce,
+    today, streak, weather, reduce,
     go: (id: HitId) => {
-      if (id === 'sky') {
-        setMode(m => (m === 'auto' ? 'day' : m === 'day' ? 'night' : 'auto'))
-        return
-      }
       for (const el of (TARGETS[id] ?? []).map(i => document.getElementById(i))) {
         if (el) {
           el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
@@ -65,7 +71,7 @@ export function CampProvider({
         }
       }
     },
-  }), [today, streak, mode, reduce])
+  }), [today, streak, weather, reduce])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
@@ -81,11 +87,11 @@ function useCamp() {
  * the scene is anchored to the bottom and extra sky is drawn above it when the hero is taller.
  */
 export function CampCanvas() {
-  const { today, streak, mode, reduce, go } = useCamp()
+  const { today, streak, weather, reduce, go } = useCamp()
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const hoverRef = useRef<HitId | null>(null)
-  const modeRef = useRef<SkyMode>('auto')
+  const weatherRef = useRef<CampWeather | null>(null)
   const geomRef = useRef({ scale: 1, extra: 0 })
 
   const info = useMemo(() => ({
@@ -94,7 +100,7 @@ export function CampCanvas() {
     month: Number(today.split('-')[1]),
   }), [today])
 
-  useEffect(() => { modeRef.current = mode }, [mode])
+  useEffect(() => { weatherRef.current = weather }, [weather])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -117,13 +123,13 @@ export function CampCanvas() {
       canvas.height = Math.round(cssH * dpr)
       const scale = (cssW / CAMP_W) * dpr
       // Scene is bottom-anchored: extra > 0 means more sky above it, < 0 means the top is cropped.
-      geomRef.current = { scale, extra: canvas.height / scale - CAMP_H }
+      geomRef.current = { scale, extra: canvas.height / scale - (CAMP_H - CAMP_CROP_BOTTOM) }
     }
 
     const paint = (now: number) => {
       const { scale, extra } = geomRef.current
       const compact = cssW < 560
-      const sky = skyState(Date.now(), info.sun.sunrise.getTime(), info.sun.sunset.getTime(), modeRef.current)
+      const sky = skyState(Date.now(), info.sun.sunrise.getTime(), info.sun.sunset.getTime(), 'auto')
       ctx.setTransform(scale, 0, 0, scale, 0, extra * scale)
       drawCamp(ctx, {
         t: reduce ? 4 : (now - start) / 1000,
@@ -133,6 +139,7 @@ export function CampCanvas() {
         moonIllum: info.moon.illumination,
         moonWaxing: info.moon.phase < 0.5,
         month: info.month,
+        weather: weatherRef.current ?? undefined,
         streak,
         hover: hoverRef.current,
         fireLabel: streak > 0 ? `${streak}-DAY STREAK` : 'FINISH A QUEST TO STOKE IT',
@@ -168,7 +175,7 @@ export function CampCanvas() {
       ro.disconnect()
       io.disconnect()
     }
-  }, [info, streak, reduce, mode])
+  }, [info, streak, reduce, weather])
 
   const hitAt = (e: React.PointerEvent<HTMLCanvasElement>): CampHit | null => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -188,7 +195,7 @@ export function CampCanvas() {
       <canvas
         ref={canvasRef}
         role="img"
-        aria-label="An illustrated campsite with a map table, a quest signpost, a lantern, a tent, a campfire, a D20 on a log and a journal on a stump. Use the quick links to navigate."
+        aria-label="An illustrated campsite with a map table, a quest signpost, a lantern, a tent, a campfire and a journal on a stump. Use the quick links to navigate."
         style={{ width: '100%', height: '100%', display: 'block', touchAction: 'manipulation' }}
         onPointerMove={e => {
           const h = hitAt(e)
@@ -219,15 +226,12 @@ export function CampCanvas() {
 
 /** Small always-available links (keyboard / screen reader / small-screen friendly). Lives inside the hero. */
 export function CampLinks() {
-  const { go, mode } = useCamp()
-  const modeLabel = mode === 'auto' ? 'Sky: Auto' : mode === 'day' ? 'Sky: Day' : 'Sky: Night'
+  const { go } = useCamp()
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
       <LinkBtn onClick={() => go('map')}>🗺 World Map</LinkBtn>
       <LinkBtn onClick={() => go('quests')}>📜 My Quests</LinkBtn>
-      <LinkBtn onClick={() => go('roll')}>🎲 Roll for Adventure</LinkBtn>
       <LinkBtn onClick={() => go('log')}>📖 Adventure Log</LinkBtn>
-      <LinkBtn onClick={() => go('sky')}>🌗 {modeLabel}</LinkBtn>
     </div>
   )
 }

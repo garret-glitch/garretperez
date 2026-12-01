@@ -4,8 +4,10 @@
 export const CAMP_W = 800
 export const CAMP_H = 340
 const HORIZON = 212
+/** The bottom of the scene is cropped by this many logical px (empty grass) so the hero can be shorter. */
+export const CAMP_CROP_BOTTOM = 48
 
-export type HitId = 'map' | 'quests' | 'sky' | 'roll' | 'log' | 'fire'
+export type HitId = 'map' | 'quests' | 'log' | 'fire'
 
 export interface CampHit {
   id: HitId
@@ -21,11 +23,18 @@ export interface CampHit {
 export const CAMP_HITS: CampHit[] = [
   { id: 'map',    label: 'WORLD MAP',    x: 50,  y: 198, w: 130, h: 66, action: true },
   { id: 'quests', label: 'QUEST BOARD',  x: 200, y: 146, w: 80,  h: 118, action: true },
-  { id: 'sky',    label: 'SKY',          x: 301, y: 136, w: 42,  h: 128, action: true },
   { id: 'fire',   label: 'CAMPFIRE',     x: 452, y: 196, w: 96,  h: 70,  action: false },
-  { id: 'roll',   label: 'ROLL THE DICE', x: 552, y: 200, w: 100, h: 64, action: true },
   { id: 'log',    label: 'ADVENTURE LOG', x: 684, y: 196, w: 78,  h: 68,  action: true },
 ]
+
+export interface CampWeather {
+  kind: 'clear' | 'cloudy' | 'fog' | 'rain' | 'storm' | 'snow'
+  /** 0..1 */
+  cloud: number
+  /** 0..1 precipitation strength */
+  intensity: number
+  tempF?: number
+}
 
 export interface CampState {
   /** Seconds, drives all animation. */
@@ -39,6 +48,8 @@ export interface CampState {
   moonIllum: number
   moonWaxing: boolean
   month: number
+  /** Current real weather. Omit for clear skies. */
+  weather?: CampWeather
   streak: number
   hover: HitId | null
   /** Overrides the fire hover text, e.g. "3-DAY STREAK". */
@@ -70,6 +81,12 @@ function mix(a: string, b: string, t: number): string {
   return `rgb(${Math.round(x[0] + (y[0] - x[0]) * k)},${Math.round(x[1] + (y[1] - x[1]) * k)},${Math.round(x[2] + (y[2] - x[2]) * k)})`
 }
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
+function mixHex(a: string, b: string, t: number): string {
+  const x = hexToRgb(a), y = hexToRgb(b)
+  const k = clamp01(t)
+  const h = (i: number) => Math.round(x[i] + (y[i] - x[i]) * k).toString(16).padStart(2, '0')
+  return `#${h(0)}${h(1)}${h(2)}`
+}
 
 // Static, seeded layout so the scene is identical every frame.
 const R = rng(20260601)
@@ -79,9 +96,12 @@ const STARS = Array.from({ length: 80 }, () => ({
 const FAR = Array.from({ length: 22 }, (_, i) => ({ x: i * 40, h: 60 + R() * 55 }))
 const NEAR = Array.from({ length: 17 }, (_, i) => ({ x: i * 52, h: 28 + R() * 42 }))
 const CLOUDS = [
-  { x: 60, y: 46, s: 1.0, v: 4 }, { x: 320, y: 78, s: 0.75, v: 3 },
-  { x: 560, y: 36, s: 1.2, v: 5 }, { x: 740, y: 92, s: 0.6, v: 2.5 },
+  { x: 60, y: 46, s: 1.0, v: 4 }, { x: 560, y: 36, s: 1.2, v: 5 },
+  { x: 320, y: 78, s: 0.75, v: 3 }, { x: 740, y: 92, s: 0.6, v: 2.5 },
+  { x: 180, y: 110, s: 1.1, v: 3.5 }, { x: 450, y: 118, s: 0.9, v: 4.5 },
+  { x: 650, y: 66, s: 1.3, v: 3 }, { x: 10, y: 84, s: 0.8, v: 5 },
 ]
+const RAIN = Array.from({ length: 170 }, () => ({ x: R() * (CAMP_W + 60), y: R() * 400, v: 340 + R() * 200, l: 9 + R() * 9 }))
 const FIREFLIES = Array.from({ length: 18 }, () => ({
   x: 40 + R() * 720, y: 150 + R() * 110, a: 6 + R() * 14, p: R() * 6.28, sp: 0.4 + R() * 0.7,
 }))
@@ -128,7 +148,10 @@ export function skyState(
 export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
   const { t, light } = s
   const dark = 1 - light
-  const winter = s.month === 12 || s.month <= 2
+  const wx = s.weather ?? { kind: 'clear' as const, cloud: 0, intensity: 0 }
+  const winter = wx.kind === 'snow' // snowy ground/trees only when it is actually snowing
+  const wet = wx.kind === 'rain' || wx.kind === 'storm'
+  const cloud = clamp01(wx.cloud)
   const october = s.month === 10
   const hover = s.hover
   const fscale = 1 + Math.min(s.streak, 10) * 0.07
@@ -154,7 +177,7 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
   // stars
   if (dark > 0.05) {
     for (const st of STARS) {
-      const a = Math.pow(dark, 1.3) * (0.55 + 0.45 * Math.sin(t * 1.3 + st.p))
+      const a = Math.pow(dark, 1.3) * (0.55 + 0.45 * Math.sin(t * 1.3 + st.p)) * (1 - cloud * 0.9)
       ctx.fillStyle = `rgba(255,250,230,${a})`
       const sy = -extra + st.y * ((HORIZON - 40 + extra) / (HORIZON - 40))
       ctx.fillRect(st.x, sy, st.r, st.r)
@@ -163,6 +186,8 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
 
   // sun
   if (s.sunT !== null && light > 0.05) {
+    ctx.save()
+    ctx.globalAlpha = 1 - cloud * 0.85
     const x = 60 + s.sunT * 680
     const y = HORIZON - 12 - Math.sin(s.sunT * Math.PI) * 150
     const glow = ctx.createRadialGradient(x, y, 4, x, y, 70)
@@ -172,13 +197,14 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     ctx.fillRect(x - 70, y - 70, 140, 140)
     ctx.fillStyle = mix('#ffb060', '#fff2c8', light)
     ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.fill()
+    ctx.restore()
   }
 
   // moon
   if (light < 0.85) {
     const cx = 690, cy = 62, r = 15
     ctx.save()
-    ctx.globalAlpha = clamp01(1 - light * 1.2)
+    ctx.globalAlpha = clamp01(1 - light * 1.2) * (1 - cloud * 0.7)
     const mg = ctx.createRadialGradient(cx, cy, r, cx, cy, r * 3)
     mg.addColorStop(0, 'rgba(220,230,255,0.25)')
     mg.addColorStop(1, 'rgba(220,230,255,0)')
@@ -196,16 +222,23 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
   }
 
   // clouds
-  const cloudCol = mix('#2a3052', '#ffffff', light)
-  for (const c of CLOUDS) {
+  const grayT = clamp01(cloud * 0.8 + (wet ? 0.25 : 0))
+  const cloudCol = mix(mixHex('#2a3052', '#ffffff', light), '#7d8591', grayT * 0.7)
+  const cloudCount = 2 + Math.round(cloud * 6)
+  for (let ci = 0; ci < cloudCount; ci++) {
+    const c = { ...CLOUDS[ci], s: CLOUDS[ci].s * (1 + cloud * 0.45) }
     const x = ((c.x + t * c.v) % (CAMP_W + 200)) - 100
-    ctx.globalAlpha = 0.12 + 0.5 * light
+    ctx.globalAlpha = (0.12 + 0.5 * light) * (0.75 + 0.25 * cloud)
     ctx.fillStyle = cloudCol
     for (const [dx, dy, rx, ry] of [[0, 0, 34, 11], [-22, 4, 22, 9], [24, 3, 26, 9], [4, -7, 20, 9]] as const) {
       ctx.beginPath(); ctx.ellipse(x + dx * c.s, c.y + dy * c.s, rx * c.s, ry * c.s, 0, 0, Math.PI * 2); ctx.fill()
     }
   }
   ctx.globalAlpha = 1
+  if (grayT > 0.02) {
+    ctx.fillStyle = `rgba(96,104,118,${grayT * 0.5 * (0.35 + 0.65 * light)})`
+    ctx.fillRect(0, -extra, CAMP_W, HORIZON + 10 + extra)
+  }
 
   // mountains
   ctx.fillStyle = mix('#1a2147', '#7b93bd', light)
@@ -311,7 +344,6 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     ctx.fillRect(306, 152, 13, 18)
     ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 1.5; ctx.strokeRect(306, 152, 13, 18)
     ctx.fillStyle = '#2a1a0c'; ctx.fillRect(304, 149, 17, 4); ctx.fillRect(305, 170, 15, 3)
-    outline('sky', () => { ctx.strokeStyle = '#c89b3c'; ctx.lineWidth = 2; roundRect(ctx, 301, 138, 40, 128, 6); ctx.stroke() })
   }
 
   // tent
@@ -328,28 +360,16 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     ctx.beginPath(); ctx.moveTo(400, 150); ctx.lineTo(412, 154); ctx.lineTo(400, 158); ctx.closePath(); ctx.fill()
   }
 
-  // dice log
+  // log seat with a tin mug
   {
     ctx.fillStyle = mix('#2a1a0e', '#6a4424', light)
-    roundRect(ctx, 556, 246, 92, 17, 7); ctx.fill()
+    roundRect(ctx, 566, 246, 86, 17, 7); ctx.fill()
     ctx.fillStyle = mix('#3a2412', '#8a5c30', light)
-    ctx.beginPath(); ctx.ellipse(556, 254.5, 5, 8.5, 0, 0, Math.PI * 2); ctx.fill()
-    const bob = hover === 'roll' ? -Math.abs(Math.sin(t * 6)) * 5 : Math.sin(t * 1.4) * 0.8
-    const cx = 603, cy = 229 + bob, r = 21
-    ctx.fillStyle = '#1a1a28'; ctx.strokeStyle = '#c89b3c'; ctx.lineWidth = 2
-    ctx.beginPath()
-    for (let i = 0; i < 6; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI) / 3
-      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r
-      if (i) ctx.lineTo(px, py)
-      else ctx.moveTo(px, py)
-    }
-    ctx.closePath(); ctx.fill(); ctx.stroke()
-    ctx.strokeStyle = 'rgba(200,155,60,0.55)'; ctx.lineWidth = 1
-    ctx.beginPath(); ctx.moveTo(cx, cy - 13); ctx.lineTo(cx + 12, cy + 8); ctx.lineTo(cx - 12, cy + 8); ctx.closePath(); ctx.stroke()
-    ctx.fillStyle = '#c89b3c'; ctx.font = "8px 'Press Start 2P', monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText('20', cx, cy + 1)
-    outline('roll', () => { ctx.strokeStyle = '#c89b3c'; ctx.lineWidth = 2; roundRect(ctx, 552, 198, 100, 68, 6); ctx.stroke() })
+    ctx.beginPath(); ctx.ellipse(566, 254.5, 5, 8.5, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = mix('#3a3a44', '#b8bcc8', light * 0.7 + 0.3)
+    ctx.fillRect(610, 236, 9, 10)
+    ctx.strokeStyle = mix('#3a3a44', '#b8bcc8', light * 0.7 + 0.3); ctx.lineWidth = 1.5
+    ctx.beginPath(); ctx.arc(620, 241, 3.5, -Math.PI / 2, Math.PI / 2); ctx.stroke()
   }
 
   // stump + journal
@@ -474,7 +494,7 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
   }
 
   // fireflies
-  if (!winter && dark > 0.25) {
+  if (!winter && !wet && wx.kind !== 'fog' && (wx.tempF ?? 75) > 55 && dark > 0.25) {
     for (const f of FIREFLIES) {
       const x = f.x + Math.sin(t * f.sp + f.p) * f.a
       const y = f.y + Math.cos(t * f.sp * 0.8 + f.p) * f.a * 0.6
@@ -493,6 +513,56 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
       const x = f.x + Math.sin(t * 0.9 + f.d) * 10
       ctx.beginPath(); ctx.arc(x, y, f.r, 0, Math.PI * 2); ctx.fill()
     }
+  }
+
+  // rain / storm
+  if (wet) {
+    const n = Math.round(50 + wx.intensity * 120)
+    ctx.strokeStyle = `rgba(190,205,230,${0.28 + 0.3 * light})`
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (let i = 0; i < n; i++) {
+      const d = RAIN[i]
+      const y = ((d.y + t * d.v) % (CAMP_H + extra + 20)) - extra
+      const x = (d.x - (t * d.v * 0.18) % (CAMP_W + 60) + CAMP_W + 60) % (CAMP_W + 60) - 20
+      ctx.moveTo(x, y); ctx.lineTo(x - d.l * 0.18, y + d.l)
+    }
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(20,30,50,0.12)'
+    ctx.fillRect(0, HORIZON, CAMP_W, CAMP_H - HORIZON)
+  }
+  if (wx.kind === 'storm') {
+    const cyc = t % 6.5
+    const k = Math.floor(t / 6.5)
+    let flash = 0
+    if (cyc < 0.1) flash = 0.5
+    else if (cyc < 0.22) flash = 0.12
+    else if (cyc < 0.32) flash = 0.38 * (1 - (cyc - 0.22) / 0.1)
+    if (flash > 0) {
+      ctx.fillStyle = `rgba(235,240,255,${flash})`
+      ctx.fillRect(0, -extra, CAMP_W, CAMP_H + extra)
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, flash * 2.2)})`
+      ctx.lineWidth = 2
+      let bx = 110 + ((k * 137) % 560)
+      let by = -extra
+      ctx.beginPath(); ctx.moveTo(bx, by)
+      while (by < HORIZON - 30) {
+        by += 22 + ((k * 7 + Math.floor(by)) % 14)
+        bx += ((Math.floor(by) * 13 + k * 29) % 31) - 15
+        ctx.lineTo(bx, by)
+      }
+      ctx.stroke()
+    }
+  }
+  if (wx.kind === 'fog') {
+    const fg = ctx.createLinearGradient(0, HORIZON - 120, 0, CAMP_H)
+    fg.addColorStop(0, 'rgba(200,205,215,0)')
+    fg.addColorStop(0.45, `rgba(200,205,215,${0.3 + 0.2 * light})`)
+    fg.addColorStop(1, `rgba(200,205,215,${0.12})`)
+    ctx.fillStyle = fg
+    ctx.fillRect(0, HORIZON - 120, CAMP_W, CAMP_H - HORIZON + 120)
+    ctx.fillStyle = `rgba(190,196,208,${0.18 + 0.12 * light})`
+    ctx.fillRect(0, -extra, CAMP_W, HORIZON + extra)
   }
 
   // ── labels ──

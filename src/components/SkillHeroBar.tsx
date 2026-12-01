@@ -35,16 +35,16 @@ interface Props {
   reserveBottom?: string
 }
 
-function StatChip({ value, label, highlight }: { value: string | number; label: string; highlight?: boolean }) {
+function StatChip({ value, label, highlight, compact }: { value: string | number; label: string; highlight?: boolean; compact?: boolean }) {
   return (
     <div style={{
       display: 'flex', flexDirection: 'column', alignItems: 'center',
-      padding: '9px 16px', minWidth: 68,
+      padding: compact ? '6px 11px' : '9px 16px', minWidth: compact ? 56 : 68,
       background: highlight ? 'rgba(200,155,60,0.13)' : 'rgba(200,155,60,0.06)',
       border: `1px solid rgba(200,155,60,${highlight ? '0.5' : '0.22'})`,
       boxShadow: highlight ? '0 0 10px rgba(200,155,60,0.12)' : 'none',
     }}>
-      <span className="body-text" style={{ fontSize: 17, fontWeight: 700, color: '#c89b3c', lineHeight: 1, marginBottom: 6 }}>
+      <span className="body-text" style={{ fontSize: compact ? 15 : 17, fontWeight: 700, color: '#c89b3c', lineHeight: 1, marginBottom: compact ? 4 : 6 }}>
         {value}
       </span>
       <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '5.5px', color: '#7a6040', textTransform: 'uppercase', letterSpacing: '0.12em' }}>
@@ -60,53 +60,56 @@ export default function SkillHeroBar({
   const p = xpProgress(communityXp)
   const SkillIcon = SKILL_ICONS[skill.slug] ?? Gamepad2
   const xpRemaining = p.neededXp - p.currentXp
+  const compact = !!backdrop // smaller layout when the hero carries a scene
 
   const body = (
     <>
 
       {/* ── Main row: identity | stats | level ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 14 : 20, flexWrap: 'wrap' }}>
 
         {/* LEFT: icon + skill name + description */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 200 }}>
           <div style={{
-            width: 64, height: 64, flexShrink: 0,
+            width: compact ? 44 : 64, height: compact ? 44 : 64, flexShrink: 0,
             background: skill.color,
             borderRadius: 12,
             border: '1px solid rgba(200,155,60,0.28)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <SkillIcon size={28} color="#dcc898" strokeWidth={1.5} />
+            <SkillIcon size={compact ? 20 : 28} color="#dcc898" strokeWidth={1.5} />
           </div>
           <div style={{ minWidth: 0 }}>
             <h1 style={{
               fontFamily: "'Cinzel', serif",
-              fontSize: 20, fontWeight: 700, color: 'var(--text-1)',
+              fontSize: compact ? 17 : 20, fontWeight: 700, color: 'var(--text-1)',
               margin: 0, letterSpacing: '0.04em', lineHeight: 1.2,
             }}>
               {skill.label}
             </h1>
-            <p className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', margin: '5px 0 0', lineHeight: 1.5 }}>
-              {skill.description}
-            </p>
+            {!compact && (
+              <p className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', margin: '5px 0 0', lineHeight: 1.5 }}>
+                {skill.description}
+              </p>
+            )}
           </div>
         </div>
 
         {/* MIDDLE: stat chips */}
         <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
-          <StatChip value={memberCount} label="Members" />
-          {postCount !== undefined && <StatChip value={postCount} label="Posts" />}
-          <StatChip value="+50 XP" label="Per Post" highlight />
+          <StatChip value={memberCount} label="Members" compact={compact} />
+          {postCount !== undefined && <StatChip value={postCount} label="Posts" compact={compact} />}
+          <StatChip value="+50 XP" label="Per Post" highlight compact={compact} />
         </div>
 
         {/* RIGHT: community level box */}
-        <div style={{ flexShrink: 0, minWidth: 118, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
+        <div style={{ flexShrink: 0, minWidth: compact ? 100 : 118, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
           <div style={{
-            padding: '10px 18px', textAlign: 'center',
+            padding: compact ? '5px 14px' : '10px 18px', textAlign: 'center',
             background: 'rgba(200,155,60,0.1)',
             border: '1px solid rgba(200,155,60,0.42)',
           }}>
-            <div className="body-text" style={{ fontSize: 34, fontWeight: 800, color: '#c89b3c', lineHeight: 1 }}>
+            <div className="body-text" style={{ fontSize: compact ? 24 : 34, fontWeight: 800, color: '#c89b3c', lineHeight: 1 }}>
               {p.level}
             </div>
             <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 6, color: '#7a6040', letterSpacing: '0.14em', marginTop: 5 }}>
