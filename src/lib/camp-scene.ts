@@ -5,9 +5,9 @@ export const CAMP_W = 800
 export const CAMP_H = 340
 const HORIZON = 212
 /** The bottom of the scene is cropped by this many logical px (empty grass) so the hero can be shorter. */
-export const CAMP_CROP_BOTTOM = 48
+export const CAMP_CROP_BOTTOM = 60
 
-export type HitId = 'map' | 'quests' | 'log' | 'fire'
+export type HitId = 'map' | 'log' | 'fire'
 
 export interface CampHit {
   id: HitId
@@ -22,7 +22,6 @@ export interface CampHit {
 
 export const CAMP_HITS: CampHit[] = [
   { id: 'map',    label: 'WORLD MAP',    x: 50,  y: 198, w: 130, h: 66, action: true },
-  { id: 'quests', label: 'QUEST BOARD',  x: 200, y: 146, w: 80,  h: 118, action: true },
   { id: 'fire',   label: 'CAMPFIRE',     x: 452, y: 196, w: 96,  h: 70,  action: false },
   { id: 'log',    label: 'ADVENTURE LOG', x: 684, y: 196, w: 78,  h: 68,  action: true },
 ]
@@ -312,24 +311,20 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     outline('map', () => { ctx.strokeStyle = '#c89b3c'; ctx.lineWidth = 2; roundRect(ctx, 50, 206, 134, 58, 6); ctx.stroke() })
   }
 
-  // signpost
+  // supply crates
   {
-    ctx.fillStyle = mix('#2a1a0e', '#6a4424', light)
-    ctx.fillRect(236, 152, 8, 112)
-    const plank = (x: number, y: number, w: number, h: number, pointRight: boolean, col: string) => {
-      ctx.fillStyle = col
-      ctx.beginPath()
-      if (pointRight) { ctx.moveTo(x, y); ctx.lineTo(x + w - 9, y); ctx.lineTo(x + w, y + h / 2); ctx.lineTo(x + w - 9, y + h); ctx.lineTo(x, y + h) }
-      else { ctx.moveTo(x + w, y); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + h / 2); ctx.lineTo(x + 9, y + h); ctx.lineTo(x + w, y + h) }
-      ctx.closePath(); ctx.fill()
+    const crate = (x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = mix('#2a1a0e', '#8a5c30', light)
+      ctx.fillRect(x, y, w, h)
+      ctx.strokeStyle = mix('#180e06', '#5a3a1e', light); ctx.lineWidth = 1.5
+      ctx.strokeRect(x, y, w, h)
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h); ctx.stroke()
     }
-    plank(204, 160, 72, 20, true, mix('#3a2412', '#9a6a3a', light))
-    plank(212, 186, 56, 17, false, mix('#33200f', '#84582f', light))
-    ctx.fillStyle = mix('#8a7a54', '#2a1608', light * 0.9 + 0.1)
-    ctx.font = "6px 'Press Start 2P', monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillStyle = '#e8d9a8'; ctx.fillText('QUESTS', 236, 171)
-    ctx.fillStyle = '#d6c690'; ctx.fillText('TRAIL', 240, 195)
-    outline('quests', () => { ctx.strokeStyle = '#c89b3c'; ctx.lineWidth = 2; roundRect(ctx, 200, 152, 80, 112, 6); ctx.stroke() })
+    crate(222, 232, 34, 30)
+    crate(256, 242, 26, 20)
+    crate(232, 206, 26, 26)
+    ctx.fillStyle = mix('#3a1a1a', '#b8453a', light)
+    ctx.fillRect(236, 202, 18, 4) // a rolled bedroll on top
   }
 
   // lantern pole

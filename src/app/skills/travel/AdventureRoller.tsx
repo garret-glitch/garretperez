@@ -407,7 +407,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 6 }}>
-        <label className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+        <label className="body-text roller-rain" style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
           <input type="checkbox" checked={filters.rainy} onChange={e => set('rainy', e.target.checked)} />
           🌧 Raining — indoor only
         </label>
@@ -415,6 +415,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
         {!rolling && !result && (
           <button
             type="button"
+            className="roller-idle-dice"
             onClick={roll}
             disabled={rollsLeft === 0 || !mounted}
             aria-label="Roll the D20"

@@ -35,19 +35,19 @@ interface Props {
   reserveBottom?: string
 }
 
-function StatChip({ value, label, highlight, compact }: { value: string | number; label: string; highlight?: boolean; compact?: boolean }) {
+function StatChip({ value, label, highlight, compact, className }: { value: string | number; label: string; highlight?: boolean; compact?: boolean; className?: string }) {
   return (
-    <div style={{
+    <div className={className} style={{
       display: 'flex', flexDirection: 'column', alignItems: 'center',
       padding: compact ? '6px 11px' : '9px 16px', minWidth: compact ? 56 : 68,
-      background: highlight ? 'rgba(200,155,60,0.13)' : 'rgba(200,155,60,0.06)',
+      background: compact ? (highlight ? 'rgba(48,36,12,0.75)' : 'rgba(13,11,8,0.6)') : highlight ? 'rgba(200,155,60,0.13)' : 'rgba(200,155,60,0.06)',
       border: `1px solid rgba(200,155,60,${highlight ? '0.5' : '0.22'})`,
       boxShadow: highlight ? '0 0 10px rgba(200,155,60,0.12)' : 'none',
     }}>
       <span className="body-text" style={{ fontSize: compact ? 15 : 17, fontWeight: 700, color: '#c89b3c', lineHeight: 1, marginBottom: compact ? 4 : 6 }}>
         {value}
       </span>
-      <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '5.5px', color: '#7a6040', textTransform: 'uppercase', letterSpacing: '0.12em' }}>
+      <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '5.5px', color: compact ? '#d8bc84' : '#7a6040', textTransform: 'uppercase', letterSpacing: '0.12em' }}>
         {label}
       </span>
     </div>
@@ -66,7 +66,7 @@ export default function SkillHeroBar({
     <>
 
       {/* ── Main row: identity | stats | level ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 14 : 20, flexWrap: 'wrap' }}>
+      <div className={compact ? 'hero-compact-main' : undefined} style={{ display: 'flex', alignItems: 'center', gap: compact ? 14 : 20, flexWrap: 'wrap' }}>
 
         {/* LEFT: icon + skill name + description */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 200 }}>
@@ -96,30 +96,30 @@ export default function SkillHeroBar({
         </div>
 
         {/* MIDDLE: stat chips */}
-        <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+        <div className={compact ? 'hero-chips' : undefined} style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
           <StatChip value={memberCount} label="Members" compact={compact} />
           {postCount !== undefined && <StatChip value={postCount} label="Posts" compact={compact} />}
-          <StatChip value="+50 XP" label="Per Post" highlight compact={compact} />
+          <StatChip value="+50 XP" label="Per Post" highlight compact={compact} className={compact ? 'hero-chip-xp' : undefined} />
         </div>
 
         {/* RIGHT: community level box */}
-        <div style={{ flexShrink: 0, minWidth: compact ? 100 : 118, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
+        <div className={compact ? 'hero-level' : undefined} style={{ flexShrink: 0, minWidth: compact ? 100 : 118, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
           <div style={{
             padding: compact ? '5px 14px' : '10px 18px', textAlign: 'center',
-            background: 'rgba(200,155,60,0.1)',
+            background: compact ? 'rgba(13,11,8,0.55)' : 'rgba(200,155,60,0.1)',
             border: '1px solid rgba(200,155,60,0.42)',
           }}>
             <div className="body-text" style={{ fontSize: compact ? 24 : 34, fontWeight: 800, color: '#c89b3c', lineHeight: 1 }}>
               {p.level}
             </div>
-            <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 6, color: '#7a6040', letterSpacing: '0.14em', marginTop: 5 }}>
+            <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 6, color: compact ? '#d8bc84' : '#7a6040', letterSpacing: '0.14em', marginTop: 5 }}>
               COMMUNITY
             </div>
           </div>
           <div style={{ height: 7, background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(200,155,60,0.18)', borderTop: 'none', overflow: 'hidden' }}>
             <div style={{ height: '100%', width: `${p.percent}%`, background: 'linear-gradient(90deg, #2a5a18, #4a9a28)' }} />
           </div>
-          <div className="body-text" style={{ fontSize: 9, color: 'var(--text-3)', marginTop: 5, textAlign: 'center' }}>
+          <div className="body-text" style={{ fontSize: 9, color: compact ? '#e0c890' : 'var(--text-3)', marginTop: 5, textAlign: 'center', ...(compact ? { background: 'rgba(13,11,8,0.6)', padding: '2px 6px', borderRadius: 4 } : null) }}>
             {p.currentXp.toLocaleString()} XP &middot; {xpRemaining.toLocaleString()} TO LV {p.level + 1}
           </div>
         </div>
@@ -128,9 +128,9 @@ export default function SkillHeroBar({
 
       {/* Guest CTA */}
       {!isLoggedIn && (
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(200,155,60,0.12)' }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: compact ? 10 : 14, paddingTop: compact ? 10 : 14, borderTop: '1px solid rgba(200,155,60,0.12)' }}>
           <Link href="/login" style={{
-            padding: '8px 18px', background: 'transparent',
+            padding: '8px 18px', background: compact ? 'rgba(13,11,8,0.6)' : 'transparent',
             border: '1px solid rgba(200,155,60,0.4)', color: '#c89b3c',
             fontSize: 12, fontWeight: 600, textDecoration: 'none', fontFamily: 'Inter, sans-serif',
           }}>
@@ -144,10 +144,11 @@ export default function SkillHeroBar({
           }}>
             🛡 Join &amp; Earn XP
           </Link>
+          {belowContent && <div style={{ marginLeft: 'auto' }}>{belowContent}</div>}
         </div>
       )}
 
-      {belowContent}
+      {isLoggedIn && belowContent && <div style={{ marginTop: 10 }}>{belowContent}</div>}
 
     </>
   )

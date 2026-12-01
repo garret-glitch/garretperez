@@ -106,7 +106,7 @@ export default async function TravelPage() {
           isLoggedIn={!!session?.user}
           backdrop={<CampCanvas />}
           belowContent={<CampLinks />}
-          reserveBottom="21cqw"
+          reserveBottom="17.5cqw"
         />
       </CampProvider>
 

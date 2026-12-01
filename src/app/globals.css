@@ -1020,3 +1020,15 @@ button, a, [role="button"], input, select, label { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .dice-tumble { animation: none; }
 }
+
+/* ── Adventure page: mobile pass ── */
+@media (max-width: 767px) {
+  /* Hero with a scene: title + level share the top row, chips go full-width below */
+  .hero-compact-main { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+  .hero-compact-main > .hero-chips { grid-column: 1 / -1; order: 3; }
+  .hero-compact-main > .hero-level { order: 2; min-width: 84px !important; }
+  .hero-chip-xp { display: none !important; }
+  /* Roller: the rain checkbox gets its own row, the idle dice is redundant next to the Roll button */
+  .roller-rain { flex: 1 1 100% !important; }
+  .roller-idle-dice { display: none !important; }
+}

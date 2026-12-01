@@ -12,7 +12,6 @@ import { moonInfo, sunInfo } from '@/lib/sun'
 /** Where each clickable object takes you on the page. */
 const TARGETS: Partial<Record<HitId, string[]>> = {
   map: ['adv-map'],
-  quests: ['adv-quests', 'adv-roller'],
   log: ['adv-log'],
 }
 
@@ -195,7 +194,7 @@ export function CampCanvas() {
       <canvas
         ref={canvasRef}
         role="img"
-        aria-label="An illustrated campsite with a map table, a quest signpost, a lantern, a tent, a campfire and a journal on a stump. Use the quick links to navigate."
+        aria-label="An illustrated campsite with a map table, a lantern, a tent, a campfire and a journal on a stump. Use the quick links to navigate."
         style={{ width: '100%', height: '100%', display: 'block', touchAction: 'manipulation' }}
         onPointerMove={e => {
           const h = hitAt(e)
@@ -228,9 +227,8 @@ export function CampCanvas() {
 export function CampLinks() {
   const { go } = useCamp()
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
       <LinkBtn onClick={() => go('map')}>🗺 World Map</LinkBtn>
-      <LinkBtn onClick={() => go('quests')}>📜 My Quests</LinkBtn>
       <LinkBtn onClick={() => go('log')}>📖 Adventure Log</LinkBtn>
     </div>
   )
