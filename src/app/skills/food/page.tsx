@@ -192,11 +192,38 @@ export default async function FoodPage() {
         isLoggedIn={!!session?.user}
       />
 
-      <Link href="/skills/food/shopping-list" style={{
-        display: 'block', padding: '14px 18px', background: S.card, border: `1px solid ${S.border}`, borderRadius: 10,
-        color: S.gold, textDecoration: 'none', fontFamily: 'Inter, sans-serif', fontSize: 15, fontWeight: 600,
+      <Link href="/skills/food/shopping-list" aria-label="Open Grocery HQ" style={{
+        display: 'block', textDecoration: 'none', borderRadius: 14, overflow: 'hidden',
+        background: 'linear-gradient(135deg, #3a2608 0%, #1d1307 55%, #2b1a06 100%)',
+        border: '2px solid #c89b3c', boxShadow: '0 0 28px rgba(200,155,60,0.35), inset 0 1px 0 rgba(255,220,140,0.25)',
+        padding: '26px 24px',
       }}>
-        🛒 Grocery HQ <span style={{ color: S.text3, fontWeight: 400 }}>— plan meals, pantry, list and shopping in one app</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 56, lineHeight: 1, filter: 'drop-shadow(0 0 10px rgba(200,155,60,0.6))' }} aria-hidden>🛒</div>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 18, color: '#f0c860', textShadow: '0 0 12px rgba(200,155,60,0.5)', marginBottom: 10 }}>
+              GROCERY HQ
+            </div>
+            <div style={{ fontFamily: 'Inter, sans-serif', fontSize: 16, color: '#f0e8d8', marginBottom: 12, lineHeight: 1.5 }}>
+              Pick your meals, skip what you already have, and get one organized shopping list.
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {[`🍽 ${recipes.length} recipes with steps`, '🥫 Pantry check', '📝 Auto shopping list', '🛍 Shop mode'].map(t => (
+                <span key={t} style={{
+                  fontFamily: 'Inter, sans-serif', fontSize: 13, color: '#e8d4a0', background: 'rgba(200,155,60,0.14)',
+                  border: '1px solid rgba(200,155,60,0.4)', borderRadius: 999, padding: '5px 12px',
+                }}>{t}</span>
+              ))}
+            </div>
+          </div>
+          <div style={{
+            fontFamily: 'Inter, sans-serif', fontSize: 17, fontWeight: 800, color: '#0a0600', whiteSpace: 'nowrap',
+            background: 'linear-gradient(135deg, #f0c860 0%, #c89b3c 100%)', borderRadius: 10, padding: '16px 26px',
+            boxShadow: '0 4px 14px rgba(0,0,0,0.5)',
+          }}>
+            Open Grocery HQ →
+          </div>
+        </div>
       </Link>
 
       {/* ── FEATURED WINES ───────────────────────────────────── */}
