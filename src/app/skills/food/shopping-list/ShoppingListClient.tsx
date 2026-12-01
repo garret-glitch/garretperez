@@ -208,6 +208,7 @@ export default function ShoppingListClient({ recipes, categories }: { recipes: R
             <input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search recipes" type="search"
               placeholder={`Search ${recipes.length} recipes or ingredients…`} style={field} />
             <button style={btn} onClick={surprise}>🎲 Surprise me (5)</button>
+            {pickedCount > 0 && <button style={btn} onClick={() => { setPicked({}); setDone({}) }}>✕ Clear recipes ({pickedCount})</button>}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
             {chip('All', recipes.length)}
