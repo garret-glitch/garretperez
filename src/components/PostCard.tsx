@@ -9,7 +9,7 @@ export default function PostCard({ post }: { post: PostMeta }) {
     : ''
   return (
     <Link href={`/blog/${post.slug}`} className="block">
-      <div className="osrs-panel-dark rounded-xl hover:bg-[#282828] transition-colors">
+      <div className="osrs-panel-dark rounded-xl transition-colors" style={{ background: '#16120e', border: '2px solid rgba(200,155,60,0.35)' }}>
         {formatted && <time className="text-[7px] text-[#909090]">{formatted}</time>}
         <h2 className="text-[10px] text-[#c8c8c8] font-bold mt-0.5">{post.title}</h2>
         {post.description && (

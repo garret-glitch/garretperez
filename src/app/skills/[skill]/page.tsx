@@ -83,7 +83,7 @@ export default async function SkillPage({ params }: Props) {
               ? post.upvotes.some((u: { userId: string }) => u.userId === session.user!.id)
               : false
             return (
-              <div key={post.id} className="osrs-panel-dark rounded-xl" style={{ overflow: 'hidden' }}>
+              <div key={post.id} className="osrs-panel-dark rounded-xl" style={{ overflow: 'hidden', background: '#16120e', border: '2px solid rgba(200,155,60,0.35)' }}>
                 {/* Event banner image */}
                 {post.imageUrl && (
                   <div style={{ position: 'relative', width: '100%', maxHeight: 320, overflow: 'hidden' }}>
@@ -149,7 +149,7 @@ export default async function SkillPage({ params }: Props) {
       {session?.user ? (
         <PostForm skillEnum={skillMeta.dbEnum} />
       ) : (
-        <div className="osrs-panel-dark rounded-xl text-[8px] text-[#d8d8d8] text-center py-3">
+        <div className="osrs-panel-dark rounded-xl text-[8px] text-[#d8d8d8] text-center py-3" style={{ background: '#16120e', border: '2px solid rgba(200,155,60,0.35)' }}>
           <Link href="/login" className="text-[#a0bcd0] hover:underline">Login</Link>
           {' '}or{' '}
           <Link href="/register" className="text-[#a0bcd0] hover:underline">register</Link>
