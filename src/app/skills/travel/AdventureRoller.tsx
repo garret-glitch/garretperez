@@ -266,12 +266,15 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
   const planned = quests.filter(q => q.status === 'PLANNED').sort((a, b) => a.plannedFor.localeCompare(b.plannedFor))
   const done = quests.filter(q => q.status === 'COMPLETED')
   const streak = computeStreak(done.map(q => q.completedDay).filter(Boolean) as string[], today)
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('adv-streak', { detail: streak }))
+  }, [streak])
   const adv = result?.adventure ?? null
   const rarityMeta = result?.rarity ? RARITY_META[result.rarity] : RARITY_META.common
   const diceColor = rolling ? '#c89b3c' : result?.rarity ? rarityMeta.color : '#c89b3c'
 
   return (
-    <div className="rp-card" style={{ padding: 20, borderRadius: 16 }}>
+    <div id="adv-roller" className="rp-card" style={{ padding: 20, borderRadius: 16, scrollMarginTop: 70 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 20 }}>🎲</span>
         <h2 style={{ ...HEAD, fontSize: 10, color: 'var(--text-1)', margin: 0, flex: 1 }}>Roll for Adventure</h2>
@@ -397,7 +400,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
 
       {/* My quests */}
       {isLoggedIn && (planned.length > 0 || done.length > 0) && (
-        <div style={{ marginTop: 22, borderTop: '1px solid var(--border-dim)', paddingTop: 16 }}>
+        <div id="adv-quests" style={{ marginTop: 22, borderTop: '1px solid var(--border-dim)', paddingTop: 16, scrollMarginTop: 70 }}>
           <h3 style={{ ...HEAD, fontSize: 9, color: 'var(--text-1)', margin: '0 0 12px' }}>📜 My Quests</h3>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

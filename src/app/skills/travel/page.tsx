@@ -11,6 +11,8 @@ import ReplyForm from '@/components/ReplyForm'
 import Link from 'next/link'
 import nextDynamic from 'next/dynamic'
 import AdventureRoller from './AdventureRoller'
+import CampsiteHub from './CampsiteHub'
+import { computeStreak } from '@/lib/adventure-roll'
 import { centralDateStr } from '@/lib/sun'
 import { serializeQuest, type QuestDTO } from '@/lib/adventure-quest'
 
@@ -98,6 +100,15 @@ export default async function TravelPage() {
         isLoggedIn={!!session?.user}
       />
 
+      {/* ── CAMPSITE HUB ── */}
+      <CampsiteHub
+        today={centralDateStr()}
+        streak={computeStreak(
+          initialQuests.filter(q => q.status === 'COMPLETED' && q.completedDay).map(q => q.completedDay as string),
+          centralDateStr(),
+        )}
+      />
+
       {/* ── ADVENTURE ROLLER ── */}
       <AdventureRoller
         today={centralDateStr()}
@@ -106,14 +117,16 @@ export default async function TravelPage() {
       />
 
       {/* ── WORLD MAP ── */}
-      <TravelMapClient
-        initialPins={initialPins}
-        isLoggedIn={!!session?.user}
-        userId={userId ?? undefined}
-      />
+      <div id="adv-map" style={{ scrollMarginTop: 70 }}>
+        <TravelMapClient
+          initialPins={initialPins}
+          isLoggedIn={!!session?.user}
+          userId={userId ?? undefined}
+        />
+      </div>
 
       {/* ── COMMUNITY POSTS ── */}
-      <div className="rp-card" style={{ padding: 20, borderRadius: 16 }}>
+      <div id="adv-log" className="rp-card" style={{ padding: 20, borderRadius: 16, scrollMarginTop: 70 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 20 }}>🗺️</span>
           <h2 style={{
