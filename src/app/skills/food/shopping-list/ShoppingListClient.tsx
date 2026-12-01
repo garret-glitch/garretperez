@@ -232,7 +232,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
                 </label>
                 {picked[r.id] ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button style={btn} aria-label="Fewer batches" onClick={() => setPicked(p => ({ ...p, [r.id]: Math.max(1, p[r.id] - 1) }))}>−</button>
+                    <button style={btn} aria-label="Fewer batches" onClick={() => setPicked(p => { const n = { ...p }; if (n[r.id] <= 1) delete n[r.id]; else n[r.id] -= 1; return n })}>−</button>
                     <span style={{ fontSize: 13, minWidth: 28, textAlign: 'center' }}>×{picked[r.id]}</span>
                     <button style={btn} aria-label="More batches" onClick={() => setPicked(p => ({ ...p, [r.id]: Math.min(10, p[r.id] + 1) }))}>+</button>
                   </span>
