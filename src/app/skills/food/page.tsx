@@ -458,9 +458,20 @@ export default async function FoodPage() {
                       <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 7, color: S.goldDim, letterSpacing: '0.1em', marginBottom: 10 }}>
                         INSTRUCTIONS
                       </div>
-                      <p style={{ fontFamily: 'Inter, sans-serif', fontSize: 14, color: S.text2, lineHeight: 1.75, whiteSpace: 'pre-wrap', margin: 0 }}>
-                        {recipe.instructions}
-                      </p>
+                      {recipe.instructions.split('\n').filter(l => l.trim()).every(l => /^\d+\.\s/.test(l)) ? (
+                        <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          {recipe.instructions.split('\n').filter(l => l.trim()).map((l, i) => (
+                            <li key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                              <span style={{ color: S.gold, fontFamily: "'Press Start 2P', monospace", fontSize: 9, marginTop: 5, flexShrink: 0, minWidth: 18 }}>{i + 1}</span>
+                              <span style={{ fontFamily: 'Inter, sans-serif', fontSize: 14, color: S.text2, lineHeight: 1.7 }}>{l.replace(/^\d+\.\s/, '')}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p style={{ fontFamily: 'Inter, sans-serif', fontSize: 14, color: S.text2, lineHeight: 1.75, whiteSpace: 'pre-wrap', margin: 0 }}>
+                          {recipe.instructions}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
