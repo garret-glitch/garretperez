@@ -8,7 +8,7 @@ import {
 } from '@/lib/adventures'
 import {
   DEFAULT_FILTERS, computeStreak, rollAdventure,
-  type RollFilters, type RollResult,
+  type RollFilters, type RollResult, type TimeChoice,
 } from '@/lib/adventure-roll'
 import { buildIcs, timingFor } from '@/lib/adventure-time'
 import { addDays, fmtTime, moonInfo, prettyDate, sunInfo } from '@/lib/sun'
@@ -70,6 +70,44 @@ function Select<T extends string>({
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </label>
+  )
+}
+
+function ChipGroup<T extends string>({
+  label, options, selected, onToggle,
+}: { label: string; options: Array<[T, string]>; selected: T[]; onToggle: (v: T) => void }) {
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 5 }}>
+        <span style={{ ...HEAD, fontSize: 6, color: 'var(--text-3)' }}>{label}</span>
+        <span className="body-text" style={{ fontSize: 10, color: 'var(--text-3)' }}>
+          {selected.length === 0 ? 'any — tap to pick one or more' : `${selected.length} selected`}
+        </span>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {options.map(([v, l]) => {
+          const on = selected.includes(v)
+          return (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(v)}
+              className="body-text"
+              style={{
+                fontSize: 12, padding: '5px 11px', borderRadius: 999, cursor: 'pointer',
+                color: on ? '#0d0d14' : 'var(--text-2)',
+                background: on ? 'var(--gold)' : 'rgba(0,0,0,0.25)',
+                border: `1px solid ${on ? 'var(--gold)' : 'var(--border)'}`,
+                fontWeight: on ? 600 : 400,
+              }}
+            >
+              {l}
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -300,15 +338,24 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
         <Select label="WHEN" value={filters.date} onChange={v => set('date', v)}
           options={dayOptions.map(d => [d, prettyDate(d, today)] as [string, string])} />
-        <Select label="TIME" value={filters.time} onChange={v => set('time', v)}
-          options={[['any', 'Any length'], ['quick', 'Quick (under 1 hr)'], ['half', 'Half day'], ['full', 'Full day']]} />
         <Select label="BUDGET" value={filters.budget} onChange={v => set('budget', v)}
           options={[['any', 'Any budget'], ['free', 'Free only'], ['$', '$ or less'], ['$$', '$$ or less']]} />
-        <Select label="VIBE" value={filters.vibe} onChange={v => set('vibe', v as RollFilters['vibe'])}
-          options={[['any', 'Any vibe'], ...(Object.keys(VIBE_LABELS) as Vibe[]).map(v => [v, VIBE_LABELS[v]] as [string, string])] as Array<[string, string]>} />
         <Select label="WHO" value={filters.who} onChange={v => set('who', v)}
           options={[['any', 'Anyone'], ['date', 'Date night'], ['kid', 'With the kids']]} />
       </div>
+
+      <ChipGroup
+        label="TIME"
+        options={[['quick', 'Quick (under 1 hr)'], ['half', 'Half day'], ['full', 'Full day']] as Array<[TimeChoice, string]>}
+        selected={filters.time}
+        onToggle={v => set('time', filters.time.includes(v) ? filters.time.filter(x => x !== v) : [...filters.time, v])}
+      />
+      <ChipGroup
+        label="VIBE"
+        options={(Object.keys(VIBE_LABELS) as Vibe[]).map(v => [v, VIBE_LABELS[v]] as [Vibe, string])}
+        selected={filters.vibe}
+        onToggle={v => set('vibe', filters.vibe.includes(v) ? filters.vibe.filter(x => x !== v) : [...filters.vibe, v])}
+      />
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 6 }}>
         <label className="body-text" style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>

@@ -5,12 +5,17 @@ import {
 import { timingFor } from './adventure-time'
 import { centralDateStr, centralMinutes, monthOf, weekdayOf } from './sun'
 
+export type TimeChoice = 'quick' | 'half' | 'full'
+const BAND_OF: Record<TimeChoice, string> = { quick: 'micro', half: 'half', full: 'full' }
+
 export interface RollFilters {
   /** The day the quest is for (YYYY-MM-DD, Central). */
   date: string
-  time: 'any' | 'quick' | 'half' | 'full'
+  /** Any of these lengths. Empty = any. */
+  time: TimeChoice[]
   budget: 'any' | 'free' | '$' | '$$'
-  vibe: 'any' | Vibe
+  /** Matches adventures with at least one of these vibes. Empty = any. */
+  vibe: Vibe[]
   who: 'any' | 'date' | 'kid'
   /** Rainy day — indoor only. */
   rainy: boolean
@@ -27,7 +32,7 @@ export interface RollResult {
 }
 
 export const DEFAULT_FILTERS = (date: string): RollFilters => ({
-  date, time: 'any', budget: 'any', vibe: 'any', who: 'any', rainy: false,
+  date, time: [], budget: 'any', vibe: [], who: 'any', rainy: false,
 })
 
 /** D20 → rarity: 1 cursed, 2-11 common, 12-17 rare, 18-19 epic, 20 legendary. */
@@ -70,14 +75,12 @@ function possible(a: Adventure, date: string, now: Date): boolean {
 function matches(a: Adventure, f: RollFilters, skip: Set<string>): boolean {
   if (f.rainy && !a.indoor) return false
   if (!skip.has('time')) {
-    if (f.time === 'quick' && a.band !== 'micro') return false
-    if (f.time === 'half' && a.band !== 'half') return false
-    if (f.time === 'full' && a.band !== 'full') return false
+    if (f.time.length && !f.time.some(t => BAND_OF[t] === a.band)) return false
   }
   if (!skip.has('budget') && f.budget !== 'any') {
     if (COST_ORDER[a.cost] > COST_ORDER[f.budget]) return false
   }
-  if (!skip.has('vibe') && f.vibe !== 'any' && !a.vibes.includes(f.vibe)) return false
+  if (!skip.has('vibe') && f.vibe.length && !f.vibe.some(v => a.vibes.includes(v))) return false
   if (!skip.has('who') && f.who !== 'any' && !(a.modes ?? []).includes(f.who)) return false
   return true
 }
