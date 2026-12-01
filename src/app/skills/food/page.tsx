@@ -394,13 +394,22 @@ export default async function FoodPage() {
                       by {recipe.user.username} · {new Date(recipe.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                     </div>
                   </div>
-                  <div style={{
-                    background: 'rgba(200,155,60,0.08)', border: `1px solid rgba(200,155,60,0.2)`,
-                    padding: '6px 12px', flexShrink: 0,
-                    fontFamily: "'Press Start 2P', monospace", fontSize: 7, color: S.goldDim,
-                    letterSpacing: '0.06em',
-                  }}>
-                    🍴 RECIPE
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end', flexShrink: 0 }}>
+                    <div style={{
+                      background: 'rgba(200,155,60,0.08)', border: `1px solid rgba(200,155,60,0.2)`,
+                      padding: '6px 12px',
+                      fontFamily: "'Press Start 2P', monospace", fontSize: 7, color: S.goldDim,
+                      letterSpacing: '0.06em',
+                    }}>
+                      🍴 RECIPE
+                    </div>
+                    <Link href={`/skills/food/shopping-list?recipe=${recipe.id}&shop=1`} style={{
+                      background: 'linear-gradient(135deg, #c89b3c 0%, #a07828 100%)', color: '#0a0600',
+                      padding: '8px 12px', borderRadius: 6, fontSize: 13, fontWeight: 700,
+                      textDecoration: 'none', fontFamily: 'Inter, sans-serif', whiteSpace: 'nowrap',
+                    }}>
+                      🛒 Shop this recipe
+                    </Link>
                   </div>
                 </div>
 

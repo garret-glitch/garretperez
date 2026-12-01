@@ -33,7 +33,16 @@ export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
       if (s.done) setDone(s.done)
       if (s.pantry) setPantry(s.pantry)
     } catch {}
+    // arriving from a recipe's "Shop this recipe" button: add it and jump straight into shop mode
+    const q = new URLSearchParams(window.location.search)
+    const rid = q.get('recipe')
+    if (rid && recipes.some(r => r.id === rid)) {
+      setPicked(p => ({ ...p, [rid]: p[rid] ?? 1 }))
+      if (q.get('shop') === '1') setShopOn(true)
+      window.history.replaceState(null, '', window.location.pathname)
+    }
     setReady(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
     if (ready) try { localStorage.setItem('shopping-list', JSON.stringify({ picked, extras, done, pantry })) } catch {}
