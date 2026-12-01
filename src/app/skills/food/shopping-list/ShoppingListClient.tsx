@@ -1,0 +1,128 @@
+'use client'
+import { useEffect, useMemo, useState } from 'react'
+import { AISLE_ORDER, STORES, buildList, fmtQty } from '@/lib/shopping-list'
+
+type Recipe = { id: string; title: string; ingredients: string }
+
+const gold = '#c89b3c'
+const card: React.CSSProperties = { background: '#16120e', border: '1px solid rgba(200,155,60,0.24)', borderRadius: 10, padding: 16 }
+const btn: React.CSSProperties = {
+  background: 'rgba(200,155,60,0.1)', border: '1px solid rgba(200,155,60,0.4)', color: gold,
+  borderRadius: 6, padding: '8px 12px', fontSize: 13, cursor: 'pointer', fontFamily: 'Inter, sans-serif',
+}
+
+function lines(ing: string): string[] {
+  try { const j = JSON.parse(ing); if (Array.isArray(j)) return j.map(String) } catch {}
+  return ing.split('\n').filter(Boolean)
+}
+
+export default function ShoppingListClient({ recipes }: { recipes: Recipe[] }) {
+  const [picked, setPicked] = useState<Record<string, number>>({})   // recipe id -> batches
+  const [extras, setExtras] = useState<string[]>([])
+  const [done, setDone] = useState<Record<string, boolean>>({})
+  const [draft, setDraft] = useState('')
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('shopping-list') ?? '{}')
+      if (s.picked) setPicked(s.picked)
+      if (s.extras) setExtras(s.extras)
+      if (s.done) setDone(s.done)
+    } catch {}
+    setReady(true)
+  }, [])
+  useEffect(() => {
+    if (ready) try { localStorage.setItem('shopping-list', JSON.stringify({ picked, extras, done })) } catch {}
+  }, [picked, extras, done, ready])
+
+  const items = useMemo(() => buildList(
+    recipes.filter(r => picked[r.id]).map(r => ({ recipe: r.title, lines: lines(r.ingredients), scale: picked[r.id] })),
+    extras,
+  ), [recipes, picked, extras])
+
+  const grouped = AISLE_ORDER.map(a => ({ aisle: a, rows: items.filter(i => i.aisle === a) })).filter(g => g.rows.length)
+  const label = (i: typeof items[number]) => [fmtQty(i.qty), i.unit, i.name].filter(Boolean).join(' ')
+  const remaining = items.filter(i => !done[i.key])
+
+  const download = () => {
+    const data = JSON.stringify({ items: remaining.map(i => ({ name: i.name, qty: i.qty, unit: i.unit })) }, null, 2)
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+    a.download = 'shopping-list.json'; a.click(); URL.revokeObjectURL(a.href)
+  }
+  const copy = () => navigator.clipboard?.writeText(remaining.map(label).join('\n'))
+
+  return (
+    <div style={{ display: 'grid', gap: 16, fontFamily: 'Inter, sans-serif', color: '#f0e8d8' }}>
+      <div style={card}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px' }}>1. Pick recipes</h2>
+        {recipes.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>No recipes yet. Add some on the Food page, or just type items below.</p>}
+        <div style={{ display: 'grid', gap: 8 }}>
+          {recipes.map(r => (
+            <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 40 }}>
+              <input type="checkbox" id={`r-${r.id}`} checked={!!picked[r.id]} style={{ width: 20, height: 20 }}
+                onChange={e => setPicked(p => { const n = { ...p }; if (e.target.checked) n[r.id] = 1; else delete n[r.id]; return n })} />
+              <label htmlFor={`r-${r.id}`} style={{ flex: 1, fontSize: 14 }}>{r.title}</label>
+              {picked[r.id] ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button style={btn} aria-label="Fewer batches" onClick={() => setPicked(p => ({ ...p, [r.id]: Math.max(1, p[r.id] - 1) }))}>−</button>
+                  <span style={{ fontSize: 13, minWidth: 28, textAlign: 'center' }}>×{picked[r.id]}</span>
+                  <button style={btn} aria-label="More batches" onClick={() => setPicked(p => ({ ...p, [r.id]: Math.min(10, p[r.id] + 1) }))}>+</button>
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={card}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px' }}>2. Add anything else</h2>
+        <form onSubmit={e => { e.preventDefault(); const v = draft.trim(); if (v) { setExtras(x => [...x, v]); setDraft('') } }} style={{ display: 'flex', gap: 8 }}>
+          <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="e.g. 2 lb chicken thighs" maxLength={120}
+            style={{ flex: 1, background: '#0e0a08', border: '1px solid rgba(200,155,60,0.3)', borderRadius: 6, color: '#f0e8d8', padding: '10px 12px', fontSize: 16 }} />
+          <button style={btn} type="submit">Add</button>
+        </form>
+        {extras.length > 0 && (
+          <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {extras.map((x, i) => (
+              <button key={i} style={{ ...btn, fontSize: 12 }} onClick={() => setExtras(e => e.filter((_, j) => j !== i))} aria-label={`Remove ${x}`}>{x} ✕</button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div style={card}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>3. Your list ({remaining.length} left)</h2>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button style={btn} onClick={copy} disabled={!remaining.length}>Copy</button>
+            <button style={btn} onClick={download} disabled={!remaining.length}>Download for HEB cart tool</button>
+            <button style={btn} onClick={() => { setPicked({}); setExtras([]); setDone({}) }}>Clear</button>
+          </div>
+        </div>
+        {grouped.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>Pick a recipe or add an item to start your list.</p>}
+        {grouped.map(g => (
+          <div key={g.aisle} style={{ marginBottom: 14 }}>
+            <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 8, color: '#7a5a20', marginBottom: 8 }}>{g.aisle.toUpperCase()}</div>
+            {g.rows.map(i => (
+              <div key={i.key} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 40, borderBottom: '1px solid rgba(200,155,60,0.08)' }}>
+                <input type="checkbox" checked={!!done[i.key]} style={{ width: 20, height: 20 }} aria-label={`Got ${i.name}`}
+                  onChange={e => setDone(d => ({ ...d, [i.key]: e.target.checked }))} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, textDecoration: done[i.key] ? 'line-through' : 'none', opacity: done[i.key] ? 0.5 : 1 }}>{label(i)}</div>
+                  <div style={{ fontSize: 11, color: '#7a5e3c' }}>{i.from.join(' · ')}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {STORES.map(s => (
+                    <a key={s.label} href={s.url(i.name)} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: gold, textDecoration: 'underline' }}>{s.label}</a>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
