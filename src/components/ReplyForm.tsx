@@ -41,11 +41,11 @@ export default function ReplyForm({ postId }: { postId: string }) {
       <div className="flex items-center gap-2 mt-2">
         <button
           onClick={() => setOpen(true)}
-          className="text-[7px] text-[#a0bcd0] hover:underline"
+          className="text-[7px] text-[color:var(--gold)] hover:underline"
         >
           💬 Reply
         </button>
-        {msg && <span className={`text-[7px] ${status === 'error' ? 'text-red-500' : 'text-[#00b800]'}`}>{msg}</span>}
+        {msg && <span className={`text-[7px] ${status === 'error' ? 'text-red-500' : 'text-[color:var(--green)]'}`}>{msg}</span>}
       </div>
     )
   }

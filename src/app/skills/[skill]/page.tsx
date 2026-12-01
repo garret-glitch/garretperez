@@ -83,7 +83,7 @@ export default async function SkillPage({ params }: Props) {
               ? post.upvotes.some((u: { userId: string }) => u.userId === session.user!.id)
               : false
             return (
-              <div key={post.id} className="osrs-panel-dark rounded-xl" style={{ overflow: 'hidden', background: '#16120e', border: '2px solid rgba(200,155,60,0.35)' }}>
+              <div key={post.id} className="osrs-panel-dark rounded-xl" style={{ overflow: 'hidden' }}>
                 {/* Event banner image */}
                 {post.imageUrl && (
                   <div style={{ position: 'relative', width: '100%', maxHeight: 320, overflow: 'hidden' }}>
@@ -101,10 +101,10 @@ export default async function SkillPage({ params }: Props) {
                 <div style={{ padding: post.imageUrl ? '14px 16px 0' : undefined }}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-[10px] text-[#c8c8c8] font-bold">{post.title}</h3>
-                    <p className="text-[7px] text-[#909090] mt-0.5">
+                    <h3 className="text-[10px] text-[color:var(--text-1)] font-bold">{post.title}</h3>
+                    <p className="text-[7px] text-[color:var(--text-2)] mt-0.5">
                       by{' '}
-                      <Link href={`/profile/${post.user.username}`} className="text-[#a0bcd0] hover:underline">
+                      <Link href={`/profile/${post.user.username}`} className="text-[color:var(--gold)] hover:underline">
                         {post.user.username}
                       </Link>
                       {' '}· {new Date(post.createdAt).toLocaleDateString()}
@@ -117,23 +117,23 @@ export default async function SkillPage({ params }: Props) {
                     <UpvoteButton postId={post.id} count={upvoteCount} upvoted={hasUpvoted} />
                   </div>
                 </div>
-                <p className="text-[9px] text-[#d8d8d8] mt-2 leading-relaxed whitespace-pre-wrap break-words">
+                <p className="text-[9px] text-[color:var(--text-1)] mt-2 leading-relaxed whitespace-pre-wrap break-words">
                   {post.body}
                 </p>
                 </div>
 
                 {/* Replies */}
                 {post.replies.length > 0 && (
-                  <div className="mt-3 border-t border-[#3d3d3d] pt-2 space-y-2">
+                  <div className="mt-3 border-t border-[color:var(--border-dim)] pt-2 space-y-2">
                     {post.replies.map(reply => (
-                      <div key={reply.id} className="pl-3 border-l-2 border-[#4a4a4a]">
-                        <p className="text-[7px] text-[#909090]">
-                          <Link href={`/profile/${reply.user.username}`} className="text-[#a0bcd0] hover:underline">
+                      <div key={reply.id} className="pl-3 border-l-2 border-[color:var(--border)]">
+                        <p className="text-[7px] text-[color:var(--text-2)]">
+                          <Link href={`/profile/${reply.user.username}`} className="text-[color:var(--gold)] hover:underline">
                             {reply.user.username}
                           </Link>
                           {' '}· {new Date(reply.createdAt).toLocaleDateString()}
                         </p>
-                        <p className="text-[8px] text-[#c8c8c8] mt-0.5 leading-relaxed">{reply.body}</p>
+                        <p className="text-[8px] text-[color:var(--text-1)] mt-0.5 leading-relaxed">{reply.body}</p>
                       </div>
                     ))}
                   </div>
@@ -149,10 +149,10 @@ export default async function SkillPage({ params }: Props) {
       {session?.user ? (
         <PostForm skillEnum={skillMeta.dbEnum} />
       ) : (
-        <div className="osrs-panel-dark rounded-xl text-[8px] text-[#d8d8d8] text-center py-3" style={{ background: '#16120e', border: '2px solid rgba(200,155,60,0.35)' }}>
-          <Link href="/login" className="text-[#a0bcd0] hover:underline">Login</Link>
+        <div className="osrs-panel-dark rounded-xl text-[8px] text-[color:var(--text-1)] text-center py-3"> 
+          <Link href="/login" className="text-[color:var(--gold)] hover:underline">Login</Link>
           {' '}or{' '}
-          <Link href="/register" className="text-[#a0bcd0] hover:underline">register</Link>
+          <Link href="/register" className="text-[color:var(--gold)] hover:underline">register</Link>
           {' '}to post and earn XP!
         </div>
       )}
