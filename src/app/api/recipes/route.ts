@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
@@ -50,5 +51,25 @@ export async function POST(req: Request) {
   } catch (error) {
     console.error('Recipe error:', error)
     return NextResponse.json({ error: 'Failed to create recipe.' }, { status: 500 })
+  }
+}
+
+// Delete recipes: admins can delete any, everyone else only their own.
+export async function DELETE(req: Request) {
+  const session = await auth()
+  if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  try {
+    const body = await req.json().catch(() => ({}))
+    const ids: string[] = (Array.isArray(body.ids) ? body.ids : [body.id])
+      .filter((x: unknown): x is string => typeof x === 'string').slice(0, 300)
+    if (!ids.length) return NextResponse.json({ error: 'No recipes given.' }, { status: 400 })
+    const isAdmin = session.user.role === 'ADMIN'
+    const r = await prisma.recipe.deleteMany({
+      where: { id: { in: ids }, ...(isAdmin ? {} : { userId: session.user.id }) },
+    })
+    return NextResponse.json({ deleted: r.count })
+  } catch (error) {
+    console.error('Recipe delete error:', error)
+    return NextResponse.json({ error: 'Failed to delete.' }, { status: 500 })
   }
 }

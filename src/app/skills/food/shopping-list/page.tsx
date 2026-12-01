@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { RECIPE_CATEGORIES, recipeCategory } from '@/lib/recipe-category'
 import ShoppingListClient from './ShoppingListClient'
@@ -12,6 +13,7 @@ function lines(ing: string): string[] {
 }
 
 export default async function ShoppingListPage() {
+  const session = await auth()
   let recipes: Array<{ id: string; title: string; ingredients: string; category: string }> = []
   try {
     const rows = await prisma.recipe.findMany({
@@ -30,7 +32,7 @@ export default async function ShoppingListPage() {
           Plan meals, track your pantry, build the list and shop it, all in one place. Saved on this device.
         </p>
       </div>
-      <ShoppingListClient recipes={recipes} categories={[...RECIPE_CATEGORIES]} />
+      <ShoppingListClient recipes={recipes} categories={[...RECIPE_CATEGORIES]} isAdmin={session?.user?.role === 'ADMIN'} />
     </div>
   )
 }

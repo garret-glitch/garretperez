@@ -26,7 +26,7 @@ function lines(ing: string): string[] {
   return ing.split('\n').filter(Boolean)
 }
 
-export default function ShoppingListClient({ recipes, categories }: { recipes: Recipe[]; categories: string[] }) {
+export default function ShoppingListClient({ recipes, categories, isAdmin }: { recipes: Recipe[]; categories: string[]; isAdmin: boolean }) {
   const [tab, setTab] = useState<Tab>('recipes')
   const [picked, setPicked] = useState<Record<string, number>>({})   // recipe id -> batches
   const [extras, setExtras] = useState<string[]>([])
@@ -123,6 +123,12 @@ export default function ShoppingListClient({ recipes, categories }: { recipes: R
     const pick = [...pool].sort(() => Math.random() - 0.5).slice(0, 5)
     setPicked(p => { const n = { ...p }; pick.forEach(r => { n[r.id] = 1 }); return n })
   }
+  const deletePicked = async () => {
+    const ids = Object.keys(picked)
+    if (!window.confirm(`Permanently delete ${ids.length} recipe(s) from the site for everyone? This cannot be undone.`)) return
+    const res = await fetch('/api/recipes', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) })
+    if (res.ok) { setPicked({}); setDone({}); window.location.reload() } else setMsg('Could not delete recipes.')
+  }
   const haveIt = (name: string) => setPantry(p => (p.includes(name) ? p : [...p, name]))
   const addExtra = (v: string) => { v = v.trim(); if (v) setExtras(x => [...x, v]) }
   const textList = () => {
@@ -209,6 +215,7 @@ export default function ShoppingListClient({ recipes, categories }: { recipes: R
               placeholder={`Search ${recipes.length} recipes or ingredients…`} style={field} />
             <button style={btn} onClick={surprise}>🎲 Surprise me (5)</button>
             {pickedCount > 0 && <button style={btn} onClick={() => { setPicked({}); setDone({}) }}>✕ Clear recipes ({pickedCount})</button>}
+            {isAdmin && pickedCount > 0 && <button style={{ ...btn, color: '#e07a5f', borderColor: 'rgba(224,122,95,0.5)' }} onClick={deletePicked}>🗑 Delete from site ({pickedCount})</button>}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
             {chip('All', recipes.length)}

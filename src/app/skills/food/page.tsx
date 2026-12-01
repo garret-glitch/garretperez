@@ -10,6 +10,7 @@ import FoodPostForm from './FoodPostForm'
 import WineIdentifier from './WineIdentifier'
 import AdminWineSection from './AdminWineSection'
 import WineImageEditor from './WineImageEditor'
+import DeleteRecipeButton from './DeleteRecipeButton'
 import RecipeSearch from './RecipeSearch'
 import { RECIPE_CATEGORIES, recipeCategory } from '@/lib/recipe-category'
 
@@ -150,7 +151,7 @@ export default async function FoodPage() {
   let recipes: Array<{
     id: string; title: string; description: string
     ingredients: string; instructions: string
-    createdAt: Date; user: { username: string }
+    createdAt: Date; userId: string; user: { username: string }
   }> = []
   let posts: Array<{
     id: string; title: string; body: string
@@ -430,6 +431,9 @@ export default async function FoodPage() {
                     }}>
                       🛒 Shop this recipe
                     </Link>
+                    {session?.user?.id && (session.user.role === 'ADMIN' || session.user.id === recipe.userId) && (
+                      <DeleteRecipeButton id={recipe.id} title={recipe.title} />
+                    )}
                   </div>
                 </div>
 
