@@ -28,6 +28,21 @@ export default function TrashClient() {
   const [kidKey, setKidKey] = useState('')
   const [kidName, setKidName] = useState('')
   const [picking, setPicking] = useState(false)
+  const [alertsOn, setAlertsOn] = useState(false)
+  const [needsInstall, setNeedsInstall] = useState(false)
+
+  // Messages show as a toast that is always on screen, then fade away.
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 7000); return () => clearTimeout(t) }, [msg])
+
+  // Is this phone already registered for alerts? Does it still need to be installed first (iPhone)?
+  useEffect(() => {
+    const ua = navigator.userAgent
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+    const standalone = (navigator as any).standalone === true || window.matchMedia('(display-mode: standalone)').matches
+    setNeedsInstall(ios && !standalone)
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
+    navigator.serviceWorker.getRegistration('/trash').then(r => r?.pushManager.getSubscription()).then(sub => setAlertsOn(!!sub && Notification.permission === 'granted')).catch(() => {})
+  }, [])
 
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
   const link = (k: string) => `${origin}/trash#key=${k}`
@@ -66,22 +81,34 @@ export default function TrashClient() {
     if (!key || busy) return
     setBusy(true)
     const r = await api('', key, { action })
-    setMsg(r.ok ? (action === 'out' ? 'Trash can is OUT. Nice work!' : 'Trash can is AWAY. Nice work!') : 'Something went wrong — try again')
+    setMsg(r.ok ? (action === 'out' ? '✅ Trash can is OUT. Nice work!' : '✅ Trash can is AWAY. Nice work!') : 'Something went wrong — try again')
     await load(key); setBusy(false)
-    setTimeout(() => setMsg(''), 5000)
   }
 
   async function enableAlerts() {
     if (!key || !st) return
     try {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) { setMsg('On iPhone, first add this page to the Home Screen (Share → Add to Home Screen) and open it from there.'); return }
-      if ((await Notification.requestPermission()) !== 'granted') { setMsg('Notifications were blocked.'); return }
-      const reg = await navigator.serviceWorker.register('/trash-sw.js')
-      await navigator.serviceWorker.ready
+      if (needsInstall) { setMsg('iPhone: first tap Share → Add to Home Screen, then open the app from your Home Screen and try again.'); return }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') { setMsg('This browser can’t do alerts. On Android use Chrome; on iPhone add the page to your Home Screen first.'); return }
+      if (!VAPID) { setMsg('Alerts are not set up on the server yet.'); return }
+      const perm = await Notification.requestPermission()
+      if (perm !== 'granted') { setMsg('Notifications are blocked. Turn them on for this site/app in your phone Settings, then try again.'); return }
+      // Own scope so this never collides with the Adventure page's offline worker (one worker per scope).
+      const reg = await navigator.serviceWorker.register('/trash-sw.js', { scope: '/trash' })
+      if (!reg.active) {
+        const w = reg.installing || reg.waiting
+        await new Promise<void>((res, rej) => {
+          if (!w) return rej(new Error('no worker'))
+          const t = setTimeout(() => rej(new Error('worker timeout')), 10000)
+          w.addEventListener('statechange', () => { if (w.state === 'activated') { clearTimeout(t); res() } })
+        })
+      }
       const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID) })
       const r = await api('/subscribe', key, { sub: sub.toJSON() })
-      setMsg(r.ok ? (st.role === 'kid' ? 'This phone will remind you on trash day.' : 'This phone will alert you when it is done.') : 'Could not save alerts')
-    } catch { setMsg('Could not turn on alerts on this device.') }
+      if (!r.ok) { setMsg('Could not save alerts — try again.'); return }
+      setAlertsOn(true)
+      setMsg(st.role === 'kid' ? '🔔 Done! This phone will remind you on trash day.' : '🔔 Done! This phone will alert you when it is done.')
+    } catch (e) { setMsg('Could not turn on alerts: ' + (e instanceof Error ? e.message : 'unknown error')) }
   }
 
   async function toggleDay(d: number) {
@@ -116,15 +143,19 @@ export default function TrashClient() {
 
   if (!ready) return null
 
+  const toast = msg ? (
+    <div role="status" onClick={() => setMsg('')} style={{ position: 'fixed', left: 14, right: 14, bottom: 'max(14px, env(safe-area-inset-bottom))', maxWidth: 412, margin: '0 auto', zIndex: 10000, background: 'var(--bg-card)', color: 'var(--text-1)', border: '2px solid var(--gold)', borderRadius: 12, padding: '14px 16px', fontWeight: 600, textAlign: 'center', boxShadow: '0 6px 24px rgba(0,0,0,.35)' }}>{msg}</div>
+  ) : null
+
   if (!key || !st) {
     return (
       <div className="body-text" style={{ maxWidth: 420, margin: '0 auto', padding: '64px 20px', textAlign: 'center', color: 'var(--text-1)' }}>
         <div style={{ fontSize: 56 }}>🗑️</div>
-        <h1 style={{ color: 'var(--gold)', fontSize: 16, margin: '14px 0' }}>TRASH CAN</h1>
+        <h1 style={{ color: 'var(--gold)', fontFamily: "'Press Start 2P', monospace", fontSize: 14, lineHeight: 1.5, margin: '14px 0' }}>TRASH CAN</h1>
         <p style={{ color: 'var(--text-2)' }}>Kids tap one button when they put the trash can out or away. You get a notification. Their phone can remind them when they get home on trash day.</p>
         <button className="osrs-btn" disabled={busy} onClick={create} style={{ width: '100%', padding: 16, marginTop: 14 }}>Create my family</button>
-        {msg && <p style={{ color: 'var(--gold)', marginTop: 14 }}>{msg}</p>}
-        <p style={{ color: 'var(--text-3)', fontSize: 13, marginTop: 24 }}>No account, email, or names. Your family gets two secret links — one for parents, one for kids. Your data is private to those links and can be deleted any time. Already have a link? Just open it.</p>
+        {toast}
+        <p style={{ color: 'var(--text-2)', fontSize: 13, marginTop: 24 }}>No account, email, or names. Your family gets two secret links — one for parents, one for kids. Your data is private to those links and can be deleted any time. Already have a link? Just open it.</p>
       </div>
     )
   }
@@ -134,9 +165,9 @@ export default function TrashClient() {
     <div className="body-text" style={{ maxWidth: 440, margin: '0 auto', padding: '28px 18px 60px', color: 'var(--text-1)' }}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: 56 }}>🗑️</div>
-        <h1 style={{ color: 'var(--gold)', fontSize: 16, margin: '10px 0 6px' }}>TRASH CAN</h1>
+        <h1 style={{ color: 'var(--gold)', fontFamily: "'Press Start 2P', monospace", fontSize: 14, lineHeight: 1.5, margin: '10px 0 8px' }}>TRASH CAN</h1>
         <p style={{ color: 'var(--text-2)', margin: 0 }}>
-          {st.pickupDays.length === 0 ? (parent ? 'Pick your trash day(s) in Setup below.' : 'Waiting for a parent to set the trash day.')
+          {st.pickupDays.length === 0 ? (parent ? 'First, tell us which day(s) trash gets picked up.' : 'Waiting for a parent to set the trash day.')
             : st.isTrashDay ? 'Today is trash day!' : `Trash day: ${st.pickupDays.map(d => DAYS[d]).join(', ')}`}
         </p>
       </div>
@@ -149,7 +180,7 @@ export default function TrashClient() {
           <button className="osrs-btn" style={{ padding: 10, margin: '8px 0 14px', width: '100%' }} onClick={() => share(`Trash can — PARENT link (keep private): ${link(fresh.parent)}`, 'Parent link')}>Save / send parent link</button>
           <div style={mono}>{link(fresh.kid)}</div>
           <button className="osrs-btn" style={{ padding: 10, marginTop: 8, width: '100%' }} onClick={() => share(`Trash can — open this on your phone: ${link(fresh.kid)}`, 'Kid link')}>Send kid link</button>
-          <button onClick={() => setFresh(null)} style={{ background: 'none', border: 'none', color: 'var(--text-3)', marginTop: 10, cursor: 'pointer' }}>I saved them</button>
+          <button onClick={() => setFresh(null)} style={{ width: '100%', marginTop: 12, padding: 12, borderRadius: 8, border: '1px solid var(--gold)', background: 'none', color: 'var(--text-1)', fontWeight: 600, cursor: 'pointer' }}>✓ I saved them</button>
         </div>
       )}
 
@@ -168,6 +199,12 @@ export default function TrashClient() {
         </div>
       )}
 
+      {st.isTrashDay && !st.doneToday && (
+        <div style={{ ...card, marginTop: 18, borderColor: 'var(--gold)', textAlign: 'center', fontWeight: 600 }}>
+          🗑️ It&apos;s trash day! Put the can OUT or AWAY, then tap the matching button.
+        </div>
+      )}
+
       {st.doneToday && st.last && (
         <div style={{ ...card, marginTop: 18, borderColor: '#2f8f4e', textAlign: 'center' }}>
           ✅ Done today — can is <b>{st.last.action === 'out' ? 'OUT' : 'AWAY'}</b> ({when(st.last.at)})
@@ -178,16 +215,16 @@ export default function TrashClient() {
         <button disabled={busy} onClick={() => tap('out')} style={bigBtn('#b8741a')}>🚛 Put it OUT</button>
         <button disabled={busy} onClick={() => tap('away')} style={bigBtn('#2f6fb8')}>🏠 Put it AWAY</button>
       </div>
-      {msg && <p style={{ textAlign: 'center', marginTop: 16, color: 'var(--gold)' }}>{msg}</p>}
+      {toast}
 
       {st.recent.length > 0 && (
         <div style={{ ...card, marginTop: 24 }}>
-          <div style={{ color: 'var(--text-3)', fontSize: 12, marginBottom: 8 }}>RECENT</div>
+          <div style={{ color: 'var(--text-2)', fontSize: 12, marginBottom: 8 }}>RECENT</div>
           {st.recent.map((e, i) => <div key={i} style={{ padding: '4px 0', color: 'var(--text-2)' }}>{e.action === 'out' ? '🚛 Out' : '🏠 Away'} · {when(e.at)}</div>)}
         </div>
       )}
 
-      <button onClick={openSetup} style={{ display: 'block', margin: '28px auto 0', background: 'none', border: 'none', color: 'var(--text-3)', cursor: 'pointer' }}>
+      <button onClick={openSetup} style={{ display: 'block', width: '100%', margin: '28px 0 0', padding: 14, borderRadius: 12, border: '1px solid var(--gold)', background: 'none', color: 'var(--text-1)', fontSize: 16, fontWeight: 600, cursor: 'pointer' }}>
         {showSetup ? 'Hide setup' : '⚙ Setup'}
       </button>
       {showSetup && (
@@ -200,10 +237,17 @@ export default function TrashClient() {
                   <button key={d} onClick={() => toggleDay(i)} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer', background: st.pickupDays.includes(i) ? 'var(--gold)' : 'var(--bg-elevated)', color: st.pickupDays.includes(i) ? '#000' : 'var(--text-1)' }}>{d}</button>
                 ))}
               </div>
-              <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 6 }}>Timezone: {st.tz}</div>
+              <div style={{ color: 'var(--text-2)', fontSize: 12, marginTop: 6 }}>Timezone: {st.tz}</div>
             </div>
           )}
-          <button className="osrs-btn" style={{ padding: 12 }} onClick={enableAlerts}>{parent ? '📲 Alert me on this phone when it’s done' : '🔔 Remind me on this phone'}</button>
+          {needsInstall && (
+            <div style={{ ...card, borderColor: 'var(--gold)', fontSize: 14 }}>
+              <b>iPhone: one extra step for alerts.</b> Tap the Share button in Safari → <b>Add to Home Screen</b>, then open this from your Home Screen icon and come back here. (Alerts can&apos;t work from a normal Safari tab.)
+            </div>
+          )}
+          <button className="osrs-btn" style={{ padding: 12 }} onClick={enableAlerts}>
+            {alertsOn ? '✅ Alerts are ON for this phone' : parent ? '📲 Alert me on this phone when it’s done' : '🔔 Remind me on this phone'}
+          </button>
 
           {parent && kidKey && (
             <>
@@ -221,10 +265,10 @@ export default function TrashClient() {
                 <button className="osrs-btn" style={{ padding: 10, marginTop: 8, width: '100%' }} onClick={() => { navigator.clipboard?.writeText(kidKey); setMsg('Key copied.') }}>Copy kid key</button>
               </div>
               <button onClick={rotate} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)', background: 'none', color: 'var(--text-2)', cursor: 'pointer' }}>🔄 Make a new kid link (if it leaked)</button>
-              <button onClick={wipe} style={{ padding: 10, borderRadius: 8, border: '1px solid #8a2f2f', background: 'none', color: '#e66', cursor: 'pointer' }}>🗑 Delete my family &amp; all data</button>
+              <button onClick={wipe} style={{ padding: 10, borderRadius: 8, border: 'none', background: '#8a2f2f', color: '#fff', cursor: 'pointer' }}>🗑 Delete my family &amp; all data</button>
             </>
           )}
-          <p style={{ color: 'var(--text-3)', fontSize: 13, margin: 0 }}>iPhone: open in Safari → Share → Add to Home Screen → open from the Home Screen → then tap the alert button.</p>
+          <p style={{ color: 'var(--text-2)', fontSize: 13, margin: 0 }}>iPhone: open in Safari → Share → Add to Home Screen → open from the Home Screen → then tap the alert button.</p>
         </div>
       )}
     </div>
