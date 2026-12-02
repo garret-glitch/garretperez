@@ -27,6 +27,8 @@ interface Props {
   isLoggedIn: boolean
   initialQuests: QuestDTO[]
   username?: string
+  /** Admins (and super admins) can roll as often as they like. */
+  unlimitedRolls?: boolean
 }
 
 function RarityBadge({ rarity }: { rarity: Rarity | string }) {
@@ -221,7 +223,7 @@ function downloadIcs(adv: Adventure, date: string, id: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
-export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQuests, username = 'Adventurer' }: Props) {
+export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQuests, username = 'Adventurer', unlimitedRolls = false }: Props) {
   // The server's "today" can be stale when an offline-saved copy of the page is opened days later.
   const [today, setToday] = useState(todayProp)
   const [mounted, setMounted] = useState(false)
@@ -304,7 +306,7 @@ export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQ
     return { sun: s, moon: moonInfo(today) }
   }, [mounted, today])
 
-  const rollsLeft = Math.max(0, MAX_ROLLS - rollsUsed)
+  const rollsLeft = unlimitedRolls ? Infinity : Math.max(0, MAX_ROLLS - rollsUsed)
   const set = <K extends keyof RollFilters>(k: K, v: RollFilters[K]) =>
     setFilters(f => ({ ...f, [k]: v }))
 
@@ -533,7 +535,7 @@ export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQ
           </button>
         )}
         <span className="body-text" style={{ fontSize: 11, color: 'var(--text-3)' }}>
-          {rollsLeft === 0 ? 'No rolls left today' : `${rollsLeft} ${rollsLeft === 1 ? 'roll' : 'rolls'} left today`}
+          {unlimitedRolls ? '∞ Unlimited rolls (admin)' : rollsLeft === 0 ? 'No rolls left today' : `${rollsLeft} ${rollsLeft === 1 ? 'roll' : 'rolls'} left today`}
         </span>
         <button className="osrs-btn" onClick={roll} disabled={rolling || rollsLeft === 0 || !mounted}
           style={{ opacity: rolling || rollsLeft === 0 ? 0.5 : 1 }}>

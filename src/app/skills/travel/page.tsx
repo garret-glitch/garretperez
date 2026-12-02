@@ -117,6 +117,7 @@ export default async function TravelPage() {
         isLoggedIn={!!session?.user}
         initialQuests={initialQuests}
         username={session?.user?.name ?? undefined}
+        unlimitedRolls={session?.user?.role === 'ADMIN'}
       />
 
       {/* ── SPIN THE WHEEL (with a 1% mystery destination) ── */}
