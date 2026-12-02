@@ -11,6 +11,7 @@ import ReplyForm from '@/components/ReplyForm'
 import Link from 'next/link'
 import nextDynamic from 'next/dynamic'
 import AdventureRoller from './AdventureRoller'
+import AdventureWheel from './AdventureWheel'
 import { CampProvider, CampCanvas, CampLinks } from './CampsiteHub'
 import { computeStreak } from '@/lib/adventure-roll'
 import { centralDateStr } from '@/lib/sun'
@@ -115,7 +116,11 @@ export default async function TravelPage() {
         today={centralDateStr()}
         isLoggedIn={!!session?.user}
         initialQuests={initialQuests}
+        username={session?.user?.name ?? undefined}
       />
+
+      {/* ── SPIN THE WHEEL (with a 1% mystery destination) ── */}
+      <AdventureWheel today={centralDateStr()} isLoggedIn={!!session?.user} />
 
       {/* ── WORLD MAP ── */}
       <div id="adv-map" style={{ scrollMarginTop: 70 }}>

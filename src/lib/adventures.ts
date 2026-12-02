@@ -33,6 +33,9 @@ export interface Adventure {
   /** Only available on these weekdays (0 = Sunday). */
   weekdays?: number[]
   note?: string
+  /** Mystery destinations never appear in the dice roll — they only come from the wheel's 1% sliver.
+   *  The hint is all you see until you accept; the title/desc are the reveal. */
+  mystery?: { hint: string }
 }
 
 export const RARITY_META: Record<Rarity, { label: string; color: string; glow: string }> = {
@@ -201,6 +204,38 @@ export const ADVENTURES: Adventure[] = [
     vibes: ['nature', 'active'], modes: ['kid'],
     desc: 'Find 5 animals from a list you make before you go.' },
 
+  // ── Mystery destinations (wheel-only; hint until accepted) ──
+  { id: 'mystery-bishops-palace', title: "Bishop's Palace, Galveston", emoji: '🏰', band: 'half', minutes: 150, cost: '$$', rarity: 'legendary', driveMin: 55,
+    vibes: ['culture'], modes: ['date', 'kid'],
+    mystery: { hint: 'A castle with no moat, built beside the sea for a congressman and his family — and it stood through the great storm of 1900.' },
+    desc: 'Tour Galveston\'s Victorian "castle" — stained glass, carved staircases and a view from the top.',
+    note: 'Check tour times and ticket prices before you go.' },
+  { id: 'mystery-anahuac', title: 'Anahuac Wildlife Refuge Drive', emoji: '🦩', band: 'full', minutes: 300, cost: 'free', rarity: 'legendary', driveMin: 75,
+    vibes: ['nature', 'chill'], modes: ['date', 'kid'],
+    mystery: { hint: 'Marsh, gators and pink-feathered waders — an hour-plus east, where the Gulf Coast is still wild.' },
+    desc: 'Drive and walk the marsh trails at Anahuac National Wildlife Refuge and count every bird and gator you spot.',
+    note: 'Check which roads and trails are open, and keep well back from alligators.' },
+  { id: 'mystery-botanic-garden', title: 'Houston Botanic Garden', emoji: '🌺', band: 'half', minutes: 150, cost: '$', rarity: 'legendary', driveMin: 25,
+    vibes: ['nature', 'chill'], modes: ['date', 'kid'],
+    mystery: { hint: 'It used to be a golf course. Now the fairways grow orchids and the skyline is the backdrop.' },
+    desc: 'Wander the gardens built on an old golf course, with the downtown skyline in the distance.',
+    note: 'Check hours and ticketing before you go.' },
+  { id: 'mystery-cistern', title: 'The Cistern at Buffalo Bayou Park', emoji: '🕳️', band: 'micro', minutes: 60, cost: '$', rarity: 'legendary', driveMin: 30, indoor: true,
+    vibes: ['culture'], modes: ['date', 'kid'],
+    mystery: { hint: 'Under a city park hides a forest of concrete columns, and a single clap echoes for about seventeen seconds.' },
+    desc: "Step down into Houston's old underground water reservoir and listen to the echo.",
+    note: 'Visits are by tour or event only — check the schedule and book ahead.' },
+  { id: 'mystery-elissa', title: 'Tall Ship Elissa', emoji: '⛵', band: 'half', minutes: 150, cost: '$', rarity: 'legendary', driveMin: 55,
+    vibes: ['culture', 'water'], modes: ['date', 'kid'],
+    mystery: { hint: 'Launched in 1877 and still afloat — a three-masted sailing ship docked on the island.' },
+    desc: 'Climb aboard the 1877 tall ship Elissa at the Texas Seaport Museum in Galveston.',
+    note: 'Check hours and ticket prices before you go.' },
+  { id: 'mystery-chinatown', title: 'Chinatown Snack Hunt', emoji: '🥟', band: 'half', minutes: 150, cost: '$$', rarity: 'legendary', driveMin: 25,
+    vibes: ['foodie'], modes: ['date', 'kid'],
+    mystery: { hint: 'One long boulevard of dumplings, bakeries and boba. Pick the counter you cannot read and order something new.' },
+    desc: 'Work your way along Bellaire Boulevard and try three things you have never eaten.',
+    tasks: ['A bakery treat', 'A savoury dish', 'A drink you have never had'] },
+
   // ── Cursed rolls (a natural 1) ──
   { id: 'cursed-restaurant', title: 'First Restaurant You See', emoji: '💀', band: 'micro', minutes: 60, cost: '$$', rarity: 'cursed',
     vibes: ['foodie'], modes: ['date', 'kid'],
@@ -213,6 +248,9 @@ export const ADVENTURES: Adventure[] = [
     vibes: ['chill'], modes: ['kid'],
     desc: 'Your child picks every turn for 30 minutes. Safe destinations only.' },
 ]
+
+/** Wheel-only mystery destinations. */
+export const MYSTERY_ADVENTURES = ADVENTURES.filter(a => a.mystery)
 
 export const ADVENTURE_BY_ID: Record<string, Adventure> = Object.fromEntries(
   ADVENTURES.map(a => [a.id, a]),

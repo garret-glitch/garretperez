@@ -1,5 +1,6 @@
 import type { Adventure } from './adventures'
 import { sunInfo, moonInfo, fmtTime, centralToDate, HOME } from './sun'
+import { packFor } from './adventure-pack'
 
 export interface AdventureTiming {
   /** Human-readable lines for the card ("🌅 Sunrise 6:58 AM ..."). */
@@ -82,6 +83,7 @@ function icsEscape(s: string): string {
 
 export function buildIcs(a: Adventure, dateStr: string, uid: string, url: string): string {
   const timing = timingFor(a, dateStr)
+  const pack = packFor(a, dateStr)
   const start = timing.startAt
   const end = new Date(start.getTime() + Math.max(a.minutes, 30) * MIN)
   const description = [
@@ -89,6 +91,9 @@ export function buildIcs(a: Adventure, dateStr: string, uid: string, url: string
     ...(a.tasks ? ['', 'Checklist:', ...a.tasks.map(t => `- ${t}`)] : []),
     ...(timing.lines.length ? ['', ...timing.lines] : []),
     ...(a.note ? ['', `Note: ${a.note}`] : []),
+    '',
+    'Pack list:',
+    ...[...pack.main, ...pack.extra].map(p => `- ${p}`),
     '',
     `Home base: ${HOME.name}, TX`,
     url,

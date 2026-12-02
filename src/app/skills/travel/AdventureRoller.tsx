@@ -11,8 +11,13 @@ import {
   type RollFilters, type RollResult, type TimeChoice,
 } from '@/lib/adventure-roll'
 import { buildIcs, timingFor } from '@/lib/adventure-time'
-import { addDays, fmtTime, moonInfo, prettyDate, sunInfo } from '@/lib/sun'
+import { addDays, centralDateStr, fmtTime, moonInfo, prettyDate, sunInfo } from '@/lib/sun'
 import type { QuestDTO } from '@/lib/adventure-quest'
+import PackList from './PackList'
+import PostcardModal, { type PostcardInfo } from './PostcardModal'
+import {
+  disableOffline, enableOffline, loadSnapshot, offlineEnabled, offlineSupported, saveSnapshot,
+} from './offline'
 
 const MAX_ROLLS = 4 // 1 roll + 3 rerolls per day
 const HEAD: React.CSSProperties = { fontFamily: "'Press Start 2P', monospace" }
@@ -21,6 +26,7 @@ interface Props {
   today: string
   isLoggedIn: boolean
   initialQuests: QuestDTO[]
+  username?: string
 }
 
 function RarityBadge({ rarity }: { rarity: Rarity | string }) {
@@ -215,9 +221,11 @@ function downloadIcs(adv: Adventure, date: string, id: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
-export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Props) {
+export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQuests, username = 'Adventurer' }: Props) {
+  // The server's "today" can be stale when an offline-saved copy of the page is opened days later.
+  const [today, setToday] = useState(todayProp)
   const [mounted, setMounted] = useState(false)
-  const [filters, setFilters] = useState<RollFilters>(() => DEFAULT_FILTERS(today))
+  const [filters, setFilters] = useState<RollFilters>(() => DEFAULT_FILTERS(todayProp))
   const [rollsUsed, setRollsUsed] = useState(0)
   const [rolling, setRolling] = useState(false)
   const [diceNum, setDiceNum] = useState<number | null>(null)
@@ -226,6 +234,11 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [photos, setPhotos] = useState<Record<string, string>>({})
+  const [postcard, setPostcard] = useState<PostcardInfo | null>(null)
+  const [online, setOnline] = useState(true)
+  const [offlineOn, setOfflineOn] = useState(false)
+  const [offlineBusy, setOfflineBusy] = useState(false)
+  const [canOffline, setCanOffline] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const storeKey = `adv-rolls-${today}`
 
@@ -234,6 +247,51 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
     try { setRollsUsed(Number(localStorage.getItem(storeKey)) || 0) } catch {}
     return () => { if (timer.current) clearTimeout(timer.current) }
   }, [storeKey])
+
+  // Real "today" (matters for an old offline-saved copy of the page).
+  useEffect(() => {
+    const real = centralDateStr()
+    if (real !== todayProp) {
+      setToday(real)
+      setFilters(f => (f.date === todayProp ? { ...f, date: real } : f))
+    }
+  }, [todayProp])
+
+  // Online / offline awareness + offline-mode setup.
+  useEffect(() => {
+    setOnline(navigator.onLine)
+    const up = () => setOnline(true)
+    const down = () => setOnline(false)
+    window.addEventListener('online', up)
+    window.addEventListener('offline', down)
+    setCanOffline(offlineSupported())
+    if (!isLoggedIn) {
+      // Never leave someone else's saved quests on a shared device.
+      void disableOffline()
+    } else if (offlineEnabled()) {
+      setOfflineOn(true)
+      if (!navigator.onLine) {
+        const snap = loadSnapshot()
+        if (snap) setQuests(snap.quests)
+      }
+    }
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down) }
+  }, [isLoggedIn])
+
+  // Keep the offline snapshot current.
+  useEffect(() => {
+    if (offlineOn && isLoggedIn) saveSnapshot(quests)
+  }, [quests, offlineOn, isLoggedIn])
+
+  // Quests accepted elsewhere on the page (the wheel's mystery destination).
+  useEffect(() => {
+    const onAdded = (e: Event) => {
+      const q = (e as CustomEvent<QuestDTO>).detail
+      if (q) setQuests(list => (list.some(x => x.id === q.id) ? list : [q, ...list]))
+    }
+    window.addEventListener('adv-quest-added', onAdded)
+    return () => window.removeEventListener('adv-quest-added', onAdded)
+  }, [])
 
   const dayOptions = useMemo(
     () => Array.from({ length: 8 }, (_, i) => addDays(today, i)),
@@ -285,6 +343,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
 
   async function accept() {
     if (!result?.adventure) return
+    if (!navigator.onLine) { setMsg("You're offline — connect to accept a quest."); return }
     setBusy('accept')
     setMsg(null)
     try {
@@ -307,6 +366,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
   }
 
   async function patchQuest(id: string, body: object) {
+    if (!navigator.onLine) { setMsg("You're offline — ticking tasks and completing quests need a connection."); return }
     setBusy(id)
     setMsg(null)
     try {
@@ -319,6 +379,20 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
       if (!r.ok) { setMsg(data.error || 'Something went wrong.'); return }
       setQuests(q => q.map(x => x.id === id ? data.quest : x))
       if ((body as any).complete) {
+        const finished = data.quest as QuestDTO
+        const advDone = ADVENTURE_BY_ID[finished.adventureId]
+        if (advDone) {
+          const days = quests.filter(x => x.id !== id && x.status === 'COMPLETED').map(x => x.completedDay).filter(Boolean) as string[]
+          if (finished.completedDay) days.push(finished.completedDay)
+          setPostcard({
+            adv: advDone,
+            rarity: finished.rarity,
+            day: finished.completedDay ?? today,
+            xp: finished.xpAwarded,
+            streak: computeStreak(days, today),
+            photoSrc: photos[id] ?? null,
+          })
+        }
         setPhotos(p => { const n = { ...p }; delete n[id]; return n })
         setMsg(
           data.xpAwarded
@@ -346,6 +420,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
   }
 
   async function cancelQuest(id: string) {
+    if (!navigator.onLine) { setMsg("You're offline — connect to remove a quest."); return }
     if (!window.confirm('Remove this quest?')) return
     setBusy(id)
     try {
@@ -354,6 +429,29 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
       else setMsg((await r.json()).error || 'Could not remove it.')
     } finally {
       setBusy(null)
+    }
+  }
+
+  async function toggleOffline() {
+    setOfflineBusy(true)
+    setMsg(null)
+    try {
+      if (offlineOn) {
+        await disableOffline()
+        setOfflineOn(false)
+        setMsg('Offline mode off — saved copies were deleted from this device.')
+      } else {
+        if (!navigator.onLine) { setMsg('Connect to the internet once to turn offline mode on.'); return }
+        const ok = await enableOffline(quests)
+        if (ok) {
+          setOfflineOn(true)
+          setMsg('Saved! Your trips, pack lists and the dice now work with no signal.')
+        } else {
+          setMsg('Could not save for offline on this browser.')
+        }
+      }
+    } finally {
+      setOfflineBusy(false)
     }
   }
 
@@ -376,6 +474,15 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
           <span className="body-text" style={{ fontSize: 12, color: 'var(--gold)' }}>🔥 {streak}-day streak</span>
         )}
       </div>
+
+      {!online && (
+        <div role="status" className="body-text" style={{
+          fontSize: 12, color: '#f0d898', background: 'rgba(200,155,60,0.12)', border: '1px solid rgba(200,155,60,0.35)',
+          borderRadius: 8, padding: '8px 12px', marginBottom: 12, lineHeight: 1.5,
+        }}>
+          📴 No signal. {offlineOn ? 'Your saved trips and pack lists are below. ' : ''}Rolling the dice still works — accepting and completing quests need a connection.
+        </div>
+      )}
 
       {/* Today strip */}
       {strip && (
@@ -477,6 +584,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
                   </ul>
                 )}
                 <TimingLines adv={adv} date={result.date} />
+                <PackList adv={adv} date={result.date} />
                 {adv.note && (
                   <p className="body-text" style={{ fontSize: 11, color: '#d9a441', margin: '8px 0 0' }}>⚠ {adv.note}</p>
                 )}
@@ -510,7 +618,27 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
       {/* My quests */}
       {isLoggedIn && (planned.length > 0 || done.length > 0) && (
         <div id="adv-quests" style={{ marginTop: 22, borderTop: '1px solid var(--border-dim)', paddingTop: 16, scrollMarginTop: 70 }}>
-          <h3 style={{ ...HEAD, fontSize: 9, color: 'var(--text-1)', margin: '0 0 12px' }}>📜 My Quests</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px' }}>
+            <h3 style={{ ...HEAD, fontSize: 9, color: 'var(--text-1)', margin: 0, flex: 1 }}>📜 My Quests</h3>
+            {canOffline && (
+              <button
+                type="button"
+                className="body-text"
+                onClick={toggleOffline}
+                disabled={offlineBusy}
+                aria-pressed={offlineOn}
+                title="Save your trips, pack lists and this page on this device for bad signal"
+                style={{
+                  fontSize: 11, padding: '5px 10px', borderRadius: 999, cursor: offlineBusy ? 'default' : 'pointer',
+                  border: `1px solid ${offlineOn ? 'var(--gold)' : 'var(--border)'}`,
+                  background: offlineOn ? 'rgba(200,155,60,0.15)' : 'transparent',
+                  color: offlineOn ? 'var(--gold)' : 'var(--text-2)',
+                }}
+              >
+                📴 Offline mode: {offlineBusy ? '…' : offlineOn ? 'On' : 'Off'}
+              </button>
+            )}
+          </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {planned.map(q => {
@@ -558,6 +686,7 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
                       )}
                     </div>
                   )}
+                  {!missed && <PackList adv={a} date={q.plannedFor} storageKey={`adv-pack-${q.id}`} defaultOpen={isToday} />}
                   {isToday && (
                     <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       {photos[q.id] ? (
@@ -624,6 +753,17 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
                       <span>✅ {a.emoji} {a.title}</span>
                       <span style={{ color: 'var(--text-3)' }}>{q.completedDay && prettyDate(q.completedDay, today)}</span>
                       {q.xpAwarded > 0 && <span style={{ color: 'var(--gold)' }}>+{q.xpAwarded} XP</span>}
+                      <button
+                        type="button"
+                        className="body-text"
+                        onClick={() => setPostcard({
+                          adv: a, rarity: q.rarity, day: q.completedDay ?? today, xp: q.xpAwarded, streak,
+                          photoSrc: q.hasPhoto ? `/api/adventure/quest/${q.id}/photo` : null,
+                        })}
+                        style={{ fontSize: 11, color: 'var(--gold)', background: 'none', border: '1px solid var(--border)', borderRadius: 999, padding: '2px 10px', cursor: 'pointer' }}
+                      >
+                        ✉ Postcard
+                      </button>
                     </div>
                   )
                 })}
@@ -632,6 +772,8 @@ export default function AdventureRoller({ today, isLoggedIn, initialQuests }: Pr
           )}
         </div>
       )}
+
+      {postcard && <PostcardModal info={postcard} username={username} onClose={() => setPostcard(null)} />}
     </div>
   )
 }

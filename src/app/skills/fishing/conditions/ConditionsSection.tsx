@@ -7,6 +7,7 @@ import {
 } from '@/lib/fishing/engine'
 import { HOUR, dayStartOf, fmtDate, fmtDateTime, fmtTime, fmtWeekday, fmtWeekdayLong, nextDayStart } from '@/lib/fishing/time'
 import DayChart from './DayChart'
+import GearUp from './GearUp'
 
 const F = "'Press Start 2P', monospace"
 const card: React.CSSProperties = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 12 }
@@ -211,6 +212,7 @@ function Body({ report, dayIdx, basePath }: { report: Report; dayIdx: number; ba
             )}
           </div>
         </div>
+        <GearUp kind={report.area.kind} lat={report.area.lat} lon={report.area.lon} tideStation={report.area.tideStation} tideName={report.area.tideName} />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontFamily: F, fontSize: 8, color: 'var(--gold)', marginBottom: 10, lineHeight: 1.6 }}>GAME PLAN</div>
           <ul className="body-text" style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 7, fontSize: 14, color: 'var(--text-1)', lineHeight: 1.5 }}>

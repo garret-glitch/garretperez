@@ -237,7 +237,7 @@ export default async function FishingPage({ searchParams }: { searchParams?: { a
       )}
 
       {/* ── Favorite Locations ──────────────────────────────── */}
-      <div>
+      <div id="fishing-spots" style={{ scrollMarginTop: 80 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
           <div style={{ height: 1, flex: 1, background: 'rgba(200,155,60,0.12)' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -299,7 +299,8 @@ export default async function FishingPage({ searchParams }: { searchParams?: { a
 
       {/* ── Tackle Box ──────────────────────────────────────── */}
       {(!tackleHidden || isAdmin) && (
-      <div style={{
+      <div id="tackle-box" style={{
+        scrollMarginTop: 80,
         background: S.card,
         border: `1px solid ${S.border}`,
         padding: '18px 18px 20px',
@@ -368,7 +369,7 @@ export default async function FishingPage({ searchParams }: { searchParams?: { a
       )}
 
       {/* ── Catch Log ───────────────────────────────────────── */}
-      <div>
+      <div id="catch-log" style={{ scrollMarginTop: 80 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
           <div style={{ height: 1, flex: 1, background: 'rgba(200,155,60,0.12)' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

@@ -435,6 +435,16 @@ the stage and grants the unlock. Every finish awards coins (place-scaled) so a r
 (`drawCar`/`drawRoad` are pure) since `next build` can't show canvas output. Watch for `react/no-unescaped-entities`
 (use `&apos;`/`&ldquo;` etc. in JSX text — rival catchphrases use the `ʼ` modifier-letter apostrophe in data strings).
 
+## Adventure page (`/skills/travel`)
+
+Static content lives in code, only user quest state is in the DB (`AdventureQuest`, photo in its own column and never selected in list queries — Neon transfer quota).
+
+- `src/lib/adventures.ts` — adventure pool (`ADVENTURES`). `mystery` adventures are **wheel-only**: `rollAdventure()` excludes them; the hint shows until the user accepts, then the title/desc reveal.
+- `src/lib/adventure-roll.ts` (D20 → rarity, filters), `adventure-time.ts` (sun/moon timing + `.ics`), `sun.ts` (pure sun/moon math, Central-time helpers), `adventure-pack.ts` (**pack-for-me lists**: every adventure id MUST have an entry in `PACK`; `packFor()` adds season/time-of-day/kid/drive extras).
+- `AdventureRoller.tsx` — roller + My Quests + postcards + offline mode. `AdventureWheel.tsx` — spin-the-wheel; the Mystery Destination sliver is exactly `MYSTERY_ODDS` (1%) of the wheel and announces accepted quests via the `adv-quest-added` window event. `PackList.tsx`, `PostcardModal.tsx` + `src/lib/postcard.ts` (pure canvas drawing — render in Node with `@napi-rs/canvas` to eyeball it; use the *real* Press Start 2P width, a fallback font hides overlaps).
+- **Offline mode** is opt-in per signed-in user: `public/adv-sw.js` caches only `/skills/travel` (navigations) and `/_next/static/`, only after the user turns it on; `offline.ts` also keeps a localStorage quest snapshot. A **logged-out visit purges** the cache + unregisters the worker (shared-device privacy). Accept/complete/cancel need a connection; rolling, wheel, pack lists and calendar export work offline.
+- Fishing page: `fishing/conditions/GearUp.tsx` (links + saved checklist) sits in the middle of the forecast card; its jump links target `#fishing-spots`, `#tackle-box`, `#catch-log` and hide themselves when a target section is hidden.
+
 ## Common tasks
 
 **Run locally:**

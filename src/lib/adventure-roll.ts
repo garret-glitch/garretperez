@@ -100,7 +100,7 @@ export function rollAdventure(
     return { d20, adventure: pick(cursed), rarity: 'cursed', fellBack: false, relaxed: [] }
   }
 
-  const base = ADVENTURES.filter(a => a.rarity !== 'cursed' && possible(a, f.date, now))
+  const base = ADVENTURES.filter(a => a.rarity !== 'cursed' && !a.mystery && possible(a, f.date, now))
 
   // Loosen filters one at a time until something fits (rainy-day stays strict).
   const steps: string[][] = [[], ['vibe'], ['vibe', 'budget'], ['vibe', 'budget', 'time'], ['vibe', 'budget', 'time', 'who']]
