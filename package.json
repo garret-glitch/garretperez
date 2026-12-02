@@ -34,6 +34,7 @@
     "@tiptap/pm": "^3.26.0",
     "@tiptap/react": "^3.26.0",
     "@tiptap/starter-kit": "^3.26.0",
+    "@types/web-push": "^3.6.4",
     "bcryptjs": "^3.0.3",
     "gray-matter": "^4.0.3",
     "lucide-react": "^1.17.0",
@@ -44,7 +45,8 @@
     "react": "^18",
     "react-colorful": "^5.7.0",
     "react-dom": "^18",
-    "react-simple-maps": "^3.0.0"
+    "react-simple-maps": "^3.0.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@netlify/plugin-nextjs": "^5.15.11",
