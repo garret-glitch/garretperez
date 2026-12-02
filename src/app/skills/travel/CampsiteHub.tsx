@@ -194,7 +194,7 @@ export function CampCanvas({ slim = false }: { slim?: boolean } = {}) {
       <canvas
         ref={canvasRef}
         role="img"
-        aria-label="An illustrated campsite with a map table, a lantern, a tent, a campfire and a journal on a stump. Use the quick links to navigate."
+        aria-label="An illustrated campsite with a map table, a journal on a stump, a tent and a campfire. Use the quick links to navigate."
         style={{ width: '100%', height: '100%', display: 'block', touchAction: 'manipulation' }}
         onPointerMove={e => {
           const h = hitAt(e)

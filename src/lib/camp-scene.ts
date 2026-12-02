@@ -23,7 +23,7 @@ export interface CampHit {
 export const CAMP_HITS: CampHit[] = [
   { id: 'map',    label: 'WORLD MAP',    x: 50,  y: 198, w: 130, h: 66, action: true },
   { id: 'fire',   label: 'CAMPFIRE',     x: 452, y: 196, w: 96,  h: 70,  action: false },
-  { id: 'log',    label: 'ADVENTURE LOG', x: 684, y: 196, w: 78,  h: 68,  action: true },
+  { id: 'log',    label: 'ADVENTURE LOG', x: 211, y: 196, w: 78,  h: 68,  action: true },
 ]
 
 export interface CampWeather {
@@ -311,38 +311,9 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     outline('map', () => { ctx.strokeStyle = '#c89b3c'; ctx.lineWidth = 2; roundRect(ctx, 50, 206, 134, 58, 6); ctx.stroke() })
   }
 
-  // supply crates
-  {
-    const crate = (x: number, y: number, w: number, h: number) => {
-      ctx.fillStyle = mix('#2a1a0e', '#8a5c30', light)
-      ctx.fillRect(x, y, w, h)
-      ctx.strokeStyle = mix('#180e06', '#5a3a1e', light); ctx.lineWidth = 1.5
-      ctx.strokeRect(x, y, w, h)
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h); ctx.stroke()
-    }
-    crate(222, 232, 34, 30)
-    crate(256, 242, 26, 20)
-    crate(232, 206, 26, 26)
-    ctx.fillStyle = mix('#3a1a1a', '#b8453a', light)
-    ctx.fillRect(236, 202, 18, 4) // a rolled bedroll on top
-  }
-
-  // lantern pole
-  const lanternLit = light < 0.6
-  {
-    ctx.fillStyle = mix('#241810', '#5a3c22', light)
-    ctx.fillRect(320, 142, 5, 122)
-    ctx.fillRect(310, 142, 18, 4)
-    ctx.strokeStyle = mix('#241810', '#3a2a1a', light); ctx.lineWidth = 1
-    ctx.beginPath(); ctx.moveTo(312, 146); ctx.lineTo(312, 152); ctx.stroke()
-    ctx.fillStyle = lanternLit ? '#ffd47a' : mix('#6a5a3a', '#c8b078', light)
-    ctx.fillRect(306, 152, 13, 18)
-    ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 1.5; ctx.strokeRect(306, 152, 13, 18)
-    ctx.fillStyle = '#2a1a0c'; ctx.fillRect(304, 149, 17, 4); ctx.fillRect(305, 170, 15, 3)
-  }
-
   // tent
   {
+    ctx.save(); ctx.translate(400, 252); ctx.scale(0.8, 0.8); ctx.translate(-400, -252)
     ctx.fillStyle = mix('#2a1a2a', '#a8483f', light)
     ctx.beginPath(); ctx.moveTo(346, 252); ctx.lineTo(400, 164); ctx.lineTo(454, 252); ctx.closePath(); ctx.fill()
     ctx.fillStyle = mix('#1e1220', '#8a3a33', light)
@@ -353,6 +324,7 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     ctx.beginPath(); ctx.moveTo(400, 164); ctx.lineTo(400, 150); ctx.stroke()
     ctx.fillStyle = '#c89b3c'
     ctx.beginPath(); ctx.moveTo(400, 150); ctx.lineTo(412, 154); ctx.lineTo(400, 158); ctx.closePath(); ctx.fill()
+    ctx.restore()
   }
 
   // log seat with a tin mug
@@ -367,8 +339,9 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     ctx.beginPath(); ctx.arc(620, 241, 3.5, -Math.PI / 2, Math.PI / 2); ctx.stroke()
   }
 
-  // stump + journal
+  // stump + journal (sits where the supply crates used to be)
   {
+    ctx.save(); ctx.translate(-473, 0)
     ctx.fillStyle = mix('#241810', '#5b3d22', light)
     ctx.fillRect(702, 240, 42, 24)
     ctx.fillStyle = mix('#3a2412', '#8a5c30', light)
@@ -386,6 +359,7 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     ctx.strokeStyle = mix('#2a2a3a', '#d8d8e8', light); ctx.lineWidth = 1.5
     ctx.beginPath(); ctx.moveTo(747, 232); ctx.lineTo(758, 208); ctx.stroke()
     outline('log', () => { ctx.strokeStyle = '#c89b3c'; ctx.lineWidth = 2; roundRect(ctx, 686, 202, 76, 62, 6); ctx.stroke() })
+    ctx.restore()
   }
 
   // pumpkin (October)
@@ -401,14 +375,6 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     ctx.fillRect(0, -extra, CAMP_W, CAMP_H + extra)
   }
 
-  // lantern glow
-  if (lanternLit) {
-    const a = clamp01((0.6 - light) / 0.4) * (0.85 + 0.15 * Math.sin(t * 7))
-    const lg = ctx.createRadialGradient(312, 162, 2, 312, 162, 60)
-    lg.addColorStop(0, `rgba(255,205,110,${0.55 * a})`); lg.addColorStop(1, 'rgba(255,205,110,0)')
-    ctx.fillStyle = lg; ctx.fillRect(250, 100, 124, 124)
-    ctx.fillStyle = `rgba(255,214,130,${a})`; ctx.fillRect(307, 153, 11, 16)
-  }
   // pumpkin glow
   if (october) {
     const a = clamp01(dark * 1.4)
@@ -425,7 +391,9 @@ export function drawCamp(ctx: CanvasRenderingContext2D, s: CampState) {
     const tg = ctx.createLinearGradient(0, 178, 0, 252)
     tg.addColorStop(0, `rgba(255,170,70,${0.55 * a})`); tg.addColorStop(1, `rgba(255,120,40,${0.8 * a})`)
     ctx.fillStyle = tg
+    ctx.save(); ctx.translate(400, 252); ctx.scale(0.8, 0.8); ctx.translate(-400, -252)
     ctx.beginPath(); ctx.moveTo(400, 180); ctx.lineTo(383, 252); ctx.lineTo(417, 252); ctx.closePath(); ctx.fill()
+    ctx.restore()
   }
 
   // ── campfire ──
