@@ -11,7 +11,16 @@ const nextConfig = {
   serverExternalPackages: ['@prisma/client', 'bcryptjs'],
   poweredByHeader: false,
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }]
+    const locked = [
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Cache-Control', value: 'no-store' },
+    ]
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      { source: '/trash', headers: locked },
+      { source: '/api/trash/:path*', headers: locked },
+    ]
   },
 }
 

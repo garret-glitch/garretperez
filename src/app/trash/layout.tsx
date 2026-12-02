@@ -1,6 +1,11 @@
 import React from 'react'
 
-export const metadata = { title: 'Trash Can', manifest: '/trash.webmanifest', robots: { index: false, follow: false } }
+export const metadata = {
+  title: 'Trash Can',
+  manifest: '/trash.webmanifest',
+  robots: { index: false, follow: false },
+  referrer: 'no-referrer' as const,
+}
 
 export default function TrashLayout({ children }: { children: React.ReactNode }) {
   return (

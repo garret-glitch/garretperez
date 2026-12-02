@@ -583,3 +583,19 @@ model ProjectComment {
 
   @@index([projectId, createdAt])
 }
+
+// Trash can app — one private row per family. No accounts / names / emails: access is by two
+// unguessable secret keys (parent + kid), of which only SHA-256 hashes are stored.
+model TrashHousehold {
+  id           String    @id @default(cuid())
+  parentHash   String    @unique
+  kidHash      String    @unique
+  kidTokenEnc  String    @db.Text          // AES-256-GCM so a parent can re-show the kid link
+  subsEnc      String    @default("") @db.Text // AES-256-GCM JSON of push subscriptions
+  pickupDays   Int[]
+  tz           String    @default("America/Chicago")
+  log          Json      @default("[]")
+  lastRemind   DateTime?
+  createdAt    DateTime  @default(now())
+  lastActiveAt DateTime  @default(now())
+}
