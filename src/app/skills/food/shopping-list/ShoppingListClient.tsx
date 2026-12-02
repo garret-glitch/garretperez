@@ -264,9 +264,25 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
     if (!window.confirm('Clear the whole plan and list? Your pantry stays.')) return
     setPicked({}); setExtras([]); setDone({}); setMsg('')
   }
+  // Store sites refuse to load inside other sites (X-Frame-Options), so they can't be embedded here.
+  // Instead every store link reuses ONE named window — on desktop a half-width side window parked on the
+  // right, so your list stays visible — rather than piling up new tabs.
+  const openStore = (url: string) => {
+    let features = ''
+    if (window.matchMedia('(min-width: 900px) and (pointer: fine)').matches) {
+      const sw = window.screen.availWidth, sh = window.screen.availHeight
+      const w = Math.min(Math.round(sw * 0.46), 980)
+      features = `popup=yes,width=${w},height=${sh},left=${(window.screen as any).availLeft + sw - w},top=${(window.screen as any).availTop ?? 0}`
+    }
+    const w = window.open(url, 'gp-store', features)
+    if (!w) { window.location.href = url; return }
+    w.focus()
+  }
   const orderOnInstacart = async () => {
     setOrdering(true); setMsg('')
-    const tabWin = window.open('', '_blank')   // opened synchronously so mobile browsers don't block it
+    // only ever close a window we just created blank, never a store page you were already shopping in
+    const closeIfBlank = (w: Window | null) => { try { if (w && w.location.href === 'about:blank') w.close() } catch { /* store page is open: leave it */ } }
+    const tabWin = window.open('', 'gp-store')   // opened synchronously so mobile browsers don't block it; reuses the store window
     try {
       const res = await fetch('/api/instacart/list', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -274,11 +290,11 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
       })
       const j = await res.json().catch(() => ({}))
       if (res.ok && j.url) { if (tabWin) tabWin.location.href = j.url; else window.location.href = j.url; return }
-      tabWin?.close()
+      closeIfBlank(tabWin)
       setMsg(j.error === 'not-configured'
         ? 'One-tap Instacart checkout is not switched on yet. Use Shop mode instead, or copy/share the list.'
         : (j.error || 'Something went wrong.'))
-    } catch { tabWin?.close(); setMsg('Could not reach the server.') }
+    } catch { closeIfBlank(tabWin); setMsg('Could not reach the server.') }
     finally { setOrdering(false) }
   }
 
@@ -438,7 +454,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h2 className="ghq-h">Your list</h2>
-                <p className="ghq-sub">{remaining.length} item{remaining.length === 1 ? '' : 's'} left · tick things off as they go in your cart</p>
+                <p className="ghq-sub">{remaining.length} item{remaining.length === 1 ? '' : 's'} left · tick things off as they go in your cart. Stores open in one side window that gets reused.</p>
               </div>
               <div className="ghq-actions">
                 <button type="button" className="ghq-btn primary" onClick={orderOnInstacart} disabled={!remaining.length || ordering}>{ordering ? 'Sending…' : '🛒 Instacart'}</button>
@@ -494,7 +510,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
                     <div style={{ fontSize: 15, fontWeight: 600, textDecoration: done[i.key] ? 'line-through' : 'none', opacity: done[i.key] ? 0.45 : 1 }}>{label(i)}</div>
                     <div style={{ fontSize: 11.5, color: dim }}>{i.from.join(' · ')}</div>
                   </div>
-                  <a href={store.url(i.name)} target="_blank" rel="noopener noreferrer" className="ghq-btn sm" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }} aria-label={`Find ${i.name} at ${store.label}`}>Find ↗</a>
+                  <a href={store.url(i.name)} target="gp-store" rel="noopener" onClick={e => { e.preventDefault(); openStore(store.url(i.name)) }} className="ghq-btn sm" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }} aria-label={`Find ${i.name} at ${store.label}`}>Find ↗</a>
                   <button type="button" className="ghq-btn ghost sm" onClick={() => haveIt(i.name)} aria-label={`I already have ${i.name}`}>Have it</button>
                 </div>
               ))}
