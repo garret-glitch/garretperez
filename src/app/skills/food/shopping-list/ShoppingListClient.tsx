@@ -12,9 +12,14 @@ const muted = '#d3bf9a'
 const dim = '#b39d78'
 const PAGE_SIZE = 36
 
-const STAPLES = ['salt', 'black pepper', 'olive oil', 'vegetable oil', 'butter', 'flour', 'sugar', 'brown sugar', 'garlic', 'onion',
-  'rice', 'eggs', 'milk', 'baking powder', 'baking soda', 'vanilla extract', 'soy sauce', 'chicken broth', 'garlic powder',
-  'onion powder', 'paprika', 'cumin', 'chili powder', 'oregano', 'cornstarch', 'vinegar']
+const STAPLE_GROUPS: Array<{ title: string; items: Array<[string, string]> }> = [
+  { title: 'Oils & fats', items: [['olive oil', '🫒'], ['vegetable oil', '🛢️'], ['butter', '🧈']] },
+  { title: 'Fridge & fresh', items: [['eggs', '🥚'], ['milk', '🥛'], ['garlic', '🧄'], ['onion', '🧅']] },
+  { title: 'Baking', items: [['flour', '🌾'], ['sugar', '🍬'], ['brown sugar', '🟤'], ['baking powder', '🥄'], ['baking soda', '🥄'], ['vanilla extract', '🍦'], ['cornstarch', '🌽']] },
+  { title: 'Spices & seasoning', items: [['salt', '🧂'], ['black pepper', '⚫'], ['garlic powder', '🧄'], ['onion powder', '🧅'], ['paprika', '🌶️'], ['cumin', '🟠'], ['chili powder', '🌶️'], ['oregano', '🌿']] },
+  { title: 'Pantry basics', items: [['rice', '🍚'], ['soy sauce', '🥢'], ['chicken broth', '🍲'], ['vinegar', '🍶']] },
+]
+const STAPLES = STAPLE_GROUPS.flatMap(g => g.items.map(([n]) => n))
 
 function stepsOf(ins: string): string[] {
   return ins.split('\n').map(l => l.replace(/^\d+\.\s*/, '').trim()).filter(Boolean)
@@ -108,6 +113,22 @@ const CSS = `
 .ghq-seg button:hover { color: #f3e8d2; }
 .ghq-seg button[aria-pressed="true"] { background: ${gold}; color: #2b1d08; }
 .ghq-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* pantry */
+.ghq-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ghq-stat { background: rgba(0,0,0,0.16); border: 1px solid rgba(214,174,104,0.2); border-radius: 14px; padding: 12px 14px; }
+.ghq-stat b { display: block; font-size: 26px; font-weight: 800; color: ${gold}; line-height: 1.1; }
+.ghq-stat span { font-size: 12.5px; color: ${muted}; }
+.ghq-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.ghq-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr)); gap: 8px; }
+.ghq-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(214,174,104,0.22); background: rgba(0,0,0,0.14); color: #f3e8d2; cursor: pointer; font-size: 13.5px; font-weight: 600; transition: background .15s, border-color .15s, transform .1s; min-height: 68px; }
+.ghq-tile:hover { background: rgba(214,174,104,0.14); border-color: rgba(214,174,104,0.5); }
+.ghq-tile:active { transform: scale(0.98); }
+.ghq-tile .em { font-size: 20px; line-height: 1; }
+.ghq-tile .tick { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid rgba(214,174,104,0.45); display: flex; align-items: center; justify-content: center; font-size: 12px; color: transparent; }
+.ghq-tile[aria-pressed="true"] { background: linear-gradient(180deg, rgba(214,174,104,0.28), rgba(214,174,104,0.12)); border-color: ${gold}; }
+.ghq-tile[aria-pressed="true"] .tick { background: ${gold}; border-color: ${gold}; color: #2b1d08; font-weight: 800; }
+.ghq-own { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: rgba(0,0,0,0.14); border: 1px solid rgba(214,174,104,0.18); font-size: 14.5px; font-weight: 600; }
 @media print { .ghq-tabs, .ghq-actions, .ghq-plan { display: none !important; } }
 `
 
@@ -413,37 +434,82 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
 
       {/* ───────────── PANTRY ───────────── */}
       {tab === 'pantry' && (
-        <div className="ghq-panel" style={{ display: 'grid', gap: 16 }}>
-          <div>
-            <h2 className="ghq-h">What I have</h2>
-            <p className="ghq-sub">Anything here comes off your list. A plain name (&quot;olive oil&quot;) covers any amount; an amount (&quot;2 cups flour&quot;) only covers that much.</p>
-          </div>
-          <form onSubmit={e => { e.preventDefault(); const v = pdraft.trim(); if (v) { setPantry(x => [...x, v]); setPdraft('') } }} style={{ display: 'flex', gap: 8 }}>
-            <input value={pdraft} onChange={e => setPdraft(e.target.value)} placeholder="e.g. 2 cups flour, eggs, milk" maxLength={120} className="ghq-input" aria-label="Add a pantry item" />
-            <button className="ghq-btn primary" type="submit">Add</button>
-          </form>
-          <div>
-            <div className="ghq-eyebrow" style={{ marginBottom: 10 }}>STAPLES I ALWAYS KEEP</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {STAPLES.map(s => {
-                const on = pantry.includes(s)
-                return (
-                  <button key={s} type="button" aria-pressed={on} className={`ghq-pill${on ? ' on' : ''}`}
-                    onClick={() => setPantry(p => (p.includes(s) ? p.filter(x => x !== s) : [...p, s]))}>{on ? '✓ ' : ''}{s}</button>
-                )
-              })}
-            </div>
-          </div>
-          {pantry.filter(x => !STAPLES.includes(x)).length > 0 && (
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div className="ghq-panel" style={{ display: 'grid', gap: 14 }}>
             <div>
-              <div className="ghq-eyebrow" style={{ marginBottom: 10 }}>YOUR OTHER ITEMS (TAP TO REMOVE)</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <h2 className="ghq-h">Your pantry</h2>
+              <p className="ghq-sub">Tell me what you already have and it comes off your shopping list. A plain name (&quot;olive oil&quot;) covers any amount; an amount (&quot;2 cups flour&quot;) only covers that much.</p>
+            </div>
+            <div className="ghq-stats">
+              <div className="ghq-stat"><b>{pantry.length}</b><span>item{pantry.length === 1 ? '' : 's'} in your pantry</span></div>
+              {pickedCount > 0 && <div className="ghq-stat"><b>{covered.length}</b><span>on your plan already covered</span></div>}
+              {pickedCount > 0 && <div className="ghq-stat"><b>{remaining.length}</b><span>left to buy</span></div>}
+            </div>
+            <form onSubmit={e => { e.preventDefault(); const v = pdraft.trim(); if (v) { setPantry(x => (x.includes(v) ? x : [...x, v])); setPdraft('') } }} style={{ display: 'flex', gap: 8 }}>
+              <input value={pdraft} onChange={e => setPdraft(e.target.value)} placeholder="Add something you have: 2 cups flour, soy sauce…" maxLength={120} className="ghq-input" aria-label="Add a pantry item" />
+              <button className="ghq-btn primary" type="submit">Add</button>
+            </form>
+          </div>
+
+          <div className="ghq-panel" style={{ display: 'grid', gap: 20 }}>
+            <div>
+              <h3 className="ghq-h" style={{ fontSize: 16 }}>Staples</h3>
+              <p className="ghq-sub">Tap everything you usually keep stocked.</p>
+            </div>
+            {STAPLE_GROUPS.map(g => {
+              const have = g.items.filter(([n]) => pantry.includes(n)).length
+              const allOn = have === g.items.length
+              return (
+                <section key={g.title}>
+                  <div className="ghq-group-head">
+                    <span className="ghq-eyebrow">{g.title.toUpperCase()} · {have}/{g.items.length}</span>
+                    <button type="button" className="ghq-btn ghost sm"
+                      onClick={() => setPantry(p => {
+                        const names = g.items.map(([n]) => n)
+                        return allOn ? p.filter(x => !names.includes(x)) : [...p, ...names.filter(n => !p.includes(n))]
+                      })}>{allOn ? 'Clear all' : 'Select all'}</button>
+                  </div>
+                  <div className="ghq-tiles">
+                    {g.items.map(([n, em]) => {
+                      const on = pantry.includes(n)
+                      return (
+                        <button key={n} type="button" className="ghq-tile" aria-pressed={on}
+                          onClick={() => setPantry(p => (p.includes(n) ? p.filter(x => x !== n) : [...p, n]))}>
+                          <span className="em" aria-hidden>{em}</span>
+                          <span>{n}</span>
+                          <span className="tick" aria-hidden>✓</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+
+          <div className="ghq-panel" style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+              <div>
+                <h3 className="ghq-h" style={{ fontSize: 16 }}>Your other items</h3>
+                <p className="ghq-sub">Things you added yourself. Tap ✕ when you use them up.</p>
+              </div>
+              {pantry.length > 0 && (
+                <button type="button" className="ghq-btn ghost sm" onClick={() => { if (window.confirm('Empty your whole pantry?')) setPantry([]) }}>Empty pantry</button>
+              )}
+            </div>
+            {pantry.filter(x => !STAPLES.includes(x)).length === 0 ? (
+              <p className="ghq-sub" style={{ margin: 0 }}>Nothing yet. Add anything above, like &quot;2 cans black beans&quot; or &quot;frozen shrimp&quot;.</p>
+            ) : (
+              <div style={{ display: 'grid', gap: 8 }}>
                 {pantry.map((x, i) => STAPLES.includes(x) ? null : (
-                  <button key={i} type="button" className="ghq-pill" onClick={() => setPantry(p => p.filter((_, j) => j !== i))} aria-label={`Used up ${x}`}>{x} ✕</button>
+                  <div key={i} className="ghq-own">
+                    <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{x}</span>
+                    <button type="button" className="ghq-btn ghost sm" onClick={() => setPantry(p => p.filter((_, j) => j !== i))} aria-label={`Used up ${x}`}>✕</button>
+                  </div>
                 ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
