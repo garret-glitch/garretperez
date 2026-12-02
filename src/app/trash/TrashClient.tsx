@@ -9,6 +9,7 @@ interface Status {
   role: 'kid' | 'parent'; tz: string; pickupDays: number[]; today: number; isTrashDay: boolean
   last: { action: 'out' | 'away'; at: number } | null; doneToday: boolean
   recent: { action: 'out' | 'away'; at: number }[]
+  devices?: { parent: number; kid: number }
 }
 
 function b64ToBytes(s: string) {
@@ -23,11 +24,10 @@ export default function TrashClient() {
   const [st, setSt] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  const [showSetup, setShowSetup] = useState(false)
   const [fresh, setFresh] = useState<{ parent: string; kid: string } | null>(null)
   const [kidKey, setKidKey] = useState('')
   const [kidName, setKidName] = useState('')
-  const [picking, setPicking] = useState(false)
+  const [setupOpen, setSetupOpen] = useState<boolean | null>(null) // null = auto (open while setup is unfinished)
   const [alertsOn, setAlertsOn] = useState(false)
   const [needsInstall, setNeedsInstall] = useState(false)
 
@@ -118,10 +118,13 @@ export default function TrashClient() {
     await api('/config', key, { pickupDays: days }); load(key)
   }
 
-  async function openSetup() {
-    const next = !showSetup; setShowSetup(next)
-    if (next && key && st?.role === 'parent' && !kidKey) { const r = await api('/links', key); if (r.ok) setKidKey((await r.json()).kidToken) }
+  useEffect(() => {
+    if (key && st?.role === 'parent' && !kidKey) api('/links', key).then(async r => { if (r.ok) setKidKey((await r.json()).kidToken) }).catch(() => {})
+  }, [key, st?.role, kidKey, api])
+  async function copy(text: string, label: string) {
+    try { await navigator.clipboard.writeText(text); setMsg(label + ' copied') } catch { setMsg('Could not copy — press and hold the text to copy it.') }
   }
+
   async function rotate() {
     if (!key || !confirm('Make a new kid link? The old link and any phone automations using it will stop working.')) return
     const r = await api('/rotate', key, {}); if (r.ok) { const d = await r.json(); setKidKey(d.kidToken); setMsg('New kid link ready — share it again.') }
@@ -129,7 +132,7 @@ export default function TrashClient() {
   async function wipe() {
     if (!key || !confirm('Delete this family and ALL its data permanently? This cannot be undone.')) return
     const r = await api('/delete', key, {})
-    if (r.ok) { localStorage.removeItem(LS); setKey(null); setSt(null); setFresh(null); setKidKey(''); setMsg('Everything was deleted.') }
+    if (r.ok) { localStorage.removeItem(LS); setKey(null); setSt(null); setFresh(null); setKidKey(''); setSetupOpen(null); setMsg('Everything was deleted.') }
   }
   async function share(text: string, label: string) {
     try { if (navigator.share) { await navigator.share({ text }); return } } catch { return }
@@ -161,13 +164,31 @@ export default function TrashClient() {
   }
 
   const parent = st.role === 'parent'
+  const daysSet = st.pickupDays.length > 0
+  const alertsDone = alertsOn || (st.devices?.parent ?? 0) > 0
+  const kidsDone = (st.devices?.kid ?? 0) > 0
+  const incomplete = parent ? !daysSet || !alertsDone : !alertsOn
+  const open = setupOpen ?? incomplete
+  const step = (n: number, title: string, done: boolean | null, children: React.ReactNode) => (
+    <div style={{ ...card, background: 'var(--bg-elevated)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <span style={{ width: 28, height: 28, borderRadius: 14, flex: 'none', display: 'grid', placeItems: 'center', fontWeight: 800, background: done ? '#2f8f4e' : 'var(--gold)', color: done ? '#fff' : 'var(--bg-card)' }}>{done ? '✓' : n}</span>
+        <b>{title}</b>
+      </div>
+      {children}
+    </div>
+  )
+  const small: React.CSSProperties = { color: 'var(--text-2)', fontSize: 14, margin: '0 0 10px' }
+  const arriveUrl = origin + '/api/trash/arrive'
+  const arriveBody = JSON.stringify({ kid: kidName })
+
   return (
     <div className="body-text" style={{ maxWidth: 440, margin: '0 auto', padding: '28px 18px 60px', color: 'var(--text-1)' }}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: 56 }}>🗑️</div>
         <h1 style={{ color: 'var(--gold)', fontFamily: "'Press Start 2P', monospace", fontSize: 14, lineHeight: 1.5, margin: '10px 0 8px' }}>TRASH CAN</h1>
         <p style={{ color: 'var(--text-2)', margin: 0 }}>
-          {st.pickupDays.length === 0 ? (parent ? 'First, tell us which day(s) trash gets picked up.' : 'Waiting for a parent to set the trash day.')
+          {!daysSet ? (parent ? 'Finish setup below to get started.' : 'Waiting for a parent to set the trash day.')
             : st.isTrashDay ? 'Today is trash day!' : `Trash day: ${st.pickupDays.map(d => DAYS[d]).join(', ')}`}
         </p>
       </div>
@@ -184,27 +205,11 @@ export default function TrashClient() {
         </div>
       )}
 
-      {parent && (st.pickupDays.length === 0 || picking) && (
-        <div style={{ ...card, marginTop: 18, borderColor: 'var(--gold)' }}>
-          <b style={{ color: 'var(--gold)' }}>Which day(s) is trash pickup?</b>
-          <p style={{ color: 'var(--text-2)', fontSize: 14, margin: '6px 0 12px' }}>Tap every day your trash gets picked up. You can change this any time in Setup.</p>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {DAYS.map((d, i) => (
-              <button key={d} onClick={() => { setPicking(true); toggleDay(i) }} style={{ padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer', fontSize: 15, background: st.pickupDays.includes(i) ? 'var(--gold)' : 'var(--bg-elevated)', color: st.pickupDays.includes(i) ? '#000' : 'var(--text-1)' }}>{d}</button>
-            ))}
-          </div>
-          {st.pickupDays.length > 0 && (
-            <button className="osrs-btn" style={{ padding: 10, marginTop: 12, width: '100%' }} onClick={() => setPicking(false)}>Done</button>
-          )}
-        </div>
-      )}
-
       {st.isTrashDay && !st.doneToday && (
         <div style={{ ...card, marginTop: 18, borderColor: 'var(--gold)', textAlign: 'center', fontWeight: 600 }}>
           🗑️ It&apos;s trash day! Put the can OUT or AWAY, then tap the matching button.
         </div>
       )}
-
       {st.doneToday && st.last && (
         <div style={{ ...card, marginTop: 18, borderColor: '#2f8f4e', textAlign: 'center' }}>
           ✅ Done today — can is <b>{st.last.action === 'out' ? 'OUT' : 'AWAY'}</b> ({when(st.last.at)})
@@ -224,51 +229,79 @@ export default function TrashClient() {
         </div>
       )}
 
-      <button onClick={openSetup} style={{ display: 'block', width: '100%', margin: '28px 0 0', padding: 14, borderRadius: 12, border: '1px solid var(--gold)', background: 'none', color: 'var(--text-1)', fontSize: 16, fontWeight: 600, cursor: 'pointer' }}>
-        {showSetup ? 'Hide setup' : '⚙ Setup'}
+      <button onClick={() => setSetupOpen(!open)} style={{ display: 'block', width: '100%', margin: '28px 0 0', padding: 14, borderRadius: 12, border: '1px solid var(--gold)', background: incomplete ? 'var(--gold)' : 'none', color: incomplete ? 'var(--bg-card)' : 'var(--text-1)', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}>
+        {open ? 'Hide setup' : incomplete ? '⚙ Finish setup' : '⚙ Setup & settings'}
       </button>
-      {showSetup && (
-        <div style={{ ...card, marginTop: 12, display: 'grid', gap: 14 }}>
-          {parent && (
-            <div>
-              <div style={{ marginBottom: 6 }}>Trash day(s)</div>
+
+      {open && (
+        <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
+          {parent && step(1, 'Trash day(s)', daysSet, (
+            <>
+              <p style={small}>Tap every day your trash gets picked up.</p>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {DAYS.map((d, i) => (
-                  <button key={d} onClick={() => toggleDay(i)} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer', background: st.pickupDays.includes(i) ? 'var(--gold)' : 'var(--bg-elevated)', color: st.pickupDays.includes(i) ? '#000' : 'var(--text-1)' }}>{d}</button>
+                  <button key={d} onClick={() => toggleDay(i)} style={{ padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer', fontSize: 15, background: st.pickupDays.includes(i) ? 'var(--gold)' : 'var(--bg-card)', color: st.pickupDays.includes(i) ? 'var(--bg-card)' : 'var(--text-1)', fontWeight: st.pickupDays.includes(i) ? 700 : 400 }}>{d}</button>
                 ))}
               </div>
-              <div style={{ color: 'var(--text-2)', fontSize: 12, marginTop: 6 }}>Timezone: {st.tz}</div>
-            </div>
-          )}
-          {needsInstall && (
-            <div style={{ ...card, borderColor: 'var(--gold)', fontSize: 14 }}>
-              <b>iPhone: one extra step for alerts.</b> Tap the Share button in Safari → <b>Add to Home Screen</b>, then open this from your Home Screen icon and come back here. (Alerts can&apos;t work from a normal Safari tab.)
-            </div>
-          )}
-          <button className="osrs-btn" style={{ padding: 12 }} onClick={enableAlerts}>
-            {alertsOn ? '✅ Alerts are ON for this phone' : parent ? '📲 Alert me on this phone when it’s done' : '🔔 Remind me on this phone'}
-          </button>
-
-          {parent && kidKey && (
-            <>
-              <div>
-                <div style={{ marginBottom: 6 }}>Kid link</div>
-                <div style={mono}>{link(kidKey)}</div>
-                <button className="osrs-btn" style={{ padding: 10, marginTop: 8, width: '100%' }} onClick={() => share(`Trash can — open this on your phone: ${link(kidKey)}`, 'Kid link')}>Send kid link</button>
-              </div>
-              <div>
-                <div style={{ marginBottom: 6 }}>Arrive-home automation (Android: MacroDroid / Tasker)</div>
-                <input className="osrs-input" placeholder="Kid's first name (optional)" value={kidName} maxLength={24} onChange={e => setKidName(e.target.value)} style={{ width: '100%', padding: 10, marginBottom: 8 }} />
-                <div style={mono}>
-                  POST {origin}/api/trash/arrive<br />Header: Authorization: Bearer {kidKey}<br />Header: Content-Type: application/json<br />Body: {JSON.stringify({ kid: kidName })}
-                </div>
-                <button className="osrs-btn" style={{ padding: 10, marginTop: 8, width: '100%' }} onClick={() => { navigator.clipboard?.writeText(kidKey); setMsg('Key copied.') }}>Copy kid key</button>
-              </div>
-              <button onClick={rotate} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)', background: 'none', color: 'var(--text-2)', cursor: 'pointer' }}>🔄 Make a new kid link (if it leaked)</button>
-              <button onClick={wipe} style={{ padding: 10, borderRadius: 8, border: 'none', background: '#8a2f2f', color: '#fff', cursor: 'pointer' }}>🗑 Delete my family &amp; all data</button>
+              <div style={{ color: 'var(--text-2)', fontSize: 12, marginTop: 8 }}>Timezone: {st.tz}</div>
             </>
+          ))}
+
+          {step(parent ? 2 : 1, parent ? 'Get an alert when it\u2019s done' : 'Get reminders on this phone', alertsDone, (
+            <>
+              <p style={small}>{parent ? 'This phone gets a notification whenever a kid taps OUT or AWAY.' : 'This phone gets a reminder on trash day.'}</p>
+              {needsInstall && (
+                <p style={{ ...small, color: 'var(--text-1)', fontWeight: 600 }}>iPhone: first tap Share → Add to Home Screen, then open the app from your Home Screen and come back here. Alerts can&apos;t work from a normal Safari tab.</p>
+              )}
+              <button className="osrs-btn" style={{ padding: 12, width: '100%' }} onClick={enableAlerts}>
+                {alertsOn ? '✅ Alerts are ON for this phone' : '🔔 Turn on alerts on this phone'}
+              </button>
+              {parent && <p style={{ ...small, marginTop: 8, marginBottom: 0 }}>{st.devices?.parent ?? 0} of your phone(s) set up.</p>}
+            </>
+          ))}
+
+          {parent && step(3, 'Connect the kids\u2019 phones', kidsDone, (
+            <>
+              <p style={small}>Send each kid this link. They open it on their own phone and tap <b>Turn on alerts</b>.</p>
+              {kidKey ? (
+                <>
+                  <div style={mono}>{link(kidKey)}</div>
+                  <button className="osrs-btn" style={{ padding: 10, marginTop: 8, width: '100%' }} onClick={() => share(`Trash can — open this on your phone: ${link(kidKey)}`, 'Kid link')}>Send kid link</button>
+                </>
+              ) : <p style={small}>Loading…</p>}
+              <p style={{ ...small, marginTop: 8, marginBottom: 0 }}>{st.devices?.kid ?? 0} kid phone(s) connected.</p>
+            </>
+          ))}
+
+          {parent && kidKey && step(4, 'Optional: remind them when they get home', null, (
+            <>
+              <p style={small}>This part isn&apos;t in the app — a website can&apos;t track a phone&apos;s location in the background. Instead, a free Android app called <b>MacroDroid</b> on each kid&apos;s phone does the &quot;fence&quot;: when the phone reaches your house, it pings this app, and this app sends the reminder (only on trash day, only if the can hasn&apos;t been done yet).</p>
+              <details>
+                <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Show me how (about 5 minutes per phone)</summary>
+                <ol style={{ ...small, listStyle: 'decimal outside', paddingLeft: 22, marginTop: 10, lineHeight: 1.6 }}>
+                  <li>On the <b>kid&apos;s Android phone</b>, install <b>MacroDroid</b> from the Play Store.</li>
+                  <li>Tap <b>Add Macro</b>. Under Triggers choose <b>Location → Enter area</b> and set the fence: pick your house on the map and a radius of about 200–300 m. (Easier alternative: <b>Connectivity → Wi-Fi State → Connected</b> to your home Wi-Fi.)</li>
+                  <li>Under Actions choose <b>Connectivity → HTTP Request</b>. Set the type to <b>POST</b>, then paste the values below.</li>
+                  <li>Save the macro. In Android settings give MacroDroid location <b>Allow all the time</b> and battery <b>Unrestricted</b>.</li>
+                </ol>
+                <input className="osrs-input" placeholder="Kid's first name (optional)" value={kidName} maxLength={24} onChange={e => setKidName(e.target.value)} style={{ width: '100%', padding: 10, marginBottom: 8 }} />
+                {([['URL', arriveUrl, 'URL'], ['Header: Authorization', 'Bearer ' + kidKey, 'Authorization header'], ['Header: Content-Type', 'application/json', 'Content-Type'], ['Body', arriveBody, 'Body']] as const).map(([label, val, short]) => (
+                  <div key={label} style={{ marginBottom: 8 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 3 }}>{label}</div>
+                    <div style={mono}>{val}</div>
+                    <button onClick={() => copy(val, short)} style={{ marginTop: 4, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--gold)', background: 'none', color: 'var(--text-1)', fontWeight: 600, cursor: 'pointer' }}>Copy</button>
+                  </div>
+                ))}
+              </details>
+            </>
+          ))}
+
+          {parent && (
+            <div style={{ display: 'grid', gap: 10, marginTop: 4 }}>
+              <button onClick={rotate} style={{ padding: 12, borderRadius: 8, border: '1px solid var(--gold)', background: 'none', color: 'var(--text-1)', fontWeight: 600, cursor: 'pointer' }}>🔄 Make a new kid link (if it leaked)</button>
+              <button onClick={wipe} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#8a2f2f', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>🗑 Delete my family &amp; all data</button>
+            </div>
           )}
-          <p style={{ color: 'var(--text-2)', fontSize: 13, margin: 0 }}>iPhone: open in Safari → Share → Add to Home Screen → open from the Home Screen → then tap the alert button.</p>
         </div>
       )}
     </div>

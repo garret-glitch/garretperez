@@ -14,6 +14,7 @@ export async function GET(req: Request) {
     isTrashDay: h.pickupDays.includes(now.dow),
     last, doneToday: !!last && localNow(h.tz, new Date(last.at)).ymd === now.ymd,
     recent: log.slice(-6).reverse(),
+    ...(role === 'parent' ? (() => { const subs = readSubs(h); return { devices: { parent: subs.filter(s => s.role === 'parent').length, kid: subs.filter(s => s.role === 'kid').length } } })() : {}),
   })
 }
 
