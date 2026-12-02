@@ -133,19 +133,20 @@ export default async function TravelPage() {
       />
 
       {/* ── SPIN THE WHEEL (with a 1% mystery destination) ── */}
-      <AdventureWheel today={centralDateStr()} isLoggedIn={!!session?.user} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16, alignItems: 'start' }}>
+        <AdventureWheel today={centralDateStr()} isLoggedIn={!!session?.user} />
+        {/* ── WORLD MAP (sits next to the quick-idea wheel) ── */}
+        <div id="adv-map" style={{ scrollMarginTop: 70, minWidth: 0 }}>
+          <TravelMapClient
+            initialPins={initialPins}
+            isLoggedIn={!!session?.user}
+            userId={userId ?? undefined}
+          />
+        </div>
+      </div>
 
       {/* ── SUGGEST AN ADVENTURE (members → admin review → dice pool) ── */}
       <SubmitAdventure isLoggedIn={!!session?.user} isAdmin={session?.user?.role === 'ADMIN'} />
-
-      {/* ── WORLD MAP ── */}
-      <div id="adv-map" style={{ scrollMarginTop: 70 }}>
-        <TravelMapClient
-          initialPins={initialPins}
-          isLoggedIn={!!session?.user}
-          userId={userId ?? undefined}
-        />
-      </div>
 
       {/* ── COMMUNITY POSTS ── */}
       <div id="adv-log" className="rp-card" style={{ padding: 20, borderRadius: 16, scrollMarginTop: 70 }}>

@@ -165,13 +165,13 @@ export default function AdventureWheel({ today, isLoggedIn }: { today: string; i
   const mysteryMeta = RARITY_META.legendary
 
   return (
-    <div id="adv-wheel" className="rp-card" style={{ padding: 20, borderRadius: 16, scrollMarginTop: 70 }}>
+    <div id="adv-wheel" className="rp-card" style={{ padding: 16, borderRadius: 16, scrollMarginTop: 70, minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 20 }}>🎡</span>
-        <h2 style={{ ...HEAD, fontSize: 10, color: 'var(--text-1)', margin: 0, flex: 1 }}>Spin the Wheel</h2>
+        <h2 style={{ ...HEAD, fontSize: 10, color: 'var(--text-1)', margin: 0, flex: 1 }}>Quick Idea</h2>
       </div>
-      <p className="body-text" style={{ fontSize: 12, color: 'var(--text-3)', margin: '0 0 14px', lineHeight: 1.6 }}>
-        Can&apos;t decide the small stuff? Let the wheel choose. Watch the tiny gold sliver — one spin in a hundred lands on a Mystery Destination.
+      <p className="body-text" style={{ fontSize: 12, color: 'var(--text-3)', margin: '0 0 10px', lineHeight: 1.5 }}>
+        Can&apos;t decide the small stuff? Spin for it. Watch the tiny gold sliver — 1 in 100 lands on a Mystery Destination.
       </p>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
@@ -185,7 +185,7 @@ export default function AdventureWheel({ today, isLoggedIn }: { today: string; i
               disabled={spinning}
               className="body-text"
               style={{
-                fontSize: 12, padding: '6px 12px', borderRadius: 999, cursor: spinning ? 'default' : 'pointer',
+                fontSize: 11, padding: '4px 10px', borderRadius: 999, cursor: spinning ? 'default' : 'pointer',
                 border: `1px solid ${on ? 'var(--gold)' : 'var(--border)'}`,
                 background: on ? 'rgba(200,155,60,0.15)' : 'transparent',
                 color: on ? 'var(--gold)' : 'var(--text-2)',
@@ -218,9 +218,9 @@ export default function AdventureWheel({ today, isLoggedIn }: { today: string; i
       {slices.length < 3 ? (
         <p className="body-text" style={{ fontSize: 12, color: '#d9a441' }}>Add at least two options to spin.</p>
       ) : (
-        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' }}>
           {/* Wheel */}
-          <div style={{ position: 'relative', width: SIZE, maxWidth: '100%', aspectRatio: '1 / 1', flexShrink: 0 }}>
+          <div style={{ position: 'relative', width: 200, maxWidth: '100%', aspectRatio: '1 / 1', flexShrink: 0 }}>
             <svg
               viewBox={`0 0 ${SIZE} ${SIZE}`}
               role="img"
