@@ -27,6 +27,7 @@ export default function TrashClient() {
   const [fresh, setFresh] = useState<{ parent: string; kid: string } | null>(null)
   const [kidKey, setKidKey] = useState('')
   const [kidName, setKidName] = useState('')
+  const [picking, setPicking] = useState(false)
 
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
   const link = (k: string) => `${origin}/trash#key=${k}`
@@ -149,6 +150,21 @@ export default function TrashClient() {
           <div style={mono}>{link(fresh.kid)}</div>
           <button className="osrs-btn" style={{ padding: 10, marginTop: 8, width: '100%' }} onClick={() => share(`Trash can — open this on your phone: ${link(fresh.kid)}`, 'Kid link')}>Send kid link</button>
           <button onClick={() => setFresh(null)} style={{ background: 'none', border: 'none', color: 'var(--text-3)', marginTop: 10, cursor: 'pointer' }}>I saved them</button>
+        </div>
+      )}
+
+      {parent && (st.pickupDays.length === 0 || picking) && (
+        <div style={{ ...card, marginTop: 18, borderColor: 'var(--gold)' }}>
+          <b style={{ color: 'var(--gold)' }}>Which day(s) is trash pickup?</b>
+          <p style={{ color: 'var(--text-2)', fontSize: 14, margin: '6px 0 12px' }}>Tap every day your trash gets picked up. You can change this any time in Setup.</p>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {DAYS.map((d, i) => (
+              <button key={d} onClick={() => { setPicking(true); toggleDay(i) }} style={{ padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer', fontSize: 15, background: st.pickupDays.includes(i) ? 'var(--gold)' : 'var(--bg-elevated)', color: st.pickupDays.includes(i) ? '#000' : 'var(--text-1)' }}>{d}</button>
+            ))}
+          </div>
+          {st.pickupDays.length > 0 && (
+            <button className="osrs-btn" style={{ padding: 10, marginTop: 12, width: '100%' }} onClick={() => setPicking(false)}>Done</button>
+          )}
         </div>
       )}
 
