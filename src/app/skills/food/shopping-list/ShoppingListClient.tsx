@@ -75,7 +75,7 @@ const CSS = `
 .ghq-eyebrow { font-family: 'Press Start 2P', monospace; font-size: 8px; color: #d0b074; letter-spacing: .04em; }
 
 /* tabs */
-.ghq-tabs { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; padding: 4px; background: #2a2118; border: 1px solid ${line}; border-radius: 16px; position: sticky; top: 8px; z-index: 6; backdrop-filter: blur(6px); }
+.ghq-tabs { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; padding: 4px; background: #2a2118; border: 1px solid ${line}; border-radius: 16px; position: sticky; top: 68px; z-index: 6; }
 .ghq-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; border-radius: 12px; border: none; background: transparent; color: ${muted}; cursor: pointer; font-size: 12.5px; font-weight: 600; position: relative; transition: background .15s, color .15s; }
 .ghq-tab:hover { color: #f3e8d2; background: rgba(214,174,104,0.08); }
 .ghq-tab[aria-selected="true"] { background: ${gold}; color: #2b1d08; }
@@ -101,7 +101,7 @@ const CSS = `
 .ghq-step span { min-width: 34px; text-align: center; font-weight: 800; font-size: 14px; }
 
 /* plan bar */
-.ghq-plan { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #44362a; border: 1px solid ${gold}; border-radius: 16px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+.ghq-plan { position: sticky; bottom: 12px; z-index: 30; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #44362a; border: 1px solid ${gold}; border-radius: 16px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
 
 /* modal */
 .ghq-veil { position: fixed; inset: 0; background: rgba(24,17,9,0.7); z-index: 100; display: flex; align-items: flex-end; justify-content: center; padding: 0; }
@@ -154,6 +154,25 @@ const CSS = `
 .ghq-tstep button { width: 30px; height: 28px; background: none; border: none; color: ${gold}; font-size: 18px; cursor: pointer; border-radius: 8px; }
 .ghq-tstep button:hover { background: rgba(214,174,104,0.2); }
 .ghq-tstep span { font-size: 12.5px; font-weight: 700; color: #f3e8d2; text-align: center; flex: 1; }
+@media (max-width: 899px) {
+  .ghq-tabs { position: static; }
+  .ghq-plan { position: fixed; left: 12px; right: 12px; bottom: 12px; flex-wrap: nowrap; gap: 8px; padding: 10px 12px; }
+  .ghq-plan .ghq-btn { white-space: nowrap; padding: 8px 12px; }
+  .ghq-plan-spacer { height: 84px; }
+}
+/* calmer: no lifting cards */
+.ghq-rc:hover { transform: none; box-shadow: none; }
+/* pantry chips */
+.ghq-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ghq-chip { display: inline-flex; align-items: center; gap: 2px; border-radius: 999px; border: 1px solid rgba(214,174,104,0.28); background: transparent; color: #eadfc8; font-size: 14px; }
+.ghq-chip.on { background: rgba(214,174,104,0.16); border-color: ${gold}; }
+.ghq-chip > .name { background: none; border: none; color: inherit; font: inherit; padding: 8px 14px; cursor: pointer; border-radius: 999px; min-height: 38px; }
+.ghq-chip > .name:hover { background: rgba(214,174,104,0.12); }
+.ghq-chip.on > .name { padding-right: 6px; font-weight: 600; }
+.ghq-chip .q { display: inline-flex; align-items: center; padding-right: 4px; }
+.ghq-chip .q button { width: 30px; height: 30px; border-radius: 50%; border: none; background: none; color: ${gold}; font-size: 17px; cursor: pointer; }
+.ghq-chip .q button:hover { background: rgba(214,174,104,0.2); }
+.ghq-chip .q span { min-width: 20px; text-align: center; font-size: 13px; font-weight: 700; color: #f3e8d2; }
 @media print { .ghq-tabs, .ghq-actions, .ghq-plan { display: none !important; } }
 `
 
@@ -449,6 +468,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
             </div>
           )}
 
+          {pickedCount > 0 && <div className="ghq-plan-spacer" aria-hidden />}
           {pickedCount > 0 && (
             <div className="ghq-plan">
               <div style={{ flex: '1 1 140px', minWidth: 0 }}>
@@ -470,11 +490,9 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
               <h2 className="ghq-h">Your pantry</h2>
               <p className="ghq-sub">Tell me what you already have and it comes off your shopping list. A plain name (&quot;olive oil&quot;) covers any amount; an amount (&quot;2 cups flour&quot;) only covers that much.</p>
             </div>
-            <div className="ghq-stats">
-              <div className="ghq-stat"><b>{pantry.length}</b><span>entr{pantry.length === 1 ? 'y' : 'ies'} in your pantry</span></div>
-              {pickedCount > 0 && <div className="ghq-stat"><b>{covered.length}</b><span>on your plan already covered</span></div>}
-              {pickedCount > 0 && <div className="ghq-stat"><b>{remaining.length}</b><span>left to buy</span></div>}
-            </div>
+            <p className="ghq-sub" style={{ margin: 0 }}>
+              {pantry.length} in your pantry{pickedCount > 0 ? ` · covering ${covered.length} item${covered.length === 1 ? '' : 's'} on your plan` : ''}
+            </p>
             <form onSubmit={e => { e.preventDefault(); const v = pdraft.trim(); if (v) { setPantry(x => [...x, v]); setPdraft('') } }} style={{ display: 'flex', gap: 8 }}>
               <input value={pdraft} onChange={e => setPdraft(e.target.value)} placeholder="Add something you have: 2 cups flour, soy sauce…" maxLength={120} className="ghq-input" aria-label="Add a pantry item" />
               <button className="ghq-btn primary" type="submit">Add</button>
@@ -484,7 +502,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
           <div className="ghq-panel" style={{ display: 'grid', gap: 20 }}>
             <div>
               <h3 className="ghq-h" style={{ fontSize: 16 }}>Staples</h3>
-              <p className="ghq-sub">Tap what you keep stocked. Use + when you have more than one: at 1 it just means &ldquo;have it&rdquo; (covers any amount), at 2 or more it counts exactly.</p>
+              <p className="ghq-sub">Tap what you keep stocked. Use + if you have more than one. At 1 it means &ldquo;have it&rdquo; (covers any amount); at 2 or more it counts exactly.</p>
             </div>
             {STAPLE_GROUPS.map(g => {
               const have = g.items.filter(([n]) => stapleCount(pantry, n) > 0).length
@@ -498,26 +516,24 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
                       {allOn ? 'Clear all' : 'Select all'}
                     </button>
                   </div>
-                  <div className="ghq-tiles">
-                    {g.items.map(([n, em]) => {
+                  <div className="ghq-chips">
+                    {g.items.map(([n]) => {
                       const c = stapleCount(pantry, n)
                       const on = c > 0
                       return (
-                        <div key={n} className={`ghq-tilewrap${on ? ' on' : ''}`}>
-                          <button type="button" className="ghq-tile" aria-pressed={on}
+                        <span key={n} className={`ghq-chip${on ? ' on' : ''}`}>
+                          <button type="button" className="name" aria-pressed={on}
                             onClick={() => setPantry(p => withStaple(p, n, stapleCount(p, n) ? 0 : 1))}>
-                            <span className="em" aria-hidden>{em}</span>
-                            <span>{n}</span>
-                            <span className="tick" aria-hidden>✓</span>
+                            {on ? '✓ ' : ''}{n}
                           </button>
                           {on && (
-                            <div className="ghq-tstep" role="group" aria-label={`How many ${n}`}>
+                            <span className="q" role="group" aria-label={`How many ${n}`}>
                               <button type="button" aria-label={`Fewer ${n}`} onClick={() => setPantry(p => withStaple(p, n, stapleCount(p, n) - 1))}>−</button>
-                              <span>{c === 1 ? 'have it' : `${c} on hand`}</span>
+                              <span title={c === 1 ? 'Have it (covers any amount)' : `${c} on hand`}>{c}</span>
                               <button type="button" aria-label={`More ${n}`} onClick={() => setPantry(p => withStaple(p, n, stapleCount(p, n) + 1))}>+</button>
-                            </div>
+                            </span>
                           )}
-                        </div>
+                        </span>
                       )
                     })}
                   </div>
@@ -621,7 +637,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
                     <div style={{ fontSize: 11.5, color: dim }}>{i.from.join(' · ')}</div>
                   </div>
                   <a href={store.url(i.name)} target="gp-store" rel="noopener" onClick={e => { e.preventDefault(); openStore(store.url(i.name)) }} className="ghq-btn sm" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }} aria-label={`Find ${i.name} at ${store.label}`}>Find ↗</a>
-                  <button type="button" className="ghq-btn ghost sm" onClick={() => haveIt(i.name)} aria-label={`I already have ${i.name}`}>Have it</button>
+                  <button type="button" className="ghq-btn ghost sm" onClick={() => { haveIt(i.name); setDone(d => { const n = { ...d }; delete n[i.key]; return n }) }} aria-label={`I already have ${i.name}`}>Have it</button>
                 </div>
               ))}
             </section>
