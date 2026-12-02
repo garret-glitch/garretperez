@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AISLE_ORDER, STORES, buildList, fmtQty, itemKey, parseIngredient } from '@/lib/shopping-list'
 
 type Recipe = { id: string; title: string; ingredients: string; instructions: string; category: string }
-type Tab = 'recipes' | 'pantry' | 'list' | 'shop'
+type Tab = 'recipes' | 'pantry' | 'list'
 
 const gold = '#c89b3c'
 const goldSoft = 'rgba(200,155,60,0.14)'
@@ -52,7 +52,7 @@ const CSS = `
 .ghq-eyebrow { font-family: 'Press Start 2P', monospace; font-size: 8px; color: #9a7a30; letter-spacing: .04em; }
 
 /* tabs */
-.ghq-tabs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; padding: 4px; background: #110d09; border: 1px solid ${line}; border-radius: 16px; position: sticky; top: 8px; z-index: 6; backdrop-filter: blur(6px); }
+.ghq-tabs { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; padding: 4px; background: #110d09; border: 1px solid ${line}; border-radius: 16px; position: sticky; top: 8px; z-index: 6; backdrop-filter: blur(6px); }
 .ghq-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; border-radius: 12px; border: none; background: transparent; color: ${muted}; cursor: pointer; font-size: 12.5px; font-weight: 600; position: relative; transition: background .15s, color .15s; }
 .ghq-tab:hover { color: #f0e8d8; background: rgba(200,155,60,0.08); }
 .ghq-tab[aria-selected="true"] { background: ${gold}; color: #1a1000; }
@@ -163,7 +163,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
     const rid = q.get('recipe')
     if (rid && recipes.some(r => r.id === rid)) {
       setPicked(p => ({ ...p, [rid]: p[rid] ?? 1 }))
-      start = q.get('shop') === '1' ? 'shop' : 'list'
+      start = 'list'
       window.history.replaceState(null, '', window.location.pathname)
     }
     setTab(start)
@@ -210,8 +210,6 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   const pct = items.length ? Math.round((gotCount / items.length) * 100) : 0
   const pickedCount = Object.keys(picked).length
   const store = STORES[storeIdx]
-  const queue = grouped.flatMap(g => g.rows).filter(i => !done[i.key])
-  const cur = queue[0]
 
   const catCounts = useMemo(() => {
     const m: Record<string, number> = {}
@@ -285,8 +283,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   const tabs: Array<{ id: Tab; ico: string; label: string; badge?: number }> = [
     { id: 'recipes', ico: '🍽', label: 'Recipes', badge: pickedCount },
     { id: 'pantry', ico: '🥫', label: 'Pantry', badge: pantry.length },
-    { id: 'list', ico: '📝', label: 'List', badge: remaining.length },
-    { id: 'shop', ico: '🛍', label: 'Shop' },
+    { id: 'list', ico: '🛒', label: 'List & Shop', badge: remaining.length },
   ]
   const chip = (name: string, count: number) => (
     <button key={name} type="button" aria-pressed={cat === name} className={`ghq-pill${cat === name ? ' on' : ''}`} onClick={() => setCat(name)}>
@@ -438,15 +435,24 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h2 className="ghq-h">Your list</h2>
-                <p className="ghq-sub">{remaining.length} item{remaining.length === 1 ? '' : 's'} left</p>
+                <p className="ghq-sub">{remaining.length} item{remaining.length === 1 ? '' : 's'} left · tick things off as they go in your cart</p>
               </div>
               <div className="ghq-actions">
-                <button type="button" className="ghq-btn primary" onClick={() => setTab('shop')} disabled={!remaining.length}>🛍 Start shopping</button>
-                <button type="button" className="ghq-btn" onClick={orderOnInstacart} disabled={!remaining.length || ordering}>{ordering ? 'Sending…' : '🛒 Instacart'}</button>
+                <button type="button" className="ghq-btn primary" onClick={orderOnInstacart} disabled={!remaining.length || ordering}>{ordering ? 'Sending…' : '🛒 Instacart'}</button>
                 <button type="button" className="ghq-btn" onClick={share} disabled={!remaining.length}>Share</button>
                 <button type="button" className="ghq-btn" onClick={() => window.print()} disabled={!remaining.length}>Print</button>
                 <button type="button" className="ghq-btn ghost" onClick={clearAll}>Clear</button>
               </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span className="ghq-eyebrow">SHOP AT</span>
+              <div className="ghq-seg" role="group" aria-label="Store">
+                {STORES.map((st, i) => (
+                  <button key={st.label} type="button" aria-pressed={i === storeIdx}
+                    onClick={() => { setStoreIdx(i); try { localStorage.setItem('shop-store', String(i)) } catch {} }}>{st.label}</button>
+                ))}
+              </div>
+              {gotCount > 0 && <button type="button" className="ghq-btn ghost sm" onClick={() => setDone({})}>Undo all checkmarks</button>}
             </div>
             <form onSubmit={e => { e.preventDefault(); addExtra(draft); setDraft('') }} style={{ display: 'flex', gap: 8 }}>
               <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Add anything: 2 lb chicken thighs, paper towels…" maxLength={120} className="ghq-input" aria-label="Add an item to the list" />
@@ -460,6 +466,9 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
               </div>
             )}
             {msg && <p role="alert" style={{ color: '#e0a05f', fontSize: 13, margin: 0 }}>{msg}</p>}
+            {items.length > 0 && remaining.length === 0 && (
+              <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: gold }}>🎉 That&apos;s everything. Open your {store.label} cart and check out.</p>
+            )}
             {covered.length > 0 && <p style={{ color: dim, fontSize: 12.5, margin: 0 }}>✓ Already in your kitchen: {covered.join(', ')}</p>}
           </div>
 
@@ -482,68 +491,12 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
                     <div style={{ fontSize: 15, fontWeight: 600, textDecoration: done[i.key] ? 'line-through' : 'none', opacity: done[i.key] ? 0.45 : 1 }}>{label(i)}</div>
                     <div style={{ fontSize: 11.5, color: dim }}>{i.from.join(' · ')}</div>
                   </div>
+                  <a href={store.url(i.name)} target="_blank" rel="noopener noreferrer" className="ghq-btn sm" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }} aria-label={`Find ${i.name} at ${store.label}`}>Find ↗</a>
                   <button type="button" className="ghq-btn ghost sm" onClick={() => haveIt(i.name)} aria-label={`I already have ${i.name}`}>Have it</button>
                 </div>
               ))}
             </section>
           ))}
-        </div>
-      )}
-
-      {/* ───────────── SHOP ───────────── */}
-      {tab === 'shop' && (
-        <div className="ghq-panel" style={{ display: 'grid', gap: 16, borderColor: 'rgba(200,155,60,0.55)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <div>
-              <h2 className="ghq-h">Shop mode</h2>
-              <p className="ghq-sub">One item at a time, in aisle order.</p>
-            </div>
-            <div className="ghq-seg" role="group" aria-label="Store">
-              {STORES.map((s, i) => (
-                <button key={s.label} type="button" aria-pressed={i === storeIdx}
-                  onClick={() => { setStoreIdx(i); try { localStorage.setItem('shop-store', String(i)) } catch {} }}>{s.label}</button>
-              ))}
-            </div>
-          </div>
-
-          {cur ? (
-            <>
-              <div className="ghq-focus">
-                <div className="ghq-eyebrow" style={{ marginBottom: 12 }}>{cur.aisle.toUpperCase()} · {queue.length} LEFT</div>
-                <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.25, marginBottom: 8 }}>{label(cur)}</div>
-                <div style={{ fontSize: 12.5, color: dim, marginBottom: 18 }}>{cur.from.join(' · ')}</div>
-                <a href={store.url(cur.name)} target="_blank" rel="noopener noreferrer" className="ghq-btn primary"
-                  style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none', fontSize: 16, padding: '14px 24px' }}>
-                  Find in {store.label} ↗
-                </a>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
-                <button type="button" className="ghq-btn" style={{ padding: 14 }} onClick={() => setDone(d => ({ ...d, [cur.key]: true }))}>✓ Added to cart</button>
-                <button type="button" className="ghq-btn" style={{ padding: 14 }} onClick={() => { haveIt(cur.name); setDone(d => ({ ...d, [cur.key]: true })) }}>I have it</button>
-                <button type="button" className="ghq-btn ghost" style={{ padding: 14 }} onClick={() => setDone(d => ({ ...d, [cur.key]: true }))}>Skip</button>
-              </div>
-              {queue.length > 1 && (
-                <div>
-                  <div className="ghq-eyebrow" style={{ marginBottom: 8 }}>UP NEXT</div>
-                  <div style={{ display: 'grid', gap: 4 }}>
-                    {queue.slice(1, 5).map(i => (
-                      <div key={i.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13.5, color: '#d8ccb4', padding: '6px 0', borderBottom: '1px dashed rgba(200,155,60,0.12)' }}>
-                        <span>{label(i)}</span><span style={{ color: dim, fontSize: 12 }}>{i.aisle}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="ghq-focus">
-              <div style={{ fontSize: 34, marginBottom: 6 }}>{items.length ? '🎉' : '🧺'}</div>
-              <p style={{ fontSize: 16, margin: 0 }}>
-                {items.length ? <>That&apos;s everything. Open your {store.label} cart and check out.</> : 'Your list is empty. Plan some meals first.'}
-              </p>
-            </div>
-          )}
-          {gotCount > 0 && <div style={{ textAlign: 'center' }}><button type="button" className="ghq-btn ghost sm" onClick={() => setDone({})}>Undo all checkmarks</button></div>}
         </div>
       )}
 
