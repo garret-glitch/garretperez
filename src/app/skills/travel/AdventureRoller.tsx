@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
-  ADVENTURE_BY_ID, RARITY_META, VIBE_LABELS,
+  ADVENTURE_BY_ID, RARITY_META, VIBE_LABELS, registerCommunityAdventures,
   type Adventure, type Rarity, type Vibe,
 } from '@/lib/adventures'
 import {
@@ -29,6 +29,8 @@ interface Props {
   username?: string
   /** Admins (and super admins) can roll as often as they like. */
   unlimitedRolls?: boolean
+  /** Approved member-submitted adventures (merged into the dice pool). */
+  communityAdventures?: Adventure[]
 }
 
 function RarityBadge({ rarity }: { rarity: Rarity | string }) {
@@ -223,7 +225,9 @@ function downloadIcs(adv: Adventure, date: string, id: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
-export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQuests, username = 'Adventurer', unlimitedRolls = false }: Props) {
+export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQuests, username = 'Adventurer', unlimitedRolls = false, communityAdventures = [] }: Props) {
+  // Idempotent: swaps the approved community adventures into the shared pool before anything reads it.
+  useMemo(() => registerCommunityAdventures(communityAdventures), [communityAdventures])
   // The server's "today" can be stale when an offline-saved copy of the page is opened days later.
   const [today, setToday] = useState(todayProp)
   const [mounted, setMounted] = useState(false)
@@ -574,6 +578,9 @@ export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQ
                   {adv.emoji} {adv.title}
                 </h3>
                 <p className="body-text" style={{ fontSize: 13, color: 'var(--text-2)', margin: '0 0 8px', lineHeight: 1.6 }}>{adv.desc}</p>
+                {adv.community && (
+                  <div className="body-text" style={{ fontSize: 11, color: 'var(--gold)', margin: '0 0 8px' }}>💡 Suggested by {adv.community.by}</div>
+                )}
                 <div className="body-text" style={{ fontSize: 11, color: 'var(--text-3)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                   <span>⏱ {adv.minutes >= 90 ? `${Math.round(adv.minutes / 60)} hr` : `${adv.minutes} min`}</span>
                   <span>💲 {adv.cost === 'free' ? 'Free' : adv.cost}</span>

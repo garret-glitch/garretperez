@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { limitOr429 } from '@/lib/rate-limit'
-import { ADVENTURE_BY_ID } from '@/lib/adventures'
+import { findAdventure } from '@/lib/adventure-community'
 import { centralDateStr, daysBetween } from '@/lib/sun'
 import { serializeQuest as serialize } from '@/lib/adventure-quest'
 
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   let body: { adventureId?: string; plannedFor?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Bad request.' }, { status: 400 }) }
 
-  const adv = body.adventureId ? ADVENTURE_BY_ID[body.adventureId] : undefined
+  const adv = body.adventureId ? await findAdventure(String(body.adventureId), prisma as any) : undefined
   if (!adv) return NextResponse.json({ error: 'Unknown adventure.' }, { status: 400 })
 
   const today = centralDateStr()

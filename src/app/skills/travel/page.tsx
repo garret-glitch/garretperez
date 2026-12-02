@@ -12,10 +12,14 @@ import Link from 'next/link'
 import nextDynamic from 'next/dynamic'
 import AdventureRoller from './AdventureRoller'
 import AdventureWheel from './AdventureWheel'
+import SubmitAdventure from './SubmitAdventure'
+import AdventureSecrets from './AdventureSecrets'
 import { CampProvider, CampCanvas, CampLinks } from './CampsiteHub'
 import { computeStreak } from '@/lib/adventure-roll'
 import { centralDateStr } from '@/lib/sun'
 import { serializeQuest, type QuestDTO } from '@/lib/adventure-quest'
+import { loadApprovedAdventures } from '@/lib/adventure-community'
+import { registerCommunityAdventures, type Adventure } from '@/lib/adventures'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,6 +44,13 @@ export default async function TravelPage() {
   }> = []
 
   let initialQuests: QuestDTO[] = []
+  let communityAdventures: Adventure[] = []
+
+  // Approved member suggestions — separate from the main query so a missing table never blanks the page.
+  try {
+    communityAdventures = await loadApprovedAdventures(prisma as any)
+  } catch {}
+  registerCommunityAdventures(communityAdventures)
 
   try {
     const [communityData, postRows, pinRows, questRows] = await Promise.all([
@@ -118,10 +129,14 @@ export default async function TravelPage() {
         initialQuests={initialQuests}
         username={session?.user?.name ?? undefined}
         unlimitedRolls={session?.user?.role === 'ADMIN'}
+        communityAdventures={communityAdventures}
       />
 
       {/* ── SPIN THE WHEEL (with a 1% mystery destination) ── */}
       <AdventureWheel today={centralDateStr()} isLoggedIn={!!session?.user} />
+
+      {/* ── SUGGEST AN ADVENTURE (members → admin review → dice pool) ── */}
+      <SubmitAdventure isLoggedIn={!!session?.user} isAdmin={session?.user?.role === 'ADMIN'} />
 
       {/* ── WORLD MAP ── */}
       <div id="adv-map" style={{ scrollMarginTop: 70 }}>
@@ -277,6 +292,9 @@ export default async function TravelPage() {
           </div>
         )}
       </div>
+
+      {/* Wandering critter + hidden easter eggs */}
+      <AdventureSecrets isLoggedIn={!!session?.user} />
     </div>
   )
 }

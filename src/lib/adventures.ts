@@ -36,6 +36,8 @@ export interface Adventure {
   /** Mystery destinations never appear in the dice roll — they only come from the wheel's 1% sliver.
    *  The hint is all you see until you accept; the title/desc are the reveal. */
   mystery?: { hint: string }
+  /** Submitted by a member and approved by an admin. Merged in at request time (see registerCommunityAdventures). */
+  community?: { by: string }
 }
 
 export const RARITY_META: Record<Rarity, { label: string; color: string; glow: string }> = {
@@ -255,3 +257,18 @@ export const MYSTERY_ADVENTURES = ADVENTURES.filter(a => a.mystery)
 export const ADVENTURE_BY_ID: Record<string, Adventure> = Object.fromEntries(
   ADVENTURES.map(a => [a.id, a]),
 )
+
+/**
+ * Swap the approved member-submitted adventures into the pool (replacing any from a previous call).
+ * Idempotent, so it is safe to call during render on both the server and the client.
+ */
+export function registerCommunityAdventures(list: Adventure[]) {
+  for (let i = ADVENTURES.length - 1; i >= 0; i--) {
+    if (ADVENTURES[i].community) { delete ADVENTURE_BY_ID[ADVENTURES[i].id]; ADVENTURES.splice(i, 1) }
+  }
+  for (const a of list) {
+    if (ADVENTURE_BY_ID[a.id]) continue // never shadow a built-in
+    ADVENTURES.push(a)
+    ADVENTURE_BY_ID[a.id] = a
+  }
+}

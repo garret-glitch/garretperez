@@ -3,7 +3,7 @@ import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { limitOr429 } from '@/lib/rate-limit'
 import { awardXp } from '@/lib/award-xp'
-import { ADVENTURE_BY_ID } from '@/lib/adventures'
+import { findAdventure } from '@/lib/adventure-community'
 import { centralDateStr } from '@/lib/sun'
 import { serializeQuest as serialize } from '@/lib/adventure-quest'
 
@@ -24,7 +24,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!quest || quest.userId !== userId) return NextResponse.json({ error: 'Quest not found.' }, { status: 404 })
   if (quest.status !== 'PLANNED') return NextResponse.json({ error: 'This quest is already finished.' }, { status: 400 })
 
-  const adv = ADVENTURE_BY_ID[quest.adventureId]
+  const adv = await findAdventure(quest.adventureId, db)
   if (!adv) return NextResponse.json({ error: 'Unknown adventure.' }, { status: 400 })
 
   const today = centralDateStr()

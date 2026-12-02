@@ -16,6 +16,7 @@ export const XP_DEFAULTS = {
   TIME_SPENT:     10,
   UPVOTE_GIVEN:    5,
   ADVENTURE_COMPLETE: 30,
+  ADVENTURE_CREATURE: 5,
 } as const
 
 export type XpEventType = keyof typeof XP_DEFAULTS
@@ -38,6 +39,7 @@ export const XP_LABELS: Record<XpEventType, string> = {
   TIME_SPENT:     '5 Min on Site',
   UPVOTE_GIVEN:   'Give an Upvote',
   ADVENTURE_COMPLETE: 'Complete an Adventure Quest',
+  ADVENTURE_CREATURE: 'Catch the Adventure Page Critter',
 }
 
 // Per-day COUNT limits for high-frequency events (undefined = no count limit)
@@ -45,6 +47,7 @@ export const XP_COUNT_LIMITS: Partial<Record<XpEventType, number>> = {
   POST_VIEW:     20,
   MINIGAME_PLAY:  3,
   ADVENTURE_COMPLETE: 3,
+  ADVENTURE_CREATURE: 3,
 }
 
 // These events use (type + key) uniqueness per day — once per unique key

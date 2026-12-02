@@ -40,6 +40,7 @@ model User {
   bossRuns            BossRun[]
   xpEvents            XpEvent[]
   adventureQuests     AdventureQuest[]
+  adventureSubmissions AdventureSubmission[]
   plants              Plant[]
   wineIdentifications WineIdentification[]
   wineFavorites       WineFavorite[]
@@ -451,6 +452,27 @@ model AdventureQuest {
 
   @@index([userId, status])
   @@index([userId, completedDay])
+}
+
+model AdventureSubmission {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  emoji       String   @default("🧭")
+  desc        String   @db.Text
+  band        String   @default("half") // micro | half | full
+  cost        String   @default("free") // free | $ | $$ | $$$
+  vibes       String   @default("[]") // JSON array of Vibe
+  modes       String   @default("[]") // JSON array of date | kid
+  driveMin    Int?
+  indoor      Boolean  @default(false)
+  rarity      String   @default("common") // set by the admin on approval
+  status      String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([userId])
 }
 
 model TravelPin {

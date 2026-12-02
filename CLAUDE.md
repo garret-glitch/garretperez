@@ -445,6 +445,9 @@ Static content lives in code, only user quest state is in the DB (`AdventureQues
 - **Offline mode** is opt-in per signed-in user: `public/adv-sw.js` caches only `/skills/travel` (navigations) and `/_next/static/`, only after the user turns it on; `offline.ts` also keeps a localStorage quest snapshot. A **logged-out visit purges** the cache + unregisters the worker (shared-device privacy). Accept/complete/cancel need a connection; rolling, wheel, pack lists and calendar export work offline.
 - Fishing page: `fishing/conditions/GearUp.tsx` (links + saved checklist) sits in the middle of the forecast card; its jump links target `#fishing-spots`, `#tackle-box`, `#catch-log` and hide themselves when a target section is hidden.
 
+- **Member-submitted adventures:** `AdventureSubmission` table (PENDING → APPROVED/REJECTED, admin sets rarity). Approved rows become `community-<id>` adventures: `registerCommunityAdventures()` (in `adventures.ts`, idempotent) merges them into `ADVENTURES`/`ADVENTURE_BY_ID` on the server in `page.tsx` and on the client in `AdventureRoller`; the quest API routes resolve ids with `findAdventure()` (`adventure-community.ts`) so they work too. `SubmitAdventure.tsx` is the form + admin review queue; API under `/api/adventure/submission`.
+- **`AdventureSecrets.tsx`:** the wandering pixel critter (catch → `POST /api/adventure/creature` → `ADVENTURE_CREATURE` XP, 3/day cap in `XP_COUNT_LIMITS`) and six easter eggs (Konami, typed words `smores`/`bigfoot`/`nat20`, night owl 12–5 AM Central, 5 critters caught) tracked in localStorage `adv-secrets`. Keyboard secrets ignore typing in inputs.
+
 ## Common tasks
 
 **Run locally:**
