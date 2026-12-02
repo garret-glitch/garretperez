@@ -159,7 +159,25 @@ const CSS = `
   .ghq-plan { position: fixed; left: 12px; right: 12px; bottom: 12px; flex-wrap: nowrap; gap: 8px; padding: 10px 12px; }
   .ghq-plan .ghq-btn { white-space: nowrap; padding: 8px 12px; }
   .ghq-plan-spacer { height: 84px; }
+  .ghq-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ghq-actions .ghq-btn { min-height: 46px; }
+  .ghq-actions .ghq-btn.primary { grid-column: 1 / -1; min-height: 54px; font-size: 16px; }
+  .ghq-row { flex-wrap: wrap; row-gap: 8px; }
+  .ghq-row .ghq-btn.sm { min-height: 40px; padding: 8px 14px; font-size: 13px; }
+  .ghq-seg button { padding: 10px 14px; }
 }
+/* shop mode: one item at a time, big thumb buttons */
+.ghq-shop { position: fixed; inset: 0; z-index: 120; background: #1b150d; display: flex; flex-direction: column; color: #f3e8d2; overscroll-behavior: contain; }
+.ghq-shop-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); border-bottom: 1px solid rgba(214,174,104,0.18); }
+.ghq-shop-stores { padding: 10px 14px 12px; } .ghq-shop-stores .ghq-seg { display: flex; flex-wrap: nowrap; width: 100%; } .ghq-shop-stores .ghq-seg button { flex: 1; padding: 10px 4px; }
+.ghq-shop-bar { height: 5px; background: rgba(214,174,104,0.15); }
+.ghq-shop-bar > div { height: 100%; background: ${gold}; transition: width .25s; }
+.ghq-shop-main { flex: 1; overflow-y: auto; padding: 22px 16px; display: flex; flex-direction: column; gap: 14px; justify-content: center; max-width: 560px; width: 100%; margin: 0 auto; }
+.ghq-big { width: 100%; min-height: 60px; border-radius: 16px; font-size: 18px; font-weight: 800; border: 1px solid rgba(214,174,104,0.45); background: rgba(214,174,104,0.1); color: ${gold}; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.ghq-big.primary { background: linear-gradient(180deg, #e2bd78, #c99c4e); color: #2b1d08; border-color: transparent; }
+.ghq-big.glow { box-shadow: 0 0 0 3px rgba(214,174,104,0.35); }
+.ghq-big.half { font-size: 15px; min-height: 52px; font-weight: 700; }
+.ghq-shop-foot { display: flex; gap: 10px; justify-content: space-between; padding: 10px 14px; padding-bottom: max(10px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(214,174,104,0.18); }
 /* calmer: no lifting cards */
 .ghq-rc:hover { transform: none; box-shadow: none; }
 /* pantry chips */
@@ -190,6 +208,10 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   const [storeIdx, setStoreIdx] = useState(0)
   const [ordering, setOrdering] = useState(false)
   const [msg, setMsg] = useState('')
+  const [shopOn, setShopOn] = useState(false)
+  const [skipped, setSkipped] = useState<string[]>([])
+  const [lastDone, setLastDone] = useState<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
   const [viewId, setViewId] = useState<string | null>(null)             // recipe open in the detail sheet (click only)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [focusId, setFocusId] = useState<string | null>(null)           // recipe to scroll to + flash (Surprise me)
@@ -286,6 +308,20 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   const gotCount = items.length - remaining.length
   const pct = items.length ? Math.round((gotCount / items.length) * 100) : 0
   const pickedCount = Object.keys(picked).length
+  const shopQueue = useMemo(() => {
+    const live = new Set(remaining.map(i => i.key))
+    const sk = skipped.filter(k => live.has(k))
+    return [...remaining.filter(i => !sk.includes(i.key)), ...sk.map(k => remaining.find(i => i.key === k)!)]
+  }, [remaining, skipped])
+  const cur = shopQueue[0]
+  useEffect(() => {
+    if (!shopOn) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShopOn(false) }
+    window.addEventListener('keydown', onKey)
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey) }
+  }, [shopOn])
   const store = STORES[storeIdx]
 
   const catCounts = useMemo(() => {
@@ -595,7 +631,8 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
                 <p className="ghq-sub">{remaining.length} item{remaining.length === 1 ? '' : 's'} left · tick things off as they go in your cart. Stores open in one side window that gets reused.</p>
               </div>
               <div className="ghq-actions">
-                <button type="button" className="ghq-btn primary" onClick={orderOnInstacart} disabled={!remaining.length || ordering}>{ordering ? 'Sending…' : '🛒 Instacart'}</button>
+                <button type="button" className="ghq-btn primary" onClick={() => { setSkipped([]); setOpened(null); setLastDone(null); setShopOn(true) }} disabled={!remaining.length}>🛍 Shop mode: one item at a time</button>
+                <button type="button" className="ghq-btn" onClick={orderOnInstacart} disabled={!remaining.length || ordering}>{ordering ? 'Sending…' : '🛒 Instacart'}</button>
                 <button type="button" className="ghq-btn" onClick={share} disabled={!remaining.length}>Share</button>
                 <button type="button" className="ghq-btn" onClick={() => window.print()} disabled={!remaining.length}>Print</button>
                 <button type="button" className="ghq-btn ghost" onClick={clearAll}>Clear</button>
@@ -682,6 +719,57 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
               })}
             </section>
           )}
+        </div>
+      )}
+
+      {shopOn && (
+        <div className="ghq-shop" role="dialog" aria-modal="true" aria-label="Shop mode">
+          <div className="ghq-shop-top">
+            <button type="button" className="ghq-btn" onClick={() => setShopOn(false)} aria-label="Close shop mode">✕ Close</button>
+            <div style={{ flex: 1, textAlign: 'right', fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap' }}>Item {Math.min(gotCount + 1, items.length)} of {items.length}</div>
+          </div>
+          <div className="ghq-shop-stores">
+            <div className="ghq-seg" role="group" aria-label="Store">
+              {STORES.map((st, i) => (
+                <button key={st.label} type="button" aria-pressed={i === storeIdx}
+                  onClick={() => { setStoreIdx(i); try { localStorage.setItem('shop-store', String(i)) } catch {} }}>{st.label === 'H-E-B' ? 'HEB' : st.label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="ghq-shop-bar"><div style={{ width: pct + '%' }} /></div>
+          {cur ? (
+            <div className="ghq-shop-main">
+              <div className="ghq-eyebrow">{cur.aisle.toUpperCase()}</div>
+              <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{label(cur)}</div>
+              <div style={{ fontSize: 13, color: dim }}>For: {cur.from.join(' · ')}</div>
+              <a href={store.url(cur.name)} target="gp-store" rel="noopener" className="ghq-big primary"
+                onClick={e => { e.preventDefault(); openStore(store.url(cur.name)); setOpened(cur.key) }}>
+                Find at {store.label} ↗
+              </a>
+              <p style={{ margin: 0, fontSize: 12.5, color: dim, textAlign: 'center' }}>
+                {opened === cur.key ? 'Add it to your cart in the store tab, then come back here and tap the gold button.' : 'The store opens in one tab that gets reused. Come back here when it is in your cart.'}
+              </p>
+              <button type="button" className={`ghq-big${opened === cur.key ? ' primary glow' : ''}`}
+                onClick={() => { setDone(d => ({ ...d, [cur.key]: true })); setLastDone(cur.key); setOpened(null) }}>
+                ✓ Added to cart. Next
+              </button>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button type="button" className="ghq-big half" onClick={() => { haveIt(cur.name); setOpened(null) }}>I have it</button>
+                <button type="button" className="ghq-big half" onClick={() => { setSkipped(s => [...s.filter(k => k !== cur.key), cur.key]); setOpened(null) }}>Skip for now</button>
+              </div>
+            </div>
+          ) : (
+            <div className="ghq-shop-main" style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: 44 }}>🎉</div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>That&apos;s everything!</div>
+              <p style={{ margin: 0, color: muted, fontSize: 14 }}>Open your {store.label} cart and check out.</p>
+              <button type="button" className="ghq-big primary" onClick={() => setShopOn(false)}>Back to my list</button>
+            </div>
+          )}
+          <div className="ghq-shop-foot">
+            <button type="button" className="ghq-btn" disabled={!lastDone} onClick={() => { if (lastDone) { setDone(d => { const n = { ...d }; delete n[lastDone]; return n }); setLastDone(null) } }}>↶ Undo last</button>
+            <span style={{ alignSelf: 'center', fontSize: 12.5, color: dim }}>{remaining.length} left</span>
+          </div>
         </div>
       )}
 
