@@ -25,6 +25,24 @@ function usaPinToWorldPct(x: number, y: number): { x: number; y: number } | null
   }
 }
 
+// World view: pins are STORED as a % of the original 800×240 canvas (where the globe only filled the middle
+// ~half). The world map now renders cropped to just the globe, so stored coords are converted to/from the
+// visible crop here. USA-view pins are untouched.
+const WORLD_CROP = { x0: 180, y0: 15, w: 440, h: 210 }
+const clampPct = (n: number) => Math.max(1, Math.min(99, n))
+function worldToView(p: { x: number; y: number }) {
+  return {
+    x: clampPct((((p.x / 100) * 800 - WORLD_CROP.x0) / WORLD_CROP.w) * 100),
+    y: clampPct((((p.y / 100) * 240 - WORLD_CROP.y0) / WORLD_CROP.h) * 100),
+  }
+}
+function viewToWorld(p: { x: number; y: number }) {
+  return {
+    x: clampPct(((p.x / 100 * WORLD_CROP.w + WORLD_CROP.x0) / 800) * 100),
+    y: clampPct(((p.y / 100 * WORLD_CROP.h + WORLD_CROP.y0) / 240) * 100),
+  }
+}
+
 const TRAVEL_EMOJIS = [
   '📍','✈️','🏖️','🏔️','🗼','🏯',
   '🌴','🌊','🏝️','🌋','🏛️','🎡',
@@ -108,11 +126,14 @@ export default function TravelMapClient({ initialPins, isLoggedIn, userId }: Pro
   function getMapPct(clientX: number, clientY: number) {
     const rect = mapRef.current?.getBoundingClientRect()
     if (!rect) return null
-    return {
+    const view = {
       x: Math.max(1, Math.min(99, ((clientX - rect.left) / rect.width) * 100)),
       y: Math.max(1, Math.min(99, ((clientY - rect.top) / rect.height) * 100)),
     }
+    // Always hand back the stored coordinate system (world pins are saved against the original canvas).
+    return mapView === 'world' ? viewToWorld(view) : view
   }
+  const toView = (p: { x: number; y: number }) => (mapView === 'world' ? worldToView(p) : p)
 
   function handleMapClick(e: React.MouseEvent<SVGSVGElement>) {
     if (!isLoggedIn) return
@@ -309,7 +330,7 @@ export default function TravelMapClient({ initialPins, isLoggedIn, userId }: Pro
             width: '100%',
             ...(isFullscreen
               ? { height: '100%' }
-              : { paddingBottom: mapView === 'world' ? '30%' : '44%' }),
+              : { paddingBottom: mapView === 'world' ? `${(WORLD_CROP.h / WORLD_CROP.w) * 100}%` : '44%' }),
             opacity: transitioning ? 0 : 1,
             transition: 'opacity 0.16s ease',
           }}>
@@ -318,18 +339,18 @@ export default function TravelMapClient({ initialPins, isLoggedIn, userId }: Pro
 
               {mapView === 'world' ? (
                 <ComposableMap
-                  width={800} height={240}
+                  width={WORLD_CROP.w} height={WORLD_CROP.h}
                   projection="geoEqualEarth"
                   projectionConfig={{ scale: 77 }}
                   style={{ width: '100%', height: '100%', display: 'block' }}
                   onClick={handleMapClick}
                 >
-                  <rect width={800} height={240} fill="#05050e" />
-                  {[60, 120, 180].map(y => (
-                    <line key={y} x1={0} y1={y} x2={800} y2={y} stroke="rgba(200,155,60,0.04)" strokeWidth={1} />
+                  <rect width={WORLD_CROP.w} height={WORLD_CROP.h} fill="#05050e" />
+                  {[52, 105, 158].map(y => (
+                    <line key={y} x1={0} y1={y} x2={WORLD_CROP.w} y2={y} stroke="rgba(200,155,60,0.05)" strokeWidth={0.6} />
                   ))}
-                  {[100,200,300,400,500,600,700].map(x => (
-                    <line key={x} x1={x} y1={0} x2={x} y2={240} stroke="rgba(200,155,60,0.04)" strokeWidth={1} />
+                  {[88, 176, 264, 352].map(x => (
+                    <line key={x} x1={x} y1={0} x2={x} y2={WORLD_CROP.h} stroke="rgba(200,155,60,0.05)" strokeWidth={0.6} />
                   ))}
                   <Geographies geography={WORLD_GEO}>
                     {({ geographies }: { geographies: GeoType[] }) =>
@@ -387,8 +408,9 @@ export default function TravelMapClient({ initialPins, isLoggedIn, userId }: Pro
               {displayPins.map(({ pin, x, y, converted }) => {
                 const isDragging = draggingId === pin.id
                 // Converted USA pins shown on the world map use their projected position (no drag).
-                const dispX = isDragging && dragPos ? dragPos.x : x
-                const dispY = isDragging && dragPos ? dragPos.y : y
+                const shown = toView(isDragging && dragPos ? dragPos : { x, y })
+                const dispX = shown.x
+                const dispY = shown.y
                 const isOwner = !!(userId && pin.userId === userId)
                 const canDrag = isOwner && !converted
                 return (
@@ -441,7 +463,7 @@ export default function TravelMapClient({ initialPins, isLoggedIn, userId }: Pro
 
               {/* New-pin preview */}
               {pendingPos && mode === 'adding' && (
-                <div style={{ position: 'absolute', left: `${pendingPos.x}%`, top: `${pendingPos.y}%`, transform: 'translate(-50%,-112%)', zIndex: 20, pointerEvents: 'none', fontSize: 20, filter: 'drop-shadow(0 0 8px rgba(200,155,60,0.9))' }}>
+                <div style={{ position: 'absolute', left: `${toView(pendingPos).x}%`, top: `${toView(pendingPos).y}%`, transform: 'translate(-50%,-112%)', zIndex: 20, pointerEvents: 'none', fontSize: 20, filter: 'drop-shadow(0 0 8px rgba(200,155,60,0.9))' }}>
                   {form.emoji}
                 </div>
               )}
