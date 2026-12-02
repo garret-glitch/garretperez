@@ -1,21 +1,16 @@
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AISLE_ORDER, STORES, buildList, fmtQty, itemKey, parseIngredient } from '@/lib/shopping-list'
 
 type Recipe = { id: string; title: string; ingredients: string; instructions: string; category: string }
 type Tab = 'recipes' | 'pantry' | 'list' | 'shop'
 
 const gold = '#c89b3c'
-const card: React.CSSProperties = { background: '#16120e', border: '1px solid rgba(200,155,60,0.24)', borderRadius: 10, padding: 16 }
-const btn: React.CSSProperties = {
-  background: 'rgba(200,155,60,0.1)', border: '1px solid rgba(200,155,60,0.4)', color: gold,
-  borderRadius: 6, padding: '8px 12px', fontSize: 13, cursor: 'pointer', fontFamily: 'Inter, sans-serif',
-}
-const primary: React.CSSProperties = { ...btn, background: gold, color: '#0a0600', fontWeight: 700, border: `1px solid ${gold}` }
-const field: React.CSSProperties = {
-  flex: 1, minWidth: 0, background: '#0e0a08', border: '1px solid rgba(200,155,60,0.3)', borderRadius: 6,
-  color: '#f0e8d8', padding: '10px 12px', fontSize: 16, fontFamily: 'Inter, sans-serif',
-}
+const goldSoft = 'rgba(200,155,60,0.14)'
+const line = 'rgba(200,155,60,0.22)'
+const muted = '#b8986c'
+const dim = '#8a6e48'
+const PAGE_SIZE = 36
 
 const STAPLES = ['salt', 'black pepper', 'olive oil', 'vegetable oil', 'butter', 'flour', 'sugar', 'brown sugar', 'garlic', 'onion',
   'rice', 'eggs', 'milk', 'baking powder', 'baking soda', 'vanilla extract', 'soy sauce', 'chicken broth', 'garlic powder',
@@ -29,6 +24,92 @@ function lines(ing: string): string[] {
   try { const j = JSON.parse(ing); if (Array.isArray(j)) return j.map(String) } catch {}
   return ing.split('\n').filter(Boolean)
 }
+
+// Everything visual lives here so hover/focus states can be real CSS (no JS hover state).
+const CSS = `
+.ghq { display: grid; gap: 16px; font-family: Inter, sans-serif; color: #f0e8d8; }
+.ghq * { box-sizing: border-box; }
+.ghq button { font-family: inherit; }
+.ghq-btn { background: rgba(200,155,60,0.08); border: 1px solid rgba(200,155,60,0.35); color: ${gold}; border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, transform .1s; min-height: 40px; }
+.ghq-btn:hover:not(:disabled) { background: rgba(200,155,60,0.18); }
+.ghq-btn:active:not(:disabled) { transform: scale(0.98); }
+.ghq-btn:disabled { opacity: .45; cursor: default; }
+.ghq-btn.primary { background: linear-gradient(180deg, #d9a94a, #b88a2e); color: #1a1000; border-color: #d9a94a; }
+.ghq-btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #e6b95a, #c49535); }
+.ghq-btn.danger { color: #e07a5f; border-color: rgba(224,122,95,0.5); background: rgba(224,122,95,0.06); }
+.ghq-btn.ghost { background: transparent; border-color: transparent; color: ${muted}; font-weight: 500; }
+.ghq-btn.ghost:hover:not(:disabled) { color: ${gold}; background: rgba(200,155,60,0.08); }
+.ghq-btn.sm { padding: 6px 10px; font-size: 12px; min-height: 32px; border-radius: 8px; }
+.ghq-pill { display: inline-flex; align-items: center; gap: 6px; background: rgba(200,155,60,0.08); border: 1px solid rgba(200,155,60,0.3); color: #e4cf9f; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; transition: background .15s; }
+.ghq-pill:hover { background: rgba(200,155,60,0.18); }
+.ghq-pill.on { background: ${gold}; border-color: ${gold}; color: #1a1000; font-weight: 700; }
+.ghq-pill small { opacity: .7; font-size: 11px; }
+.ghq-input { flex: 1; min-width: 0; background: #0e0a08; border: 1px solid rgba(200,155,60,0.3); border-radius: 12px; color: #f0e8d8; padding: 12px 14px; font-size: 16px; outline: none; font-family: inherit; }
+.ghq-input:focus { border-color: ${gold}; box-shadow: 0 0 0 3px rgba(200,155,60,0.18); }
+.ghq-panel { background: linear-gradient(180deg, #1a150f, #14100c); border: 1px solid ${line}; border-radius: 18px; padding: 20px; }
+.ghq-h { font-size: 19px; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
+.ghq-sub { color: ${muted}; font-size: 13.5px; margin: 4px 0 0; line-height: 1.55; }
+.ghq-eyebrow { font-family: 'Press Start 2P', monospace; font-size: 8px; color: #9a7a30; letter-spacing: .04em; }
+
+/* tabs */
+.ghq-tabs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; padding: 4px; background: #110d09; border: 1px solid ${line}; border-radius: 16px; position: sticky; top: 8px; z-index: 6; backdrop-filter: blur(6px); }
+.ghq-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; border-radius: 12px; border: none; background: transparent; color: ${muted}; cursor: pointer; font-size: 12.5px; font-weight: 600; position: relative; transition: background .15s, color .15s; }
+.ghq-tab:hover { color: #f0e8d8; background: rgba(200,155,60,0.08); }
+.ghq-tab[aria-selected="true"] { background: ${gold}; color: #1a1000; }
+.ghq-tab .ico { font-size: 18px; line-height: 1; }
+.ghq-tab .badge { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e07a5f; color: #fff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.ghq-tab[aria-selected="true"] .badge { background: #1a1000; color: ${gold}; }
+
+/* recipe cards */
+.ghq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.ghq-rc { background: #17120d; border: 1px solid ${line}; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.ghq-rc:hover { border-color: rgba(200,155,60,0.5); transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,0.35); }
+.ghq-rc.on { border-color: ${gold}; background: linear-gradient(180deg, rgba(200,155,60,0.16), #17120d 70%); }
+.ghq-rc.flash { animation: ghq-flash 2.2s ease-out; }
+@keyframes ghq-flash { 0%, 60% { box-shadow: 0 0 0 3px ${gold}; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.ghq-rc-main { text-align: left; background: none; border: none; color: inherit; cursor: pointer; padding: 14px 14px 10px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.ghq-rc-title { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.ghq-rc-meta { font-size: 12px; color: ${dim}; }
+.ghq-tag { align-self: flex-start; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #d9a94a; background: rgba(200,155,60,0.12); border-radius: 6px; padding: 3px 7px; }
+.ghq-rc-foot { display: flex; align-items: center; gap: 8px; padding: 0 12px 12px; }
+.ghq-step { display: inline-flex; align-items: center; background: #0e0a08; border: 1px solid rgba(200,155,60,0.35); border-radius: 10px; overflow: hidden; }
+.ghq-step button { width: 36px; height: 36px; background: none; border: none; color: ${gold}; font-size: 18px; cursor: pointer; }
+.ghq-step button:hover { background: rgba(200,155,60,0.15); }
+.ghq-step span { min-width: 34px; text-align: center; font-weight: 800; font-size: 14px; }
+
+/* plan bar */
+.ghq-plan { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #1f1810; border: 1px solid ${gold}; border-radius: 16px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+
+/* modal */
+.ghq-veil { position: fixed; inset: 0; background: rgba(5,3,0,0.74); z-index: 100; display: flex; align-items: flex-end; justify-content: center; padding: 0; }
+.ghq-modal { background: #18130d; border: 1px solid ${line}; border-radius: 22px 22px 0 0; width: 100%; max-width: 680px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 -10px 50px rgba(0,0,0,0.6); }
+@media (min-width: 700px) { .ghq-veil { align-items: center; padding: 24px; } .ghq-modal { border-radius: 22px; max-height: 88vh; } }
+.ghq-modal-head { display: flex; gap: 12px; align-items: flex-start; padding: 18px 20px 12px; border-bottom: 1px solid rgba(200,155,60,0.14); }
+.ghq-modal-body { padding: 16px 20px; overflow-y: auto; display: grid; gap: 18px; }
+.ghq-modal-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 20px 16px; border-top: 1px solid rgba(200,155,60,0.14); }
+.ghq-ing { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px 18px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.ghq-ing li { padding: 7px 0 7px 18px; position: relative; border-bottom: 1px dashed rgba(200,155,60,0.12); }
+.ghq-ing li::before { content: ''; position: absolute; left: 2px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: ${gold}; }
+.ghq-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ghq-steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 12px; font-size: 14.5px; line-height: 1.6; color: #e4dac4; }
+.ghq-steps li::before { content: counter(s); width: 30px; height: 30px; border-radius: 50%; background: ${goldSoft}; border: 1px solid rgba(200,155,60,0.5); color: ${gold}; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+
+/* list + shop */
+.ghq-aisle { background: #17120d; border: 1px solid ${line}; border-radius: 16px; overflow: hidden; }
+.ghq-aisle-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: rgba(200,155,60,0.08); border-bottom: 1px solid rgba(200,155,60,0.14); }
+.ghq-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 54px; border-bottom: 1px solid rgba(200,155,60,0.08); }
+.ghq-row:last-child { border-bottom: none; }
+.ghq-row input[type=checkbox] { width: 24px; height: 24px; accent-color: ${gold}; flex-shrink: 0; cursor: pointer; }
+.ghq-bar { height: 8px; border-radius: 4px; background: rgba(200,155,60,0.15); overflow: hidden; }
+.ghq-bar > div { height: 100%; background: linear-gradient(90deg, #b88a2e, #e6b95a); transition: width .25s; }
+.ghq-focus { text-align: center; padding: 26px 16px; background: radial-gradient(circle at 50% 0%, rgba(200,155,60,0.16), transparent 70%); border-radius: 16px; border: 1px solid ${line}; }
+.ghq-seg { display: inline-flex; gap: 4px; padding: 4px; background: #0e0a08; border: 1px solid ${line}; border-radius: 12px; flex-wrap: wrap; }
+.ghq-seg button { border: none; background: transparent; color: ${muted}; padding: 7px 12px; border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.ghq-seg button:hover { color: #f0e8d8; }
+.ghq-seg button[aria-pressed="true"] { background: ${gold}; color: #1a1000; }
+.ghq-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media print { .ghq-tabs, .ghq-actions, .ghq-plan { display: none !important; } }
+`
 
 export default function ShoppingListClient({ recipes, categories, isAdmin }: { recipes: Recipe[]; categories: string[]; isAdmin: boolean }) {
   const [tab, setTab] = useState<Tab>('recipes')
@@ -44,15 +125,28 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   const [storeIdx, setStoreIdx] = useState(0)
   const [ordering, setOrdering] = useState(false)
   const [msg, setMsg] = useState('')
-  const [pinned, setPinned] = useState<Record<string, boolean>>({})   // recipes opened by click (stay open)
-  const [hoverId, setHoverId] = useState<string | null>(null)           // recipe being hovered (opens temporarily)
-  const [focusId, setFocusId] = useState<string | null>(null)   // recipe to scroll to + highlight (Surprise me)
+  const [viewId, setViewId] = useState<string | null>(null)             // recipe open in the detail sheet (click only)
+  const [limit, setLimit] = useState(PAGE_SIZE)
+  const [focusId, setFocusId] = useState<string | null>(null)           // recipe to scroll to + flash (Surprise me)
+  const closeRef = useRef<HTMLButtonElement>(null)
+
   useEffect(() => {
     if (!focusId) return
-    document.getElementById(`row-${focusId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    document.getElementById(`card-${focusId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     const t = setTimeout(() => setFocusId(null), 2500)
     return () => clearTimeout(t)
   }, [focusId])
+
+  // recipe sheet: Esc closes, page behind doesn't scroll, focus moves in
+  useEffect(() => {
+    if (!viewId) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setViewId(null) }
+    window.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeRef.current?.focus()
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+  }, [viewId])
 
   useEffect(() => {
     let start: Tab = 'recipes'
@@ -129,12 +223,13 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
     return recipes.filter(r => (cat === 'All' || r.category === cat)
       && (picked[r.id] || terms.every(t => `${r.title} ${r.ingredients}`.toLowerCase().includes(t))))
   }, [recipes, search, cat, picked])
+  useEffect(() => { setLimit(PAGE_SIZE) }, [search, cat])
 
   const surprise = () => {
     const pool = recipes.filter(r => !picked[r.id] && (cat === 'All' || r.category === cat))
     const pick = [...pool].sort(() => Math.random() - 0.5).slice(0, 5)
     setPicked(p => { const n = { ...p }; pick.forEach(r => { n[r.id] = 1 }); return n })
-    if (pick[0]) { setSearch(''); setFocusId(pick[0].id) }
+    if (pick[0]) { setSearch(''); setLimit(l => Math.max(l, recipes.length)); setFocusId(pick[0].id) }
   }
   const deletePicked = async () => {
     const ids = Object.keys(picked)
@@ -142,6 +237,12 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
     const res = await fetch('/api/recipes', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) })
     if (res.ok) { setPicked({}); setDone({}); window.location.reload() } else setMsg('Could not delete recipes.')
   }
+  const addRecipe = (id: string) => setPicked(p => ({ ...p, [id]: p[id] ?? 1 }))
+  const bump = (id: string, d: number) => setPicked(p => {
+    const n = { ...p }; const v = (n[id] ?? 0) + d
+    if (v <= 0) delete n[id]; else n[id] = Math.min(10, v)
+    return n
+  })
   const haveIt = (name: string) => setPantry(p => (p.includes(name) ? p : [...p, name]))
   const addExtra = (v: string) => { v = v.trim(); if (v) setExtras(x => [...x, v]) }
   const textList = () => {
@@ -181,216 +282,308 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
     finally { setOrdering(false) }
   }
 
-  const tabs: Array<{ id: Tab; label: string; badge?: number }> = [
-    { id: 'recipes', label: '🍽 Recipes', badge: pickedCount },
-    { id: 'pantry', label: '🥫 Pantry', badge: pantry.length },
-    { id: 'list', label: '📝 List', badge: remaining.length },
-    { id: 'shop', label: '🛍 Shop' },
+  const tabs: Array<{ id: Tab; ico: string; label: string; badge?: number }> = [
+    { id: 'recipes', ico: '🍽', label: 'Recipes', badge: pickedCount },
+    { id: 'pantry', ico: '🥫', label: 'Pantry', badge: pantry.length },
+    { id: 'list', ico: '📝', label: 'List', badge: remaining.length },
+    { id: 'shop', ico: '🛍', label: 'Shop' },
   ]
-  const chip = (name: string, count: number) => {
-    const on = cat === name
-    return (
-      <button key={name} aria-pressed={on} onClick={() => setCat(name)}
-        style={{ ...btn, borderRadius: 999, whiteSpace: 'nowrap', ...(on ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }}>
-        {name} <span style={{ opacity: 0.7 }}>{count}</span>
-      </button>
-    )
-  }
+  const chip = (name: string, count: number) => (
+    <button key={name} type="button" aria-pressed={cat === name} className={`ghq-pill${cat === name ? ' on' : ''}`} onClick={() => setCat(name)}>
+      {name} <small>{count}</small>
+    </button>
+  )
+  const viewing = viewId ? recipes.find(r => r.id === viewId) ?? null : null
+  const visibleRecipes = shownRecipes.slice(0, limit)
 
   return (
-    <div style={{ display: 'grid', gap: 14, fontFamily: 'Inter, sans-serif', color: '#f0e8d8' }}>
+    <div className="ghq">
+      <style>{CSS}</style>
+
       {/* tab bar */}
-      <div role="tablist" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 6, position: 'sticky', top: 0, zIndex: 5, background: '#0a0600', padding: '6px 0' }}>
+      <div role="tablist" className="ghq-tabs">
         {tabs.map(t => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            style={{ ...btn, padding: '12px 4px', fontSize: 13, ...(tab === t.id ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }}>
-            {t.label}{t.badge ? <span style={{ marginLeft: 4, opacity: 0.8 }}>({t.badge})</span> : null}
+          <button key={t.id} role="tab" type="button" className="ghq-tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+            <span className="ico" aria-hidden>{t.ico}</span>
+            {t.label}
+            {t.badge ? <span className="badge" aria-label={`${t.badge}`}>{t.badge}</span> : null}
           </button>
         ))}
       </div>
 
       {/* progress strip */}
       {items.length > 0 && (
-        <div aria-label={`${gotCount} of ${items.length} items done`}>
-          <div style={{ height: 6, borderRadius: 3, background: 'rgba(200,155,60,0.15)', overflow: 'hidden' }}>
-            <div style={{ width: `${pct}%`, height: '100%', background: gold, transition: 'width .2s' }} />
+        <div aria-label={`${gotCount} of ${items.length} items done`} style={{ padding: '0 4px' }}>
+          <div className="ghq-bar"><div style={{ width: `${pct}%` }} /></div>
+          <div style={{ fontSize: 12.5, color: '#4a3410', fontWeight: 600, marginTop: 6 }}>
+            {gotCount} of {items.length} items done · {pickedCount} meal{pickedCount === 1 ? '' : 's'} planned
           </div>
-          <div style={{ fontSize: 12, color: '#b8986c', marginTop: 4 }}>{gotCount} of {items.length} items done · {pickedCount} recipe{pickedCount === 1 ? '' : 's'} planned</div>
         </div>
       )}
 
+      {/* ───────────── RECIPES ───────────── */}
       {tab === 'recipes' && (
-        <div style={card}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px' }}>Plan your meals</h2>
-          {recipes.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>No recipes yet. Add some on the Food page, or type items on the List tab.</p>}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-            <input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search recipes" type="search"
-              placeholder={`Search ${recipes.length} recipes or ingredients…`} style={field} />
-            <button style={btn} onClick={surprise}>🎲 Surprise me (5)</button>
-            {pickedCount > 0 && <button style={btn} onClick={() => { setPicked({}); setDone({}) }}>✕ Clear recipes ({pickedCount})</button>}
-            {isAdmin && pickedCount > 0 && <button style={{ ...btn, color: '#e07a5f', borderColor: 'rgba(224,122,95,0.5)' }} onClick={deletePicked}>🗑 Delete from site ({pickedCount})</button>}
+        <div className="ghq-panel" style={{ display: 'grid', gap: 14 }}>
+          <div>
+            <h2 className="ghq-h">Plan your meals</h2>
+            <p className="ghq-sub">Tap a recipe to read it. Hit <b>Add</b> to put it on your plan, and the list builds itself.</p>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+          {recipes.length === 0 && <p className="ghq-sub">No recipes yet. Add some on the Food page, or type items on the List tab.</p>}
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search recipes" type="search" className="ghq-input"
+              placeholder={`Search ${recipes.length} recipes or ingredients…`} style={{ flex: '1 1 240px' }} />
+            <button type="button" className="ghq-btn" onClick={surprise}>🎲 Surprise me</button>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {chip('All', recipes.length)}
             {categories.filter(c => catCounts[c]).map(c => chip(c, catCounts[c]))}
           </div>
-          <div style={{ display: 'grid', gap: 4, maxHeight: 520, overflowY: 'auto' }}>
-            {shownRecipes.map(r => {
-              const pinnedOpen = !!pinned[r.id]
-              const isOpen = pinnedOpen || hoverId === r.id
+
+          <div className="ghq-grid">
+            {visibleRecipes.map(r => {
+              const n = picked[r.id]
+              const ing = lines(r.ingredients).length
               return (
-                <div key={r.id} onMouseEnter={() => setHoverId(r.id)} onMouseLeave={() => setHoverId(h => (h === r.id ? null : h))}
-                  style={{ borderBottom: '1px solid rgba(200,155,60,0.08)', borderRadius: 6, background: focusId === r.id ? 'rgba(200,155,60,0.22)' : 'transparent', transition: 'background .4s' }}>
-                  <div id={`row-${r.id}`} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
-                    <input type="checkbox" aria-label={`Add ${r.title} to my plan`} checked={!!picked[r.id]} style={{ width: 22, height: 22, flexShrink: 0 }}
-                      onChange={e => setPicked(p => { const n = { ...p }; if (e.target.checked) n[r.id] = 1; else delete n[r.id]; return n })} />
-                    <button type="button" aria-expanded={isOpen} onClick={() => setPinned(p => ({ ...p, [r.id]: !p[r.id] }))}
-                      style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', color: 'inherit', fontFamily: 'inherit', fontSize: 14, cursor: 'pointer', padding: '8px 0' }}>
-                      {r.title} <span style={{ color: gold, fontSize: 11 }}>{pinnedOpen ? '▾ pinned' : '▸'}</span>
-                      <span style={{ display: 'block', fontSize: 11, color: '#7a5e3c' }}>{r.category}</span>
-                    </button>
-                    {picked[r.id] ? (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button style={btn} aria-label="Fewer batches" onClick={() => setPicked(p => { const n = { ...p }; if (n[r.id] <= 1) delete n[r.id]; else n[r.id] -= 1; return n })}>−</button>
-                        <span style={{ fontSize: 13, minWidth: 28, textAlign: 'center' }}>×{picked[r.id]}</span>
-                        <button style={btn} aria-label="More batches" onClick={() => setPicked(p => ({ ...p, [r.id]: Math.min(10, p[r.id] + 1) }))}>+</button>
-                      </span>
-                    ) : null}
+                <article key={r.id} id={`card-${r.id}`} className={`ghq-rc${n ? ' on' : ''}${focusId === r.id ? ' flash' : ''}`}>
+                  <button type="button" className="ghq-rc-main" onClick={() => setViewId(r.id)} aria-label={`Open recipe: ${r.title}`}>
+                    <span className="ghq-tag">{r.category}</span>
+                    <span className="ghq-rc-title">{r.title}</span>
+                    <span className="ghq-rc-meta">{ing} ingredients · {stepsOf(r.instructions).length} steps</span>
+                  </button>
+                  <div className="ghq-rc-foot">
+                    {n ? (
+                      <div className="ghq-step" role="group" aria-label={`Batches of ${r.title}`}>
+                        <button type="button" aria-label="Fewer batches" onClick={() => bump(r.id, -1)}>−</button>
+                        <span>×{n}</span>
+                        <button type="button" aria-label="More batches" onClick={() => bump(r.id, 1)}>+</button>
+                      </div>
+                    ) : (
+                      <button type="button" className="ghq-btn sm" onClick={() => addRecipe(r.id)}>+ Add to plan</button>
+                    )}
+                    <button type="button" className="ghq-btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setViewId(r.id)}>View</button>
                   </div>
-                  {isOpen && (
-                    <div style={{ padding: '2px 6px 14px 32px', fontSize: 13, color: '#d8ccb4', lineHeight: 1.6 }}>
-                      <div style={{ color: gold, fontSize: 12, margin: '4px 0' }}>INGREDIENTS</div>
-                      <div style={{ marginBottom: 10 }}>{lines(r.ingredients).join(' · ')}</div>
-                      <div style={{ color: gold, fontSize: 12, margin: '4px 0' }}>HOW TO COOK IT</div>
-                      <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 6 }}>
-                        {stepsOf(r.instructions).map((s, i) => <li key={i}>{s}</li>)}
-                      </ol>
-                      {!picked[r.id] && (
-                        <button style={{ ...btn, marginTop: 10 }} onClick={() => setPicked(p => ({ ...p, [r.id]: 1 }))}>+ Add to my plan</button>
-                      )}
-                    </div>
-                  )}
-                </div>
+                </article>
               )
             })}
-            {recipes.length > 0 && shownRecipes.length === 0 && <p style={{ color: '#b8986c', fontSize: 14 }}>No recipes match.</p>}
           </div>
-          {pickedCount > 0 && <button style={{ ...primary, marginTop: 14, width: '100%', padding: 14 }} onClick={() => setTab('list')}>See my list ({remaining.length} items) →</button>}
+
+          {recipes.length > 0 && shownRecipes.length === 0 && <p className="ghq-sub">No recipes match.</p>}
+          {shownRecipes.length > limit && (
+            <button type="button" className="ghq-btn" style={{ justifySelf: 'center' }} onClick={() => setLimit(l => l + PAGE_SIZE)}>
+              Show more ({shownRecipes.length - limit} left)
+            </button>
+          )}
+
+          {isAdmin && pickedCount > 0 && (
+            <div className="ghq-actions">
+              <button type="button" className="ghq-btn danger sm" onClick={deletePicked}>🗑 Delete {pickedCount} planned from site (admin)</button>
+            </div>
+          )}
+
+          {pickedCount > 0 && (
+            <div className="ghq-plan">
+              <div style={{ flex: '1 1 140px', minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>{pickedCount} meal{pickedCount === 1 ? '' : 's'} planned</div>
+                <div style={{ fontSize: 12.5, color: muted }}>{remaining.length} item{remaining.length === 1 ? '' : 's'} to buy</div>
+              </div>
+              <button type="button" className="ghq-btn ghost sm" onClick={() => { setPicked({}); setDone({}) }}>Clear</button>
+              <button type="button" className="ghq-btn primary" onClick={() => setTab('list')}>See my list →</button>
+            </div>
+          )}
         </div>
       )}
 
+      {/* ───────────── PANTRY ───────────── */}
       {tab === 'pantry' && (
-        <div style={card}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 6px' }}>What I have</h2>
-          <p style={{ color: '#b8986c', fontSize: 13, margin: '0 0 10px' }}>Anything here comes off your list. A plain name (&quot;olive oil&quot;) covers any amount; an amount (&quot;2 cups flour&quot;) only covers that much.</p>
+        <div className="ghq-panel" style={{ display: 'grid', gap: 16 }}>
+          <div>
+            <h2 className="ghq-h">What I have</h2>
+            <p className="ghq-sub">Anything here comes off your list. A plain name (&quot;olive oil&quot;) covers any amount; an amount (&quot;2 cups flour&quot;) only covers that much.</p>
+          </div>
           <form onSubmit={e => { e.preventDefault(); const v = pdraft.trim(); if (v) { setPantry(x => [...x, v]); setPdraft('') } }} style={{ display: 'flex', gap: 8 }}>
-            <input value={pdraft} onChange={e => setPdraft(e.target.value)} placeholder="e.g. 2 cups flour, eggs, milk" maxLength={120} style={field} />
-            <button style={btn} type="submit">Add</button>
+            <input value={pdraft} onChange={e => setPdraft(e.target.value)} placeholder="e.g. 2 cups flour, eggs, milk" maxLength={120} className="ghq-input" aria-label="Add a pantry item" />
+            <button className="ghq-btn primary" type="submit">Add</button>
           </form>
-          <div style={{ fontSize: 12, color: '#7a5e3c', margin: '14px 0 6px' }}>Tap the staples you always keep:</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {STAPLES.map(s => {
-              const on = pantry.includes(s)
-              return (
-                <button key={s} aria-pressed={on} style={{ ...btn, fontSize: 12, borderRadius: 999, ...(on ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }}
-                  onClick={() => setPantry(p => (p.includes(s) ? p.filter(x => x !== s) : [...p, s]))}>{on ? '✓ ' : ''}{s}</button>
-              )
-            })}
+          <div>
+            <div className="ghq-eyebrow" style={{ marginBottom: 10 }}>STAPLES I ALWAYS KEEP</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {STAPLES.map(s => {
+                const on = pantry.includes(s)
+                return (
+                  <button key={s} type="button" aria-pressed={on} className={`ghq-pill${on ? ' on' : ''}`}
+                    onClick={() => setPantry(p => (p.includes(s) ? p.filter(x => x !== s) : [...p, s]))}>{on ? '✓ ' : ''}{s}</button>
+                )
+              })}
+            </div>
           </div>
           {pantry.filter(x => !STAPLES.includes(x)).length > 0 && (
-            <>
-              <div style={{ fontSize: 12, color: '#7a5e3c', margin: '14px 0 6px' }}>Your items (tap to remove):</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <div>
+              <div className="ghq-eyebrow" style={{ marginBottom: 10 }}>YOUR OTHER ITEMS (TAP TO REMOVE)</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {pantry.map((x, i) => STAPLES.includes(x) ? null : (
-                  <button key={i} style={{ ...btn, fontSize: 12 }} onClick={() => setPantry(p => p.filter((_, j) => j !== i))} aria-label={`Used up ${x}`}>{x} ✕</button>
+                  <button key={i} type="button" className="ghq-pill" onClick={() => setPantry(p => p.filter((_, j) => j !== i))} aria-label={`Used up ${x}`}>{x} ✕</button>
                 ))}
               </div>
-            </>
+            </div>
           )}
         </div>
       )}
 
+      {/* ───────────── LIST ───────────── */}
       {tab === 'list' && (
-        <div style={card}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Your list ({remaining.length} left)</h2>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button style={primary} onClick={() => setTab('shop')} disabled={!remaining.length}>🛍 Start shopping</button>
-              <button style={btn} onClick={orderOnInstacart} disabled={!remaining.length || ordering}>{ordering ? 'Sending…' : '🛒 Instacart'}</button>
-              <button style={btn} onClick={share} disabled={!remaining.length}>Share</button>
-              <button style={btn} onClick={() => window.print()} disabled={!remaining.length}>Print</button>
-              <button style={btn} onClick={clearAll}>Clear</button>
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div className="ghq-panel" style={{ display: 'grid', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h2 className="ghq-h">Your list</h2>
+                <p className="ghq-sub">{remaining.length} item{remaining.length === 1 ? '' : 's'} left</p>
+              </div>
+              <div className="ghq-actions">
+                <button type="button" className="ghq-btn primary" onClick={() => setTab('shop')} disabled={!remaining.length}>🛍 Start shopping</button>
+                <button type="button" className="ghq-btn" onClick={orderOnInstacart} disabled={!remaining.length || ordering}>{ordering ? 'Sending…' : '🛒 Instacart'}</button>
+                <button type="button" className="ghq-btn" onClick={share} disabled={!remaining.length}>Share</button>
+                <button type="button" className="ghq-btn" onClick={() => window.print()} disabled={!remaining.length}>Print</button>
+                <button type="button" className="ghq-btn ghost" onClick={clearAll}>Clear</button>
+              </div>
             </div>
+            <form onSubmit={e => { e.preventDefault(); addExtra(draft); setDraft('') }} style={{ display: 'flex', gap: 8 }}>
+              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Add anything: 2 lb chicken thighs, paper towels…" maxLength={120} className="ghq-input" aria-label="Add an item to the list" />
+              <button className="ghq-btn primary" type="submit">Add</button>
+            </form>
+            {extras.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {extras.map((x, i) => (
+                  <button key={i} type="button" className="ghq-pill" onClick={() => setExtras(e => e.filter((_, j) => j !== i))} aria-label={`Remove ${x}`}>{x} ✕</button>
+                ))}
+              </div>
+            )}
+            {msg && <p role="alert" style={{ color: '#e0a05f', fontSize: 13, margin: 0 }}>{msg}</p>}
+            {covered.length > 0 && <p style={{ color: dim, fontSize: 12.5, margin: 0 }}>✓ Already in your kitchen: {covered.join(', ')}</p>}
           </div>
-          <form onSubmit={e => { e.preventDefault(); addExtra(draft); setDraft('') }} style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-            <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Add anything: 2 lb chicken thighs, paper towels…" maxLength={120} style={field} />
-            <button style={btn} type="submit">Add</button>
-          </form>
-          {extras.length > 0 && (
-            <div style={{ marginBottom: 12, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {extras.map((x, i) => (
-                <button key={i} style={{ ...btn, fontSize: 12 }} onClick={() => setExtras(e => e.filter((_, j) => j !== i))} aria-label={`Remove ${x}`}>{x} ✕</button>
-              ))}
+
+          {grouped.length === 0 && (
+            <div className="ghq-panel" style={{ textAlign: 'center', color: muted, fontSize: 14 }}>
+              {covered.length ? 'You already have everything you need. 🎉' : 'Nothing yet. Pick meals on the Recipes tab or add an item above.'}
             </div>
           )}
-          {msg && <p role="alert" style={{ color: '#e0a05f', fontSize: 13, margin: '0 0 10px' }}>{msg}</p>}
-          {grouped.length === 0 && (
-            <p style={{ color: '#b8986c', fontSize: 14 }}>
-              {covered.length ? 'You already have everything you need.' : 'Nothing yet. Pick recipes on the Recipes tab or add an item above.'}
-            </p>
-          )}
-          {covered.length > 0 && <p style={{ color: '#7a5e3c', fontSize: 12, margin: '0 0 10px' }}>Already in your kitchen: {covered.join(', ')}</p>}
+
           {grouped.map(g => (
-            <div key={g.aisle} style={{ marginBottom: 14 }}>
-              <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 8, color: '#7a5a20', marginBottom: 8 }}>{g.aisle.toUpperCase()}</div>
+            <section key={g.aisle} className="ghq-aisle">
+              <div className="ghq-aisle-head">
+                <span className="ghq-eyebrow">{g.aisle.toUpperCase()}</span>
+                <span style={{ fontSize: 12, color: muted }}>{g.rows.filter(i => !done[i.key]).length} left</span>
+              </div>
               {g.rows.map(i => (
-                <div key={i.key} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, borderBottom: '1px solid rgba(200,155,60,0.08)' }}>
-                  <input type="checkbox" checked={!!done[i.key]} style={{ width: 22, height: 22 }} aria-label={`Got ${i.name}`}
-                    onChange={e => setDone(d => ({ ...d, [i.key]: e.target.checked }))} />
+                <div key={i.key} className="ghq-row">
+                  <input type="checkbox" checked={!!done[i.key]} aria-label={`Got ${i.name}`} onChange={e => setDone(d => ({ ...d, [i.key]: e.target.checked }))} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, textDecoration: done[i.key] ? 'line-through' : 'none', opacity: done[i.key] ? 0.5 : 1 }}>{label(i)}</div>
-                    <div style={{ fontSize: 11, color: '#7a5e3c' }}>{i.from.join(' · ')}</div>
+                    <div style={{ fontSize: 15, fontWeight: 600, textDecoration: done[i.key] ? 'line-through' : 'none', opacity: done[i.key] ? 0.45 : 1 }}>{label(i)}</div>
+                    <div style={{ fontSize: 11.5, color: dim }}>{i.from.join(' · ')}</div>
                   </div>
-                  <button style={{ ...btn, fontSize: 11, padding: '6px 8px' }} onClick={() => haveIt(i.name)} aria-label={`I already have ${i.name}`}>Have it</button>
+                  <button type="button" className="ghq-btn ghost sm" onClick={() => haveIt(i.name)} aria-label={`I already have ${i.name}`}>Have it</button>
                 </div>
               ))}
-            </div>
+            </section>
           ))}
         </div>
       )}
 
+      {/* ───────────── SHOP ───────────── */}
       {tab === 'shop' && (
-        <div style={{ ...card, border: '1px solid rgba(200,155,60,0.7)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Shop mode</h2>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="ghq-panel" style={{ display: 'grid', gap: 16, borderColor: 'rgba(200,155,60,0.55)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <h2 className="ghq-h">Shop mode</h2>
+              <p className="ghq-sub">One item at a time, in aisle order.</p>
+            </div>
+            <div className="ghq-seg" role="group" aria-label="Store">
               {STORES.map((s, i) => (
-                <button key={s.label} style={{ ...btn, ...(i === storeIdx ? { background: gold, color: '#0a0600', fontWeight: 700 } : {}) }}
+                <button key={s.label} type="button" aria-pressed={i === storeIdx}
                   onClick={() => { setStoreIdx(i); try { localStorage.setItem('shop-store', String(i)) } catch {} }}>{s.label}</button>
               ))}
             </div>
           </div>
+
           {cur ? (
-            <div style={{ textAlign: 'center', padding: '8px 0' }}>
-              <div style={{ fontSize: 12, color: '#7a5e3c', marginBottom: 6 }}>{queue.length} left · {cur.aisle}</div>
-              <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 6 }}>{label(cur)}</div>
-              <div style={{ fontSize: 12, color: '#7a5e3c', marginBottom: 16 }}>{cur.from.join(' · ')}</div>
-              <a href={store.url(cur.name)} target="_blank" rel="noopener noreferrer"
-                style={{ ...primary, display: 'inline-block', textDecoration: 'none', fontSize: 16, padding: '14px 22px' }}>
-                Find in {store.label} ↗
-              </a>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }}>
-                <button style={{ ...btn, padding: '12px 20px', fontSize: 15 }} onClick={() => setDone(d => ({ ...d, [cur.key]: true }))}>✓ Added to cart</button>
-                <button style={{ ...btn, padding: '12px 20px', fontSize: 15 }} onClick={() => { haveIt(cur.name); setDone(d => ({ ...d, [cur.key]: true })) }}>I have it</button>
-                <button style={{ ...btn, padding: '12px 20px', fontSize: 15 }} onClick={() => setDone(d => ({ ...d, [cur.key]: true }))}>Skip</button>
+            <>
+              <div className="ghq-focus">
+                <div className="ghq-eyebrow" style={{ marginBottom: 12 }}>{cur.aisle.toUpperCase()} · {queue.length} LEFT</div>
+                <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.25, marginBottom: 8 }}>{label(cur)}</div>
+                <div style={{ fontSize: 12.5, color: dim, marginBottom: 18 }}>{cur.from.join(' · ')}</div>
+                <a href={store.url(cur.name)} target="_blank" rel="noopener noreferrer" className="ghq-btn primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none', fontSize: 16, padding: '14px 24px' }}>
+                  Find in {store.label} ↗
+                </a>
               </div>
-            </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
+                <button type="button" className="ghq-btn" style={{ padding: 14 }} onClick={() => setDone(d => ({ ...d, [cur.key]: true }))}>✓ Added to cart</button>
+                <button type="button" className="ghq-btn" style={{ padding: 14 }} onClick={() => { haveIt(cur.name); setDone(d => ({ ...d, [cur.key]: true })) }}>I have it</button>
+                <button type="button" className="ghq-btn ghost" style={{ padding: 14 }} onClick={() => setDone(d => ({ ...d, [cur.key]: true }))}>Skip</button>
+              </div>
+              {queue.length > 1 && (
+                <div>
+                  <div className="ghq-eyebrow" style={{ marginBottom: 8 }}>UP NEXT</div>
+                  <div style={{ display: 'grid', gap: 4 }}>
+                    {queue.slice(1, 5).map(i => (
+                      <div key={i.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13.5, color: '#d8ccb4', padding: '6px 0', borderBottom: '1px dashed rgba(200,155,60,0.12)' }}>
+                        <span>{label(i)}</span><span style={{ color: dim, fontSize: 12 }}>{i.aisle}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
-            <p style={{ textAlign: 'center', fontSize: 15, margin: '12px 0' }}>
-              {items.length ? <>🎉 That&apos;s everything. Open your {store.label} cart and check out.</> : 'Your list is empty. Plan some meals first.'}
-            </p>
+            <div className="ghq-focus">
+              <div style={{ fontSize: 34, marginBottom: 6 }}>{items.length ? '🎉' : '🧺'}</div>
+              <p style={{ fontSize: 16, margin: 0 }}>
+                {items.length ? <>That&apos;s everything. Open your {store.label} cart and check out.</> : 'Your list is empty. Plan some meals first.'}
+              </p>
+            </div>
           )}
-          {gotCount > 0 && <div style={{ textAlign: 'center', marginTop: 10 }}><button style={{ ...btn, fontSize: 12 }} onClick={() => setDone({})}>Undo all checkmarks</button></div>}
+          {gotCount > 0 && <div style={{ textAlign: 'center' }}><button type="button" className="ghq-btn ghost sm" onClick={() => setDone({})}>Undo all checkmarks</button></div>}
+        </div>
+      )}
+
+      {/* ───────────── RECIPE SHEET (opens on click only) ───────────── */}
+      {viewing && (
+        <div className="ghq-veil" onClick={() => setViewId(null)}>
+          <div className="ghq-modal" role="dialog" aria-modal="true" aria-label={viewing.title} onClick={e => e.stopPropagation()}>
+            <div className="ghq-modal-head">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <span className="ghq-tag">{viewing.category}</span>
+                <h3 style={{ margin: '8px 0 0', fontSize: 21, fontWeight: 800, lineHeight: 1.25 }}>{viewing.title}</h3>
+              </div>
+              <button ref={closeRef} type="button" className="ghq-btn ghost" onClick={() => setViewId(null)} aria-label="Close recipe">✕</button>
+            </div>
+            <div className="ghq-modal-body">
+              <section>
+                <div className="ghq-eyebrow" style={{ marginBottom: 10 }}>INGREDIENTS</div>
+                <ul className="ghq-ing">{lines(viewing.ingredients).map((l, i) => <li key={i}>{l}</li>)}</ul>
+              </section>
+              <section>
+                <div className="ghq-eyebrow" style={{ marginBottom: 12 }}>HOW TO COOK IT</div>
+                <ol className="ghq-steps">{stepsOf(viewing.instructions).map((s, i) => <li key={i}><span>{s}</span></li>)}</ol>
+              </section>
+            </div>
+            <div className="ghq-modal-foot">
+              {picked[viewing.id] ? (
+                <>
+                  <div className="ghq-step" role="group" aria-label="Batches">
+                    <button type="button" aria-label="Fewer batches" onClick={() => bump(viewing.id, -1)}>−</button>
+                    <span>×{picked[viewing.id]}</span>
+                    <button type="button" aria-label="More batches" onClick={() => bump(viewing.id, 1)}>+</button>
+                  </div>
+                  <span style={{ fontSize: 13, color: muted }}>On your plan</span>
+                </>
+              ) : (
+                <button type="button" className="ghq-btn primary" onClick={() => addRecipe(viewing.id)}>+ Add to my plan</button>
+              )}
+              <button type="button" className="ghq-btn" style={{ marginLeft: 'auto' }} onClick={() => setViewId(null)}>Done</button>
+            </div>
+          </div>
         </div>
       )}
     </div>

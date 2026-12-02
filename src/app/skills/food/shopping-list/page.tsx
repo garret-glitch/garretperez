@@ -26,9 +26,9 @@ export default async function ShoppingListPage() {
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div>
-        <Link href="/skills/food" style={{ color: '#c89b3c', fontSize: 13, fontFamily: 'Inter, sans-serif' }}>← Back to Food</Link>
-        <h1 style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 14, color: '#c89b3c', margin: '12px 0 4px' }}>🛒 GROCERY HQ</h1>
-        <p className="body-text" style={{ color: '#b8986c', fontSize: 14, margin: 0 }}>
+        <Link href="/skills/food" style={{ color: '#5a3a0a', fontSize: 13, fontFamily: 'Inter, sans-serif' }}>← Back to Food</Link>
+        <h1 style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 14, color: '#3b2608', margin: '12px 0 4px' }}>🛒 GROCERY HQ</h1>
+        <p className="body-text" style={{ color: '#4a3410', fontSize: 14, margin: 0 }}>
           Plan meals, track your pantry, build the list and shop it, all in one place. Saved on this device.
         </p>
       </div>
