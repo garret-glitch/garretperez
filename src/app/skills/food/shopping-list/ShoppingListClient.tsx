@@ -268,6 +268,18 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
     return { items: need, covered: cov }
   }, [allItems, have, haveNames])
 
+  // pantry basics this plan uses: check you have them, or flag them as running low (which puts them on the list)
+  const planStaples = useMemo(() => {
+    const out: Array<{ name: string; from: string[] }> = []
+    for (const g of STAPLE_GROUPS) for (const [n] of g.items) {
+      const p = parseIngredient(n); if (!p) continue
+      const k = itemKey(p).split('|')[0]
+      const hits = allItems.filter(i => i.key.split('|')[0] === k)
+      if (hits.length) out.push({ name: n, from: Array.from(new Set(hits.flatMap(h => h.from))) })
+    }
+    return out
+  }, [allItems])
+
   const grouped = AISLE_ORDER.map(a => ({ aisle: a, rows: items.filter(i => i.aisle === a) })).filter(g => g.rows.length)
   const label = (i: typeof items[number]) => [fmtQty(i.qty), i.unit, i.name].filter(Boolean).join(' ')
   const remaining = items.filter(i => !done[i.key])
@@ -642,6 +654,34 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
               ))}
             </section>
           ))}
+
+          {planStaples.length > 0 && (
+            <section className="ghq-aisle">
+              <div className="ghq-aisle-head">
+                <span className="ghq-eyebrow">PANTRY CHECK</span>
+                <span style={{ fontSize: 12, color: muted }}>{planStaples.filter(x => stapleCount(pantry, x.name) > 0).length} of {planStaples.length} stocked</span>
+              </div>
+              <p style={{ color: dim, fontSize: 12.5, margin: 0, padding: '10px 14px 4px' }}>
+                Basics your meals use. Look in your kitchen: tap &ldquo;Running low&rdquo; to add it to your list, or &ldquo;Have it&rdquo; if you are stocked.
+              </p>
+              {planStaples.map(x => {
+                const c = stapleCount(pantry, x.name)
+                return (
+                  <div key={x.name} className="ghq-row">
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 600 }}>{c > 0 ? '✓ ' : ''}{x.name}</div>
+                      <div style={{ fontSize: 11.5, color: dim }}>{x.from.join(' · ')}</div>
+                    </div>
+                    {c > 0 ? (
+                      <button type="button" className="ghq-btn ghost sm" onClick={() => setPantry(p => withStaple(p, x.name, 0))} aria-label={`${x.name} is running low, add to list`}>Running low</button>
+                    ) : (
+                      <button type="button" className="ghq-btn sm" onClick={() => setPantry(p => withStaple(p, x.name, 1))} aria-label={`I have ${x.name}`}>Have it</button>
+                    )}
+                  </div>
+                )
+              })}
+            </section>
+          )}
         </div>
       )}
 
