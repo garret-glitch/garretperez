@@ -5,11 +5,11 @@ import { AISLE_ORDER, STORES, buildList, fmtQty, itemKey, parseIngredient } from
 type Recipe = { id: string; title: string; ingredients: string; instructions: string; category: string }
 type Tab = 'recipes' | 'pantry' | 'list'
 
-const gold = '#c89b3c'
-const goldSoft = 'rgba(200,155,60,0.14)'
-const line = 'rgba(200,155,60,0.22)'
-const muted = '#b8986c'
-const dim = '#8a6e48'
+const gold = '#d6ae68'
+const goldSoft = 'rgba(214,174,104,0.16)'
+const line = 'rgba(214,174,104,0.24)'
+const muted = '#d3bf9a'
+const dim = '#b39d78'
 const PAGE_SIZE = 36
 
 const STAPLES = ['salt', 'black pepper', 'olive oil', 'vegetable oil', 'butter', 'flour', 'sugar', 'brown sugar', 'garlic', 'onion',
@@ -27,86 +27,86 @@ function lines(ing: string): string[] {
 
 // Everything visual lives here so hover/focus states can be real CSS (no JS hover state).
 const CSS = `
-.ghq { display: grid; gap: 16px; font-family: Inter, sans-serif; color: #f0e8d8; }
+.ghq { display: grid; gap: 16px; font-family: Inter, sans-serif; color: #f3e8d2; }
 .ghq * { box-sizing: border-box; }
 .ghq button { font-family: inherit; }
-.ghq-btn { background: rgba(200,155,60,0.08); border: 1px solid rgba(200,155,60,0.35); color: ${gold}; border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, transform .1s; min-height: 40px; }
-.ghq-btn:hover:not(:disabled) { background: rgba(200,155,60,0.18); }
+.ghq-btn { background: rgba(214,174,104,0.08); border: 1px solid rgba(214,174,104,0.35); color: ${gold}; border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, transform .1s; min-height: 40px; }
+.ghq-btn:hover:not(:disabled) { background: rgba(214,174,104,0.18); }
 .ghq-btn:active:not(:disabled) { transform: scale(0.98); }
 .ghq-btn:disabled { opacity: .45; cursor: default; }
-.ghq-btn.primary { background: linear-gradient(180deg, #d9a94a, #b88a2e); color: #1a1000; border-color: #d9a94a; }
-.ghq-btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #e6b95a, #c49535); }
-.ghq-btn.danger { color: #e07a5f; border-color: rgba(224,122,95,0.5); background: rgba(224,122,95,0.06); }
+.ghq-btn.primary { background: linear-gradient(180deg, #e2bb78, #c79d54); color: #2b1d08; border-color: #e2bb78; }
+.ghq-btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #e8c586, #d2a95f); }
+.ghq-btn.danger { color: #e58a70; border-color: rgba(224,122,95,0.5); background: rgba(224,122,95,0.06); }
 .ghq-btn.ghost { background: transparent; border-color: transparent; color: ${muted}; font-weight: 500; }
-.ghq-btn.ghost:hover:not(:disabled) { color: ${gold}; background: rgba(200,155,60,0.08); }
+.ghq-btn.ghost:hover:not(:disabled) { color: ${gold}; background: rgba(214,174,104,0.08); }
 .ghq-btn.sm { padding: 6px 10px; font-size: 12px; min-height: 32px; border-radius: 8px; }
-.ghq-pill { display: inline-flex; align-items: center; gap: 6px; background: rgba(200,155,60,0.08); border: 1px solid rgba(200,155,60,0.3); color: #e4cf9f; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; transition: background .15s; }
-.ghq-pill:hover { background: rgba(200,155,60,0.18); }
-.ghq-pill.on { background: ${gold}; border-color: ${gold}; color: #1a1000; font-weight: 700; }
+.ghq-pill { display: inline-flex; align-items: center; gap: 6px; background: rgba(214,174,104,0.08); border: 1px solid rgba(214,174,104,0.3); color: #ecdcb4; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; transition: background .15s; }
+.ghq-pill:hover { background: rgba(214,174,104,0.18); }
+.ghq-pill.on { background: ${gold}; border-color: ${gold}; color: #2b1d08; font-weight: 700; }
 .ghq-pill small { opacity: .7; font-size: 11px; }
-.ghq-input { flex: 1; min-width: 0; background: #0e0a08; border: 1px solid rgba(200,155,60,0.3); border-radius: 12px; color: #f0e8d8; padding: 12px 14px; font-size: 16px; outline: none; font-family: inherit; }
-.ghq-input:focus { border-color: ${gold}; box-shadow: 0 0 0 3px rgba(200,155,60,0.18); }
-.ghq-panel { background: linear-gradient(180deg, #1a150f, #14100c); border: 1px solid ${line}; border-radius: 18px; padding: 20px; }
+.ghq-input { flex: 1; min-width: 0; background: #2a2118; border: 1px solid rgba(214,174,104,0.3); border-radius: 12px; color: #f3e8d2; padding: 12px 14px; font-size: 16px; outline: none; font-family: inherit; }
+.ghq-input:focus { border-color: ${gold}; box-shadow: 0 0 0 3px rgba(214,174,104,0.18); }
+.ghq-panel { background: linear-gradient(180deg, #3a2e22, #33281d); border: 1px solid ${line}; border-radius: 18px; padding: 20px; }
 .ghq-h { font-size: 19px; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
 .ghq-sub { color: ${muted}; font-size: 13.5px; margin: 4px 0 0; line-height: 1.55; }
-.ghq-eyebrow { font-family: 'Press Start 2P', monospace; font-size: 8px; color: #9a7a30; letter-spacing: .04em; }
+.ghq-eyebrow { font-family: 'Press Start 2P', monospace; font-size: 8px; color: #d0b074; letter-spacing: .04em; }
 
 /* tabs */
-.ghq-tabs { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; padding: 4px; background: #110d09; border: 1px solid ${line}; border-radius: 16px; position: sticky; top: 8px; z-index: 6; backdrop-filter: blur(6px); }
+.ghq-tabs { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; padding: 4px; background: #2a2118; border: 1px solid ${line}; border-radius: 16px; position: sticky; top: 8px; z-index: 6; backdrop-filter: blur(6px); }
 .ghq-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; border-radius: 12px; border: none; background: transparent; color: ${muted}; cursor: pointer; font-size: 12.5px; font-weight: 600; position: relative; transition: background .15s, color .15s; }
-.ghq-tab:hover { color: #f0e8d8; background: rgba(200,155,60,0.08); }
-.ghq-tab[aria-selected="true"] { background: ${gold}; color: #1a1000; }
+.ghq-tab:hover { color: #f3e8d2; background: rgba(214,174,104,0.08); }
+.ghq-tab[aria-selected="true"] { background: ${gold}; color: #2b1d08; }
 .ghq-tab .ico { font-size: 18px; line-height: 1; }
-.ghq-tab .badge { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e07a5f; color: #fff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
-.ghq-tab[aria-selected="true"] .badge { background: #1a1000; color: ${gold}; }
+.ghq-tab .badge { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e58a70; color: #fff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.ghq-tab[aria-selected="true"] .badge { background: #2b1d08; color: ${gold}; }
 
 /* recipe cards */
 .ghq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; }
-.ghq-rc { background: #17120d; border: 1px solid ${line}; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; transition: border-color .15s, transform .15s, box-shadow .15s; }
-.ghq-rc:hover { border-color: rgba(200,155,60,0.5); transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,0.35); }
-.ghq-rc.on { border-color: ${gold}; background: linear-gradient(180deg, rgba(200,155,60,0.16), #17120d 70%); }
+.ghq-rc { background: #3f3326; border: 1px solid ${line}; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.ghq-rc:hover { border-color: rgba(214,174,104,0.5); transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,0.35); }
+.ghq-rc.on { border-color: ${gold}; background: linear-gradient(180deg, rgba(214,174,104,0.16), #3f3326 70%); }
 .ghq-rc.flash { animation: ghq-flash 2.2s ease-out; }
 @keyframes ghq-flash { 0%, 60% { box-shadow: 0 0 0 3px ${gold}; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .ghq-rc-main { text-align: left; background: none; border: none; color: inherit; cursor: pointer; padding: 14px 14px 10px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .ghq-rc-title { font-size: 15px; font-weight: 700; line-height: 1.3; }
 .ghq-rc-meta { font-size: 12px; color: ${dim}; }
-.ghq-tag { align-self: flex-start; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #d9a94a; background: rgba(200,155,60,0.12); border-radius: 6px; padding: 3px 7px; }
+.ghq-tag { align-self: flex-start; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #e2bb78; background: rgba(214,174,104,0.12); border-radius: 6px; padding: 3px 7px; }
 .ghq-rc-foot { display: flex; align-items: center; gap: 8px; padding: 0 12px 12px; }
-.ghq-step { display: inline-flex; align-items: center; background: #0e0a08; border: 1px solid rgba(200,155,60,0.35); border-radius: 10px; overflow: hidden; }
+.ghq-step { display: inline-flex; align-items: center; background: #2a2118; border: 1px solid rgba(214,174,104,0.35); border-radius: 10px; overflow: hidden; }
 .ghq-step button { width: 36px; height: 36px; background: none; border: none; color: ${gold}; font-size: 18px; cursor: pointer; }
-.ghq-step button:hover { background: rgba(200,155,60,0.15); }
+.ghq-step button:hover { background: rgba(214,174,104,0.15); }
 .ghq-step span { min-width: 34px; text-align: center; font-weight: 800; font-size: 14px; }
 
 /* plan bar */
-.ghq-plan { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #1f1810; border: 1px solid ${gold}; border-radius: 16px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+.ghq-plan { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #44362a; border: 1px solid ${gold}; border-radius: 16px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
 
 /* modal */
-.ghq-veil { position: fixed; inset: 0; background: rgba(5,3,0,0.74); z-index: 100; display: flex; align-items: flex-end; justify-content: center; padding: 0; }
-.ghq-modal { background: #18130d; border: 1px solid ${line}; border-radius: 22px 22px 0 0; width: 100%; max-width: 680px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 -10px 50px rgba(0,0,0,0.6); }
+.ghq-veil { position: fixed; inset: 0; background: rgba(24,17,9,0.7); z-index: 100; display: flex; align-items: flex-end; justify-content: center; padding: 0; }
+.ghq-modal { background: #3a2e22; border: 1px solid ${line}; border-radius: 22px 22px 0 0; width: 100%; max-width: 680px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 -10px 50px rgba(0,0,0,0.6); }
 @media (min-width: 700px) { .ghq-veil { align-items: center; padding: 24px; } .ghq-modal { border-radius: 22px; max-height: 88vh; } }
-.ghq-modal-head { display: flex; gap: 12px; align-items: flex-start; padding: 18px 20px 12px; border-bottom: 1px solid rgba(200,155,60,0.14); }
+.ghq-modal-head { display: flex; gap: 12px; align-items: flex-start; padding: 18px 20px 12px; border-bottom: 1px solid rgba(214,174,104,0.14); }
 .ghq-modal-body { padding: 16px 20px; overflow-y: auto; display: grid; gap: 18px; }
-.ghq-modal-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 20px 16px; border-top: 1px solid rgba(200,155,60,0.14); }
+.ghq-modal-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 20px 16px; border-top: 1px solid rgba(214,174,104,0.14); }
 .ghq-ing { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px 18px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
-.ghq-ing li { padding: 7px 0 7px 18px; position: relative; border-bottom: 1px dashed rgba(200,155,60,0.12); }
+.ghq-ing li { padding: 7px 0 7px 18px; position: relative; border-bottom: 1px dashed rgba(214,174,104,0.12); }
 .ghq-ing li::before { content: ''; position: absolute; left: 2px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: ${gold}; }
 .ghq-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 12px; }
-.ghq-steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 12px; font-size: 14.5px; line-height: 1.6; color: #e4dac4; }
-.ghq-steps li::before { content: counter(s); width: 30px; height: 30px; border-radius: 50%; background: ${goldSoft}; border: 1px solid rgba(200,155,60,0.5); color: ${gold}; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.ghq-steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 12px; font-size: 14.5px; line-height: 1.6; color: #eadfc8; }
+.ghq-steps li::before { content: counter(s); width: 30px; height: 30px; border-radius: 50%; background: ${goldSoft}; border: 1px solid rgba(214,174,104,0.5); color: ${gold}; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; }
 
 /* list + shop */
-.ghq-aisle { background: #17120d; border: 1px solid ${line}; border-radius: 16px; overflow: hidden; }
-.ghq-aisle-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: rgba(200,155,60,0.08); border-bottom: 1px solid rgba(200,155,60,0.14); }
-.ghq-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 54px; border-bottom: 1px solid rgba(200,155,60,0.08); }
+.ghq-aisle { background: #3f3326; border: 1px solid ${line}; border-radius: 16px; overflow: hidden; }
+.ghq-aisle-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: rgba(214,174,104,0.08); border-bottom: 1px solid rgba(214,174,104,0.14); }
+.ghq-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 54px; border-bottom: 1px solid rgba(214,174,104,0.08); }
 .ghq-row:last-child { border-bottom: none; }
 .ghq-row input[type=checkbox] { width: 24px; height: 24px; accent-color: ${gold}; flex-shrink: 0; cursor: pointer; }
-.ghq-bar { height: 8px; border-radius: 4px; background: rgba(200,155,60,0.15); overflow: hidden; }
-.ghq-bar > div { height: 100%; background: linear-gradient(90deg, #b88a2e, #e6b95a); transition: width .25s; }
-.ghq-focus { text-align: center; padding: 26px 16px; background: radial-gradient(circle at 50% 0%, rgba(200,155,60,0.16), transparent 70%); border-radius: 16px; border: 1px solid ${line}; }
-.ghq-seg { display: inline-flex; gap: 4px; padding: 4px; background: #0e0a08; border: 1px solid ${line}; border-radius: 12px; flex-wrap: wrap; }
+.ghq-bar { height: 8px; border-radius: 4px; background: rgba(214,174,104,0.15); overflow: hidden; }
+.ghq-bar > div { height: 100%; background: linear-gradient(90deg, #c79d54, #e8c586); transition: width .25s; }
+.ghq-focus { text-align: center; padding: 26px 16px; background: radial-gradient(circle at 50% 0%, rgba(214,174,104,0.16), transparent 70%); border-radius: 16px; border: 1px solid ${line}; }
+.ghq-seg { display: inline-flex; gap: 4px; padding: 4px; background: #2a2118; border: 1px solid ${line}; border-radius: 12px; flex-wrap: wrap; }
 .ghq-seg button { border: none; background: transparent; color: ${muted}; padding: 7px 12px; border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 600; }
-.ghq-seg button:hover { color: #f0e8d8; }
-.ghq-seg button[aria-pressed="true"] { background: ${gold}; color: #1a1000; }
+.ghq-seg button:hover { color: #f3e8d2; }
+.ghq-seg button[aria-pressed="true"] { background: ${gold}; color: #2b1d08; }
 .ghq-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 @media print { .ghq-tabs, .ghq-actions, .ghq-plan { display: none !important; } }
 `
@@ -224,10 +224,12 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
   useEffect(() => { setLimit(PAGE_SIZE) }, [search, cat])
 
   const surprise = () => {
+    // exactly one random meal per tap (not one you already planned, within the chosen category)
     const pool = recipes.filter(r => !picked[r.id] && (cat === 'All' || r.category === cat))
-    const pick = [...pool].sort(() => Math.random() - 0.5).slice(0, 5)
-    setPicked(p => { const n = { ...p }; pick.forEach(r => { n[r.id] = 1 }); return n })
-    if (pick[0]) { setSearch(''); setLimit(l => Math.max(l, recipes.length)); setFocusId(pick[0].id) }
+    const pick = pool[Math.floor(Math.random() * pool.length)]
+    if (!pick) { setMsg('Every recipe here is already on your plan.'); return }
+    setPicked(p => ({ ...p, [pick.id]: 1 }))
+    setSearch(''); setLimit(l => Math.max(l, recipes.length)); setFocusId(pick.id)
   }
   const deletePicked = async () => {
     const ids = Object.keys(picked)
@@ -330,9 +332,10 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search recipes" type="search" className="ghq-input"
               placeholder={`Search ${recipes.length} recipes or ingredients…`} style={{ flex: '1 1 240px' }} />
-            <button type="button" className="ghq-btn" onClick={surprise}>🎲 Surprise me</button>
+            <button type="button" className="ghq-btn" onClick={surprise}>🎲 Random meal</button>
           </div>
 
+          {msg && <p role="status" style={{ margin: 0, fontSize: 13, color: '#e8b57a' }}>{msg}</p>}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {chip('All', recipes.length)}
             {categories.filter(c => catCounts[c]).map(c => chip(c, catCounts[c]))}
@@ -465,7 +468,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
                 ))}
               </div>
             )}
-            {msg && <p role="alert" style={{ color: '#e0a05f', fontSize: 13, margin: 0 }}>{msg}</p>}
+            {msg && <p role="alert" style={{ color: '#e8b57a', fontSize: 13, margin: 0 }}>{msg}</p>}
             {items.length > 0 && remaining.length === 0 && (
               <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: gold }}>🎉 That&apos;s everything. Open your {store.label} cart and check out.</p>
             )}
