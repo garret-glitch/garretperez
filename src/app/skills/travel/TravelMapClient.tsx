@@ -83,7 +83,6 @@ export default function TravelMapClient({ initialPins, isLoggedIn, userId }: Pro
       : pins.filter(p => p.mapView === 'usa').map(p => ({ pin: p, x: p.x, y: p.y, converted: false }))
 
   // Card list below the map: always filter by current view (no duplicates).
-  const cardPins = pins.filter(p => (p.mapView ?? 'world') === mapView)
 
   const worldCount = pins.filter(p => (p.mapView ?? 'world') === 'world').length
   const usaCount   = pins.filter(p => p.mapView === 'usa').length
@@ -474,63 +473,6 @@ export default function TravelMapClient({ initialPins, isLoggedIn, userId }: Pro
           </div>
         </div>
       </div>
-
-      {/* ── EMPTY STATE ── */}
-      {isLoggedIn && cardPins.length === 0 && (
-        <div style={{ background: 'var(--bg-card)', border: '1px dashed rgba(200,155,60,0.2)', borderRadius: 12, padding: '20px', textAlign: 'center', minWidth: 0 }}>
-          <div style={{ fontSize: 30, marginBottom: 8 }}>{mapView === 'world' ? '🌍' : '🇺🇸'}</div>
-          <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 7, color: 'var(--text-2)', marginBottom: 6 }}>
-            {mapView === 'world' ? 'No world pins yet' : 'No USA pins yet'}
-          </div>
-          <p className="body-text" style={{ fontSize: 11, color: 'var(--text-3)', margin: 0 }}>
-            {mapView === 'world' ? 'Click anywhere on the map to mark a place' : 'Click a state to drop your first USA pin'}
-          </p>
-        </div>
-      )}
-
-      {/* ── ADVENTURE SPOTS ── */}
-      {cardPins.length > 0 && (
-        <div style={{ background: 'var(--bg-card)', border: '1px solid rgba(200,155,60,0.15)', borderRadius: 12, overflow: 'hidden', minWidth: 0 }}>
-          <div style={{ padding: '10px 14px', borderBottom: '1px solid rgba(200,155,60,0.08)', display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(0,0,0,0.2)' }}>
-            <span style={{ fontSize: 13 }}>📍</span>
-            <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 7, color: 'var(--text-1)', flex: 1 }}>
-              {mapView === 'world' ? 'World Destinations' : 'USA Destinations'}
-            </span>
-            <span className="body-text" style={{ fontSize: 10, color: 'var(--text-3)' }}>
-              {cardPins.length} {cardPins.length === 1 ? 'place' : 'places'}
-            </span>
-          </div>
-
-          <div style={{ padding: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 9 }}>
-            {cardPins.map(pin => (
-              <div key={pin.id} style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(200,155,60,0.12)', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9 }}>
-                  <div style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 9, background: 'rgba(200,155,60,0.07)', border: '1px solid rgba(200,155,60,0.16)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>
-                    {pin.emoji}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 6, color: 'var(--gold)', lineHeight: 1.5, wordBreak: 'break-word', marginBottom: 3 }}>{pin.name}</div>
-                    <div className="body-text" style={{ fontSize: 9, color: 'var(--text-3)' }}>
-                      {new Date(pin.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                    </div>
-                  </div>
-                </div>
-                {pin.reason && (
-                  <p className="body-text" style={{ fontSize: 11, color: 'var(--text-2)', margin: 0, lineHeight: 1.55, fontStyle: 'italic', borderLeft: '2px solid rgba(200,155,60,0.3)', paddingLeft: 8 }}>
-                    &ldquo;{pin.reason}&rdquo;
-                  </p>
-                )}
-                {userId && pin.userId === userId && (
-                  <div style={{ display: 'flex', gap: 5 }}>
-                    <button onClick={() => handleEditPin(pin)} className="body-text" style={{ flex: 1, fontSize: 10, padding: '5px 0', background: 'rgba(200,155,60,0.07)', border: '1px solid rgba(200,155,60,0.22)', borderRadius: 6, color: 'var(--gold)', cursor: 'pointer' }}>✏️ Edit</button>
-                    <button onClick={() => handleDeletePin(pin)} disabled={saving} className="body-text" style={{ flex: 1, fontSize: 10, padding: '5px 0', background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.18)', borderRadius: 6, color: '#ef4444', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.55 : 1 }}>🗑️ Delete</button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* ── ADD / EDIT MODAL ── */}
       {showFormModal && (
