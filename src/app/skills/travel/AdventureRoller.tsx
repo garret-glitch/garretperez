@@ -47,7 +47,7 @@ function RarityBadge({ rarity }: { rarity: Rarity | string }) {
 
 function Dice({ n, rolling, color, size = 84 }: { n: number | null; rolling: boolean; color: string; size?: number }) {
   return (
-    <div className={rolling ? 'dice-tumble' : ''} style={{ width: size, height: size, flexShrink: 0 }}>
+    <div style={{ width: size, height: size, flexShrink: 0 }} data-rolling={rolling ? '1' : undefined}>
       <svg viewBox="0 0 100 100" width={size} height={size} aria-label={n ? `D20 rolled ${n}` : 'D20'}>
         <polygon points="50,4 91,27 91,73 50,96 9,73 9,27" fill="#1a1a28" stroke={color} strokeWidth="3" />
         <polygon points="50,18 78,62 22,62" fill="none" stroke={color} strokeWidth="1.5" opacity="0.55" />
@@ -332,7 +332,7 @@ export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQ
     }
     setRolling(true)
     let i = 0
-    const steps = 16
+    const steps = 15
     const tick = () => {
       i++
       if (i < steps) {
@@ -469,7 +469,15 @@ export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQ
   }, [streak])
   const adv = result?.adventure ?? null
   const rarityMeta = result?.rarity ? RARITY_META[result.rarity] : RARITY_META.common
-  const diceColor = rolling ? '#c89b3c' : result?.rarity ? rarityMeta.color : '#c89b3c'
+  const crit = result?.d20 === 20 ? '#ffd24a' : result?.d20 === 1 ? '#e0513f' : null
+  const diceColor = rolling ? '#c89b3c' : crit ?? (result?.rarity ? rarityMeta.color : '#c89b3c')
+  const landedNow = !rolling && !!result
+  const sparkCount = result?.d20 === 20 ? 32 : 18
+  const sparks = Array.from({ length: sparkCount }, (_, i) => {
+    const ang = (i / sparkCount) * Math.PI * 2 + (i % 2) * 0.18
+    const dist = 62 + (i % 4) * 11
+    return { dx: Math.round(Math.cos(ang) * dist), dy: Math.round(Math.sin(ang) * dist), delay: (i % 5) * 0.02 }
+  })
 
   return (
     <div id="adv-roller" className="rp-card" style={{ padding: 20, borderRadius: 16, scrollMarginTop: 70 }}>
@@ -489,6 +497,52 @@ export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQ
           📴 No signal. {offlineOn ? 'Your saved trips and pack lists are below. ' : ''}Rolling the dice still works — accepting and completing quests need a connection.
         </div>
       )}
+
+      {/* ROLL: the one thing to do. Big die + big button. */}
+      <div className="roller-cta">
+        <button
+          type="button"
+          className="dice-stage"
+          onClick={roll}
+          disabled={rolling || rollsLeft === 0 || !mounted}
+          aria-label={rolling ? 'Rolling the D20' : 'Roll the D20'}
+          style={{ ['--c' as string]: diceColor } as React.CSSProperties}
+        >
+          <span className="dice-floor" aria-hidden />
+          {rolling && Array.from({ length: 8 }, (_, i) => <span key={i} className="die-mote" style={{ left: `${12 + i * 11}%`, animationDelay: `${i * 0.17}s` }} aria-hidden />)}
+          <span className={`die ${rolling ? 'die-throw' : landedNow ? (result?.d20 === 1 ? 'die-land die-fail' : 'die-land') : 'die-idle'}`}>
+            <Dice n={diceNum} rolling={rolling} color={diceColor} size={112} />
+          </span>
+          {landedNow && (
+            <span key={rollsUsed} aria-hidden>
+              <span className="die-flash" />
+              <span className="die-ring" />
+              <span className="die-ring" style={{ animationDelay: '0.12s' }} />
+              {result?.d20 === 20 && <span className="die-ring" style={{ animationDelay: '0.26s' }} />}
+              {sparks.map((p, i) => (
+                <span key={i} className="die-spark" style={{ ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, animationDelay: `${p.delay}s` } as React.CSSProperties} />
+              ))}
+            </span>
+          )}
+          {landedNow && result?.d20 === 20 && <span className="die-banner" style={{ color: '#ffd24a' }}>NATURAL 20!</span>}
+          {landedNow && result?.d20 === 1 && <span className="die-banner" style={{ color: '#e0513f' }}>NATURAL 1...</span>}
+        </button>
+        <div className="roller-cta-text">
+          <div style={{ ...HEAD, fontSize: 11, color: 'var(--gold)', lineHeight: 1.7 }}>
+            {rolling ? 'THE DIE IS CAST...' : result ? 'ROLL AGAIN?' : 'ROLL THE DICE'}
+          </div>
+          <p className="body-text" style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 12px', lineHeight: 1.55 }}>
+            {result ? 'Not feeling it? Reroll for a different adventure.' : 'Tap the die. It picks a real thing to do near Pearland that fits your filters below.'}
+          </p>
+          <button className="osrs-btn roller-big-btn" onClick={roll} disabled={rolling || rollsLeft === 0 || !mounted}
+            style={{ opacity: rolling || rollsLeft === 0 ? 0.55 : 1 }}>
+            {rolling ? '🎲 Rolling…' : rollsUsed === 0 ? '🎲 ROLL THE DICE' : '🎲 REROLL'}
+          </button>
+          <div className="body-text" style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 8 }}>
+            {unlimitedRolls ? '∞ Unlimited rolls (admin)' : rollsLeft === 0 ? 'No rolls left today. Come back tomorrow.' : `${rollsLeft} ${rollsLeft === 1 ? 'roll' : 'rolls'} left today`}
+          </div>
+        </div>
+      </div>
 
       {/* Today strip */}
       {strip && (
@@ -524,41 +578,18 @@ export default function AdventureRoller({ today: todayProp, isLoggedIn, initialQ
           <input type="checkbox" checked={filters.rainy} onChange={e => set('rainy', e.target.checked)} />
           🌧 Raining — indoor only
         </label>
-        <div style={{ flex: 1 }} />
-        {!rolling && !result && (
-          <button
-            type="button"
-            className="roller-idle-dice"
-            onClick={roll}
-            disabled={rollsLeft === 0 || !mounted}
-            aria-label="Roll the D20"
-            title="Roll the dice"
-            style={{ background: 'none', border: 'none', padding: 0, cursor: rollsLeft === 0 ? 'default' : 'pointer', opacity: rollsLeft === 0 ? 0.5 : 1 }}
-          >
-            <Dice n={null} rolling={false} color="#c89b3c" size={48} />
-          </button>
-        )}
-        <span className="body-text" style={{ fontSize: 11, color: 'var(--text-3)' }}>
-          {unlimitedRolls ? '∞ Unlimited rolls (admin)' : rollsLeft === 0 ? 'No rolls left today' : `${rollsLeft} ${rollsLeft === 1 ? 'roll' : 'rolls'} left today`}
-        </span>
-        <button className="osrs-btn" onClick={roll} disabled={rolling || rollsLeft === 0 || !mounted}
-          style={{ opacity: rolling || rollsLeft === 0 ? 0.5 : 1 }}>
-          {rollsUsed === 0 ? '🎲 Roll the dice' : '🎲 Reroll'}
-        </button>
       </div>
 
       {/* Dice + result */}
-      {(rolling || result) && (
-        <div style={{
+      {result && (
+        <div className="adv-reveal" style={{
           marginTop: 14, padding: 16, borderRadius: 12,
           border: `2px solid ${diceColor}`,
           background: `linear-gradient(135deg, ${rarityMeta.glow}, rgba(19,19,28,0.9))`,
           boxShadow: result ? `0 0 24px ${rarityMeta.glow}` : 'none',
           display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start',
         }}>
-          <Dice n={diceNum} rolling={rolling} color={diceColor} />
           <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-            {rolling && <div style={{ ...HEAD, fontSize: 9, color: 'var(--gold)', paddingTop: 30 }}>Rolling…</div>}
             {result && !adv && (
               <p className="body-text" style={{ fontSize: 13, color: 'var(--text-2)', margin: 0 }}>
                 Nothing fits those filters for that day. Try loosening the budget, time or vibe — or pick another day.

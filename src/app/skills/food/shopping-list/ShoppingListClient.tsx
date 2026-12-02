@@ -162,9 +162,21 @@ const CSS = `
   .ghq-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .ghq-actions .ghq-btn { min-height: 46px; }
   .ghq-actions .ghq-btn.primary { grid-column: 1 / -1; min-height: 54px; font-size: 16px; }
-  .ghq-row { flex-wrap: wrap; row-gap: 8px; }
-  .ghq-row .ghq-btn.sm { min-height: 40px; padding: 8px 14px; font-size: 13px; }
-  .ghq-seg button { padding: 10px 14px; }
+  .ghq-panel { padding: 16px 14px; border-radius: 16px; }
+  .ghq-h { font-size: 18px; }
+  .ghq-row { display: grid; grid-template-columns: 28px 1fr 1fr; column-gap: 10px; row-gap: 10px; align-items: start; padding: 14px; }
+  .ghq-row > input[type=checkbox] { grid-column: 1; grid-row: 1; margin-top: 2px; }
+  .ghq-row > .ghq-txt { grid-column: 2 / -1; grid-row: 1; }
+  .ghq-row > .ghq-btn { grid-row: 2; min-height: 44px; font-size: 14px; justify-content: center; text-align: center; width: 100%; }
+  .ghq-row > a.ghq-btn { grid-column: 2; }
+  .ghq-row > button.ghq-btn { grid-column: 3; }
+  .ghq-row.nock { grid-template-columns: 1fr; }
+  .ghq-row.nock > .ghq-txt { grid-column: 1; }
+  .ghq-row.nock > .ghq-btn { grid-column: 1 !important; grid-row: 2; }
+  .ghq-txt .from { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .ghq-aisle-head { padding: 12px 14px; }
+  .ghq-seg { display: flex; flex-wrap: nowrap; width: 100%; }
+  .ghq-seg button { flex: 1; padding: 10px 4px; }
 }
 /* shop mode: one item at a time, big thumb buttons */
 .ghq-shop { position: fixed; inset: 0; z-index: 120; background: #1b150d; display: flex; flex-direction: column; color: #f3e8d2; overscroll-behavior: contain; }
@@ -536,13 +548,13 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
           <div className="ghq-panel" style={{ display: 'grid', gap: 14 }}>
             <div>
               <h2 className="ghq-h">Your pantry</h2>
-              <p className="ghq-sub">Tell me what you already have and it comes off your shopping list. A plain name (&quot;olive oil&quot;) covers any amount; an amount (&quot;2 cups flour&quot;) only covers that much.</p>
+              <p className="ghq-sub">Add what you already have and it comes off your shopping list.</p>
             </div>
             <p className="ghq-sub" style={{ margin: 0 }}>
               {pantry.length} in your pantry{pickedCount > 0 ? ` · covering ${covered.length} item${covered.length === 1 ? '' : 's'} on your plan` : ''}
             </p>
             <form onSubmit={e => { e.preventDefault(); const v = pdraft.trim(); if (v) { setPantry(x => [...x, v]); setPdraft('') } }} style={{ display: 'flex', gap: 8 }}>
-              <input value={pdraft} onChange={e => setPdraft(e.target.value)} placeholder="Add something you have: 2 cups flour, soy sauce…" maxLength={120} className="ghq-input" aria-label="Add a pantry item" />
+              <input value={pdraft} onChange={e => setPdraft(e.target.value)} placeholder="e.g. 2 cups flour" maxLength={120} className="ghq-input" aria-label="Add a pantry item" />
               <button className="ghq-btn primary" type="submit">Add</button>
             </form>
           </div>
@@ -550,7 +562,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
           <div className="ghq-panel" style={{ display: 'grid', gap: 20 }}>
             <div>
               <h3 className="ghq-h" style={{ fontSize: 16 }}>Staples</h3>
-              <p className="ghq-sub">Tap what you keep stocked. Use + if you have more than one. At 1 it means &ldquo;have it&rdquo; (covers any amount); at 2 or more it counts exactly.</p>
+              <p className="ghq-sub">Tap what you keep stocked. Use + if you have more than one.</p>
             </div>
             {STAPLE_GROUPS.map(g => {
               const have = g.items.filter(([n]) => stapleCount(pantry, n) > 0).length
@@ -594,14 +606,14 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
               <div>
                 <h3 className="ghq-h" style={{ fontSize: 16 }}>Your other items</h3>
-                <p className="ghq-sub">Things you added yourself. Use − and + for how many, ✕ when they are all used up.</p>
+                <p className="ghq-sub">Things you added yourself.</p>
               </div>
               {pantry.length > 0 && (
                 <button type="button" className="ghq-btn ghost sm" onClick={() => { if (window.confirm('Empty your whole pantry?')) setPantry([]) }}>Empty pantry</button>
               )}
             </div>
             {ownGroups.length === 0 ? (
-              <p className="ghq-sub" style={{ margin: 0 }}>Nothing yet. Add anything above, like &quot;2 cans black beans&quot; or &quot;frozen shrimp&quot;. Add it again to have more than one.</p>
+              <p className="ghq-sub" style={{ margin: 0 }}>Nothing yet. Add anything above, like &quot;2 cans black beans&quot;.</p>
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
                 {ownGroups.map(([text, n]) => (
@@ -628,7 +640,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h2 className="ghq-h">Your list</h2>
-                <p className="ghq-sub">{remaining.length} item{remaining.length === 1 ? '' : 's'} left · tick things off as they go in your cart. Stores open in one side window that gets reused.</p>
+                <p className="ghq-sub">{remaining.length} item{remaining.length === 1 ? '' : 's'} left · tick things off as they go in your cart.</p>
               </div>
               <div className="ghq-actions">
                 <button type="button" className="ghq-btn primary" onClick={() => { setSkipped([]); setOpened(null); setLastDone(null); setShopOn(true) }} disabled={!remaining.length}>🛍 Shop mode: one item at a time</button>
@@ -649,7 +661,7 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
               {gotCount > 0 && <button type="button" className="ghq-btn ghost sm" onClick={() => setDone({})}>Undo all checkmarks</button>}
             </div>
             <form onSubmit={e => { e.preventDefault(); addExtra(draft); setDraft('') }} style={{ display: 'flex', gap: 8 }}>
-              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Add anything: 2 lb chicken thighs, paper towels…" maxLength={120} className="ghq-input" aria-label="Add an item to the list" />
+              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Add an item, e.g. paper towels" maxLength={120} className="ghq-input" aria-label="Add an item to the list" />
               <button className="ghq-btn primary" type="submit">Add</button>
             </form>
             {extras.length > 0 && (
@@ -681,9 +693,9 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
               {g.rows.map(i => (
                 <div key={i.key} className="ghq-row">
                   <input type="checkbox" checked={!!done[i.key]} aria-label={`Got ${i.name}`} onChange={e => setDone(d => ({ ...d, [i.key]: e.target.checked }))} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 600, textDecoration: done[i.key] ? 'line-through' : 'none', opacity: done[i.key] ? 0.45 : 1 }}>{label(i)}</div>
-                    <div style={{ fontSize: 11.5, color: dim }}>{i.from.join(' · ')}</div>
+                  <div className="ghq-txt" style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.35, textDecoration: done[i.key] ? 'line-through' : 'none', opacity: done[i.key] ? 0.45 : 1 }}>{label(i)}</div>
+                    <div className="from" style={{ fontSize: 12, color: dim, marginTop: 2 }}>{i.from.join(' · ')}</div>
                   </div>
                   <a href={store.url(i.name)} target="gp-store" rel="noopener" onClick={e => { e.preventDefault(); openStore(store.url(i.name)) }} className="ghq-btn sm" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }} aria-label={`Find ${i.name} at ${store.label}`}>Find ↗</a>
                   <button type="button" className="ghq-btn ghost sm" onClick={() => { haveIt(i.name); setDone(d => { const n = { ...d }; delete n[i.key]; return n }) }} aria-label={`I already have ${i.name}`}>Have it</button>
@@ -704,10 +716,10 @@ export default function ShoppingListClient({ recipes, categories, isAdmin }: { r
               {planStaples.map(x => {
                 const c = stapleCount(pantry, x.name)
                 return (
-                  <div key={x.name} className="ghq-row">
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 15, fontWeight: 600 }}>{c > 0 ? '✓ ' : ''}{x.name}</div>
-                      <div style={{ fontSize: 11.5, color: dim }}>{x.from.join(' · ')}</div>
+                  <div key={x.name} className="ghq-row nock">
+                    <div className="ghq-txt" style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 16, fontWeight: 600 }}>{c > 0 ? '✓ ' : ''}{x.name}</div>
+                      <div className="from" style={{ fontSize: 12, color: dim, marginTop: 2 }}>{x.from.join(' · ')}</div>
                     </div>
                     {c > 0 ? (
                       <button type="button" className="ghq-btn ghost sm" onClick={() => setPantry(p => withStaple(p, x.name, 0))} aria-label={`${x.name} is running low, add to list`}>Running low</button>

@@ -1009,16 +1009,49 @@ canvas[role="img"] { max-width: 100%; touch-action: none; -webkit-tap-highlight-
 button, a, [role="button"], input, select, label { touch-action: manipulation; }
 
 /* ── Adventure roller dice ── */
-@keyframes dice-tumble {
-  0%   { transform: rotate(0deg) scale(1); }
-  25%  { transform: rotate(120deg) scale(1.12) translateY(-6px); }
-  50%  { transform: rotate(250deg) scale(0.95); }
-  75%  { transform: rotate(330deg) scale(1.1) translateY(-4px); }
-  100% { transform: rotate(360deg) scale(1); }
+.roller-cta { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; justify-content: center; padding: 14px 8px 18px; margin-bottom: 8px; background: radial-gradient(ellipse at 50% 0%, rgba(200,155,60,0.14), transparent 70%); border-radius: 14px; }
+.roller-cta-text { flex: 1 1 260px; min-width: 0; max-width: 420px; }
+.roller-big-btn { font-size: 13px !important; padding: 15px 26px !important; width: 100%; box-shadow: 0 0 22px rgba(200,155,60,0.35); }
+.roller-big-btn:not(:disabled) { animation: roll-cta-pulse 2.2s ease-in-out infinite; }
+@keyframes roll-cta-pulse { 0%,100% { box-shadow: 0 0 14px rgba(200,155,60,0.3); } 50% { box-shadow: 0 0 34px rgba(200,155,60,0.75); } }
+
+.dice-stage { position: relative; width: 210px; height: 190px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: none; border: none; padding: 0; cursor: pointer; overflow: hidden; border-radius: 14px; -webkit-tap-highlight-color: transparent; }
+.dice-stage:disabled { cursor: default; }
+.dice-floor { position: absolute; left: 50%; bottom: 14px; width: 110px; height: 18px; margin-left: -55px; border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,0.55), transparent 70%); }
+.die { position: relative; z-index: 2; display: inline-block; filter: drop-shadow(0 0 12px var(--c)); transform-origin: 50% 60%; }
+.die-idle { animation: die-bob 2.8s ease-in-out infinite; }
+@keyframes die-bob { 0%,100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-8px) rotate(5deg); } }
+.die-throw { animation: die-throw 2.1s cubic-bezier(.3,.55,.4,1) both; }
+@keyframes die-throw {
+  0%   { transform: translate(-130px, -110px) rotate(-760deg) scale(.35); opacity: .2; filter: drop-shadow(0 0 22px var(--c)) blur(2px); }
+  18%  { transform: translate(-70px, 24px) rotate(-470deg) scale(1.15); opacity: 1; filter: drop-shadow(0 0 22px var(--c)); }
+  30%  { transform: translate(-48px, -46px) rotate(-300deg) scale(.95); }
+  44%  { transform: translate(-22px, 22px) rotate(-150deg) scale(1.1, .92); }
+  57%  { transform: translate(8px, -30px) rotate(-30deg) scale(.98); }
+  70%  { transform: translate(28px, 20px) rotate(110deg) scale(1.08, .94); }
+  82%  { transform: translate(14px, -12px) rotate(250deg) scale(1); }
+  92%  { transform: translate(-4px, 10px) rotate(340deg) scale(1.04, .96); }
+  100% { transform: translate(0, 0) rotate(360deg) scale(1); }
 }
-.dice-tumble { animation: dice-tumble 0.5s linear infinite; }
+.die-land { animation: die-land .6s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes die-land { 0% { transform: scale(1.55); } 35% { transform: scale(.86); } 65% { transform: scale(1.1); } 100% { transform: scale(1); } }
+.die-fail { animation: die-land .6s cubic-bezier(.2,.8,.3,1) both, die-shake .5s .2s linear both; }
+@keyframes die-shake { 0%,100% { translate: 0 0; } 20% { translate: -6px 0; } 40% { translate: 6px 0; } 60% { translate: -4px 0; } 80% { translate: 3px 0; } }
+.die-mote { position: absolute; bottom: 20px; width: 5px; height: 5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: 0; animation: die-mote 1.1s ease-out infinite; }
+@keyframes die-mote { 0% { transform: translateY(0) scale(1); opacity: .9; } 100% { transform: translateY(-120px) scale(.2); opacity: 0; } }
+.die-ring { position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 16px var(--c); opacity: 0; animation: die-ring .95s ease-out both; z-index: 1; }
+@keyframes die-ring { 0% { transform: scale(.45); opacity: .95; } 100% { transform: scale(2.1); opacity: 0; } }
+.die-flash { position: absolute; left: 50%; top: 50%; width: 170px; height: 170px; margin: -85px 0 0 -85px; border-radius: 50%; background: radial-gradient(circle, var(--c), transparent 68%); opacity: 0; animation: die-flash .55s ease-out both; z-index: 1; }
+@keyframes die-flash { 0% { opacity: .75; } 100% { opacity: 0; } }
+.die-spark { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 9px var(--c); animation: die-spark .95s ease-out both; z-index: 3; }
+@keyframes die-spark { 0% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.2); opacity: 0; } }
+.die-banner { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-family: 'Press Start 2P', monospace; font-size: 10px; text-shadow: 0 0 14px currentColor, 0 2px 0 #000; animation: die-banner .7s cubic-bezier(.2,1.4,.4,1) .25s both; z-index: 4; }
+@keyframes die-banner { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.adv-reveal { animation: adv-reveal .55s ease-out .3s both; }
+@keyframes adv-reveal { 0% { opacity: 0; transform: translateY(16px); } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .dice-tumble { animation: none; }
+  .die-idle, .die-throw, .die-land, .die-fail, .die-mote, .die-ring, .die-flash, .die-spark, .die-banner, .adv-reveal, .roller-big-btn { animation: none !important; }
+  .die-spark, .die-ring, .die-flash { display: none; }
 }
 
 /* ── Adventure page: mobile pass ── */
@@ -1028,7 +1061,9 @@ button, a, [role="button"], input, select, label { touch-action: manipulation; }
   .hero-compact-main > .hero-chips { grid-column: 1 / -1; order: 3; }
   .hero-compact-main > .hero-level { order: 2; min-width: 84px !important; }
   .hero-chip-xp { display: none !important; }
+  .hero-compact-main > .hero-slim-links { grid-column: 1 / -1; order: 4; }
   /* Roller: the rain checkbox gets its own row, the idle dice is redundant next to the Roll button */
   .roller-rain { flex: 1 1 100% !important; }
-  .roller-idle-dice { display: none !important; }
+  .roller-cta { gap: 8px; }
+  .roller-cta-text { text-align: center; }
 }

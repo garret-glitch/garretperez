@@ -33,6 +33,8 @@ interface Props {
   belowContent?: React.ReactNode
   /** Bottom space (CSS length) kept clear of text so a backdrop's interactive area stays reachable. */
   reserveBottom?: string
+  /** Half-height banner: no guest CTA row, links sit in the main row. */
+  slim?: boolean
 }
 
 function StatChip({ value, label, highlight, compact, className }: { value: string | number; label: string; highlight?: boolean; compact?: boolean; className?: string }) {
@@ -55,7 +57,7 @@ function StatChip({ value, label, highlight, compact, className }: { value: stri
 }
 
 export default function SkillHeroBar({
-  skill, communityXp, memberCount, postCount, isLoggedIn, backdrop, belowContent, reserveBottom,
+  skill, communityXp, memberCount, postCount, isLoggedIn, backdrop, belowContent, reserveBottom, slim,
 }: Props) {
   const p = xpProgress(communityXp)
   const SkillIcon = SKILL_ICONS[skill.slug] ?? Gamepad2
@@ -101,6 +103,7 @@ export default function SkillHeroBar({
           {postCount !== undefined && <StatChip value={postCount} label="Posts" compact={compact} />}
           <StatChip value="+50 XP" label="Per Post" highlight compact={compact} className={compact ? 'hero-chip-xp' : undefined} />
         </div>
+        {slim && belowContent && <div className="hero-slim-links" style={{ flexShrink: 0 }}>{belowContent}</div>}
 
         {/* RIGHT: community level box */}
         <div className={compact ? 'hero-level' : undefined} style={{ flexShrink: 0, minWidth: compact ? 100 : 118, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
@@ -127,7 +130,7 @@ export default function SkillHeroBar({
       </div>
 
       {/* Guest CTA */}
-      {!isLoggedIn && (
+      {!isLoggedIn && !slim && (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: compact ? 10 : 14, paddingTop: compact ? 10 : 14, borderTop: '1px solid rgba(200,155,60,0.12)' }}>
           <Link href="/login" style={{
             padding: '8px 18px', background: compact ? 'rgba(13,11,8,0.6)' : 'transparent',
@@ -148,7 +151,7 @@ export default function SkillHeroBar({
         </div>
       )}
 
-      {isLoggedIn && belowContent && <div style={{ marginTop: 10 }}>{belowContent}</div>}
+      {isLoggedIn && !slim && belowContent && <div style={{ marginTop: 10 }}>{belowContent}</div>}
 
     </>
   )

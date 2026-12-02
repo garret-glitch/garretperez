@@ -116,9 +116,10 @@ export default async function TravelPage() {
           memberCount={communityMemberCount}
           postCount={posts.length}
           isLoggedIn={!!session?.user}
-          backdrop={<CampCanvas />}
+          backdrop={<CampCanvas slim />}
           belowContent={<CampLinks />}
-          reserveBottom="17.5cqw"
+          reserveBottom="max(7cqw, 64px)"
+          slim
         />
       </CampProvider>
 
@@ -136,10 +137,16 @@ export default async function TravelPage() {
       {/* Map takes ~2/3, Quick Idea ~1/3 on wide screens; stacks on small ones. */}
       <style>{`
         .adv-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+        .adv-split-wheel { position: relative; }
+        .adv-wheel-zone { position: relative; height: 280px; }
+        @media (min-width: 900px) { .adv-wheel-zone { height: auto; flex: 1 1 0; min-height: 170px; } }
         @media (min-width: 900px) {
           .adv-split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
           .adv-split-map { grid-column: 1; grid-row: 1; }
           .adv-split-wheel { grid-column: 2; grid-row: 1; }
+          /* Quick Idea is exactly as tall as the map: it fills the row instead of setting its height */
+          .adv-split { align-items: stretch; }
+          .adv-split-wheel > .adv-wheel-card { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: auto; }
         }
       `}</style>
       <div className="adv-split">

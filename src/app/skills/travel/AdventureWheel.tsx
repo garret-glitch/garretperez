@@ -165,16 +165,19 @@ export default function AdventureWheel({ today, isLoggedIn }: { today: string; i
   const mysteryMeta = RARITY_META.legendary
 
   return (
-    <div id="adv-wheel" className="rp-card" style={{ padding: 16, borderRadius: 16, scrollMarginTop: 70, minWidth: 0 }}>
+    <div id="adv-wheel" className="rp-card adv-wheel-card" style={{ padding: 16, borderRadius: 16, scrollMarginTop: 70, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 20 }}>🎡</span>
         <h2 style={{ ...HEAD, fontSize: 10, color: 'var(--text-1)', margin: 0, flex: 1 }}>Quick Idea</h2>
+        <button className="osrs-btn" onClick={spin} disabled={spinning || slices.length < 3} style={{ opacity: spinning ? 0.6 : 1 }}>
+          {spinning ? 'Spinning…' : landed ? '🎡 Spin again' : '🎡 Spin'}
+        </button>
       </div>
-      <p className="body-text" style={{ fontSize: 12, color: 'var(--text-3)', margin: '0 0 10px', lineHeight: 1.5 }}>
-        Can&apos;t decide the small stuff? Spin for it. Watch the tiny gold sliver — 1 in 100 lands on a Mystery Destination.
+      <p className="body-text" style={{ fontSize: 11, color: 'var(--text-3)', margin: '0 0 8px', lineHeight: 1.4 }}>
+        Can&apos;t decide? Spin it. ✦ = 1-in-100 Mystery Destination.
       </p>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         {PRESETS.map(p => {
           const on = p.id === presetId
           return (
@@ -218,9 +221,10 @@ export default function AdventureWheel({ today, isLoggedIn }: { today: string; i
       {slices.length < 3 ? (
         <p className="body-text" style={{ fontSize: 12, color: '#d9a441' }}>Add at least two options to spin.</p>
       ) : (
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' }}>
-          {/* Wheel */}
-          <div style={{ position: 'relative', width: 200, maxWidth: '100%', aspectRatio: '1 / 1', flexShrink: 0 }}>
+        <>
+          {/* Wheel: fills whatever height the card has (matches the map beside it) */}
+          <div className="adv-wheel-zone" onClick={() => { if (!spinning) spin() }} style={{ cursor: spinning ? 'default' : 'pointer' }}>
+          <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, margin: 'auto', height: '100%', aspectRatio: '1 / 1', maxWidth: '100%' }}>
             <svg
               viewBox={`0 0 ${SIZE} ${SIZE}`}
               role="img"
@@ -266,18 +270,10 @@ export default function AdventureWheel({ today, isLoggedIn }: { today: string; i
               <polygon points={`${C - 11},4 ${C + 11},4 ${C},34`} fill="#c89b3c" stroke="#14110d" strokeWidth="2" />
             </svg>
           </div>
+          </div>
 
-          {/* Controls + result */}
-          <div style={{ flex: '1 1 240px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <button
-              className="osrs-btn"
-              onClick={spin}
-              disabled={spinning}
-              style={{ alignSelf: 'flex-start', opacity: spinning ? 0.6 : 1 }}
-            >
-              {spinning ? 'Spinning…' : landed ? '🎡 Spin again' : '🎡 Spin'}
-            </button>
-
+          {/* Result */}
+          <div style={{ marginTop: 10 }}>
             <div role="status" aria-live="polite">
               {landed && !landed.mystery && (
                 <div style={{ padding: 14, borderRadius: 12, border: `2px solid ${landed.color.bg}`, background: 'rgba(0,0,0,0.25)' }}>
@@ -342,11 +338,8 @@ export default function AdventureWheel({ today, isLoggedIn }: { today: string; i
               )}
             </div>
 
-            <p className="body-text" style={{ fontSize: 10, color: 'var(--text-3)', margin: 0 }}>
-              ✦ = Mystery Destination · {Math.round(MYSTERY_ODDS * 100)}% of the wheel
-            </p>
           </div>
-        </div>
+        </>
       )}
     </div>
   )

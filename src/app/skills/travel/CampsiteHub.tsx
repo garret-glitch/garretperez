@@ -85,7 +85,7 @@ function useCamp() {
  * The animated camp, drawn behind the hero content. Fills its (absolutely positioned) parent;
  * the scene is anchored to the bottom and extra sky is drawn above it when the hero is taller.
  */
-export function CampCanvas() {
+export function CampCanvas({ slim = false }: { slim?: boolean } = {}) {
   const { today, streak, weather, reduce, go } = useCamp()
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -143,7 +143,7 @@ export function CampCanvas() {
         hover: hoverRef.current,
         fireLabel: streak > 0 ? `${streak}-DAY STREAK` : 'FINISH A QUEST TO STOKE IT',
         labelPx: compact ? 15 : 7,
-        showLabels: !compact,
+        showLabels: !compact && !slim,
         extraTop: extra,
       })
     }
@@ -174,7 +174,7 @@ export function CampCanvas() {
       ro.disconnect()
       io.disconnect()
     }
-  }, [info, streak, reduce, weather])
+  }, [info, streak, reduce, weather, slim])
 
   const hitAt = (e: React.PointerEvent<HTMLCanvasElement>): CampHit | null => {
     const r = e.currentTarget.getBoundingClientRect()
