@@ -115,7 +115,7 @@ function isTyping(t: EventTarget | null) {
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
 }
 
-interface Crit { id: number; sprite: Sprite; dir: 1 | -1; bottom: number; dur: number; still: boolean; left: number }
+interface Crit { id: number; sprite: Sprite; dir: 1 | -1; bottom: number; dur: number; edge: number }
 interface FxItem { k: number; e: string; left: number; delay: number; dur: number; size: number }
 
 export default function AdventureSecrets({ isLoggedIn }: { isLoggedIn: boolean }) {
@@ -204,35 +204,52 @@ export default function AdventureSecrets({ isLoggedIn }: { isLoggedIn: boolean }
     return () => window.removeEventListener('keydown', onKey)
   }, [discover])
 
-  // Critter scheduler: first one shows up after a while, then every few minutes.
+  // Critter scheduler. It is meant to be a rare treat and must never get in the way:
+  //  • desktop only (no phones/tablets/touch), never with reduced motion
+  //  • stays inside the main content column (never over the sidebar mini-game)
+  //  • skips the moment if a dialog is open, the user is typing, or the tab is hidden
+  //  • roughly a 1-in-16 chance every couple of minutes, at most 2 per visit
   useEffect(() => {
+    if (reduce) return
     let timer: ReturnType<typeof setTimeout>
+    let spawned = 0
+    const roomy = () => window.matchMedia('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches
+    const clear = () => {
+      if (document.hidden) return false
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return false
+      if (isTyping(document.activeElement)) return false
+      return true
+    }
     const schedule = (first: boolean) => {
-      const ms = first ? 25000 + Math.random() * 45000 : 90000 + Math.random() * 150000
+      const ms = first ? 180000 + Math.random() * 180000 : 120000 + Math.random() * 120000
       timer = setTimeout(() => {
-        if (document.hidden) { schedule(false); return }
-        const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1
-        setCrit({
-          id: ++critId.current,
-          sprite: SPRITES[Math.floor(Math.random() * SPRITES.length)],
-          dir,
-          bottom: 10 + Math.floor(Math.random() * 28),
-          dur: 14 + Math.random() * 8,
-          still: reduce,
-          left: 10 + Math.random() * 75,
-        })
-        schedule(false)
+        if (spawned < 2 && roomy() && clear() && Math.random() < 0.06) {
+          const main = document.getElementById('main-content')
+          const edge = Math.max(0, Math.round(main?.getBoundingClientRect().left ?? 0))
+          spawned++
+          setCrit({
+            id: ++critId.current,
+            sprite: SPRITES[Math.floor(Math.random() * SPRITES.length)],
+            dir: Math.random() < 0.5 ? 1 : -1,
+            bottom: 8 + Math.floor(Math.random() * 20),
+            dur: 16 + Math.random() * 8,
+            edge,
+          })
+        }
+        if (spawned < 2) schedule(false)
       }, ms)
     }
     schedule(true)
     return () => clearTimeout(timer)
   }, [reduce])
 
-  // A stationary (reduced-motion) critter leaves on its own.
+  // If a dialog opens or the tab hides while it is out, send it home.
   useEffect(() => {
-    if (!crit?.still) return
-    const t = setTimeout(() => setCrit(c => (c && c.id === crit.id ? null : c)), 15000)
-    return () => clearTimeout(t)
+    if (!crit) return
+    const t = setInterval(() => {
+      if (document.hidden || document.querySelector('[role="dialog"], [aria-modal="true"]')) setCrit(null)
+    }, 1000)
+    return () => clearInterval(t)
   }, [crit])
 
   const catchIt = async () => {
@@ -264,38 +281,41 @@ export default function AdventureSecrets({ isLoggedIn }: { isLoggedIn: boolean }
   return (
     <>
       <style>{`
-        @keyframes adv-crit-ltr { from { transform: translateX(-90px) } to { transform: translateX(calc(100vw + 90px)) } }
-        @keyframes adv-crit-rtl { from { transform: translateX(calc(100vw + 90px)) } to { transform: translateX(-90px) } }
+        @keyframes adv-crit-ltr { from { left: -70px } to { left: 100% } }
+        @keyframes adv-crit-rtl { from { left: 100% } to { left: -70px } }
         @keyframes adv-crit-hop { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
         @keyframes adv-fall { from { transform: translateY(-12vh) rotate(0deg); opacity: 1 } to { transform: translateY(112vh) rotate(260deg); opacity: 0.9 } }
         @keyframes adv-feet { 0% { opacity: 0; transform: translateY(6px) } 20% { opacity: 1 } 100% { opacity: 0; transform: translateY(-6px) } }
         @keyframes adv-toast-in { from { opacity: 0; transform: translate(-50%, 8px) } to { opacity: 1; transform: translate(-50%, 0) } }
       `}</style>
 
-      {/* Wandering critter */}
+      {/* Wandering critter — clipped to the main column so it never covers the sidebar */}
       {crit && (
         <div
-          key={crit.id}
-          onAnimationEnd={e => { if (e.target === e.currentTarget) setCrit(null) }}
-          style={{
-            position: 'fixed', bottom: crit.bottom, left: crit.still ? `${crit.left}%` : 0, zIndex: 60, pointerEvents: 'none',
-            animation: crit.still ? undefined : `${crit.dir === 1 ? 'adv-crit-ltr' : 'adv-crit-rtl'} ${crit.dur}s linear forwards`,
-          }}
+          aria-hidden={false}
+          style={{ position: 'fixed', left: crit.edge, right: 0, bottom: crit.bottom, height: 60, zIndex: 40, overflow: 'hidden', pointerEvents: 'none' }}
         >
-          <button
-            type="button"
-            onClick={catchIt}
-            aria-label={`A tiny ${crit.sprite.name.toLowerCase()} is wandering by — catch it for XP`}
-            style={{ pointerEvents: 'auto', background: 'none', border: 'none', padding: 8, cursor: 'pointer' }}
+          <div
+            key={crit.id}
+            onAnimationEnd={e => { if (e.target === e.currentTarget) setCrit(null) }}
+            style={{
+              position: 'absolute', bottom: 0, left: 0,
+              animation: `${crit.dir === 1 ? 'adv-crit-ltr' : 'adv-crit-rtl'} ${crit.dur}s linear forwards`,
+            }}
           >
-            <div style={{
-              transform: crit.dir === 1 ? undefined : 'scaleX(-1)',
-            }}>
-              <div style={{ animation: crit.still ? undefined : 'adv-crit-hop 0.55s ease-in-out infinite' }}>
-                <SpriteCanvas sprite={crit.sprite} size={44} />
+            <button
+              type="button"
+              onClick={catchIt}
+              aria-label={`A tiny ${crit.sprite.name.toLowerCase()} is wandering by — catch it for XP`}
+              style={{ pointerEvents: 'auto', background: 'none', border: 'none', padding: 8, cursor: 'pointer' }}
+            >
+              <div style={{ transform: crit.dir === 1 ? undefined : 'scaleX(-1)' }}>
+                <div style={{ animation: 'adv-crit-hop 0.55s ease-in-out infinite' }}>
+                  <SpriteCanvas sprite={crit.sprite} size={40} />
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+          </div>
         </div>
       )}
 
