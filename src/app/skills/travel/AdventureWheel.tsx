@@ -16,7 +16,7 @@ interface Preset { id: string; label: string; icon: string; options: string[] }
 
 const PRESETS: Preset[] = [
   { id: 'eat', label: 'Where to eat', icon: '🍽️',
-    options: ['Tacos', 'BBQ', 'Pizza', 'Burgers', 'Seafood', 'Vietnamese', 'Sushi', 'Tex-Mex', 'Fried chicken', 'Kolaches'] },
+    options: ['Tacos', 'BBQ', 'Pizza', 'Burgers', 'Seafood', 'Vietnamese', 'Sushi', 'Mexican food', 'Fried chicken', 'Kolaches'] },
   { id: 'park', label: 'Park or trail', icon: '🌳',
     options: ['Hermann Park', 'Buffalo Bayou', 'Memorial Park', 'Armand Bayou', 'Arboretum', 'Brazos Bend', 'Discovery Green', 'Galveston Seawall'] },
   { id: 'who', label: 'Who picks?', icon: '👑',
