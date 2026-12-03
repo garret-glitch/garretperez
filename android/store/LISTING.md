@@ -4,7 +4,8 @@
 **Short description (80):** Reminds your family to put the trash can out or away when they get home.
 **Full description:**
 On trash day, the app notices when you get home and reminds you to put the can OUT or AWAY. Tap one big button when it's done and a parent is notified.
-• One tap for the kids. • No accounts, no ads. • Home detection uses a geofence on your phone — your location never leaves the device.
+• One tap for the kids. • No accounts, no ads.
+Location: this app uses your phone's location, including when the app is closed or not in use, to notice when you arrive home. You choose your home spot, the app watches a small circle (about 250 m) around it, and your location is never sent anywhere. It needs "Allow all the time" location permission for this one feature. You can turn it off any time in the app.
 **Category:** Lifestyle · **Contact:** garret.p92@gmail.com
 **Privacy policy URL:** https://www.garretperez.com/trash/privacy
 
