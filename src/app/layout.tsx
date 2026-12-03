@@ -24,6 +24,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://www.garretperez.com'),
   title: 'Garret Perez',
   description: DESCRIPTION,
+  verification: { google: 'ZZPwnczcsbpi7NEpLhC7aGMnkTvZsFlSd-I8MHFzkOY' },
   openGraph: {
     type: 'website',
     siteName: "Garret's World",
