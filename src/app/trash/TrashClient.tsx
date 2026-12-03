@@ -30,6 +30,7 @@ export default function TrashClient() {
   const [setupOpen, setSetupOpen] = useState<boolean | null>(null) // null = auto (open while setup is unfinished)
   const [alertsOn, setAlertsOn] = useState(false)
   const [needsInstall, setNeedsInstall] = useState(false)
+  const [inApp, setInApp] = useState(false) // running inside the Trash Can Reminder Android app's WebView
 
   // Messages show as a toast that is always on screen, then fade away.
   useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 7000); return () => clearTimeout(t) }, [msg])
@@ -40,6 +41,7 @@ export default function TrashClient() {
     const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
     const standalone = (navigator as any).standalone === true || window.matchMedia('(display-mode: standalone)').matches
     setNeedsInstall(ios && !standalone)
+    setInApp(ua.includes('TrashCanApp'))
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
     navigator.serviceWorker.getRegistration('/trash').then(r => r?.pushManager.getSubscription()).then(sub => setAlertsOn(!!sub && Notification.permission === 'granted')).catch(() => {})
   }, [])
@@ -167,7 +169,7 @@ export default function TrashClient() {
   const daysSet = st.pickupDays.length > 0
   const alertsDone = alertsOn || (st.devices?.parent ?? 0) > 0
   const kidsDone = (st.devices?.kid ?? 0) > 0
-  const incomplete = parent ? !daysSet || !alertsDone : !alertsOn
+  const incomplete = parent ? !daysSet || (!alertsDone && !inApp) : (!alertsOn && !inApp)
   const open = setupOpen ?? incomplete
   const step = (n: number, title: string, done: boolean | null, children: React.ReactNode) => (
     <div style={{ ...card, background: 'var(--bg-elevated)' }}>
@@ -250,12 +252,19 @@ export default function TrashClient() {
           {step(parent ? 2 : 1, parent ? 'Get an alert when it\u2019s done' : 'Get reminders on this phone', alertsDone, (
             <>
               <p style={small}>{parent ? 'This phone gets a notification whenever a kid taps OUT or AWAY.' : 'This phone gets a reminder on trash day.'}</p>
+              {inApp && (
+                <p style={{ ...small, color: 'var(--text-1)', fontWeight: 600 }}>
+                  {parent ? 'Alerts for parents work from your phone’s browser (Chrome or Safari) — open garretperez.com/trash there.' : 'In this app, reminders come from the app itself: tap “📍 Home fence” at the top to set your home.'}
+                </p>
+              )}
               {needsInstall && (
                 <p style={{ ...small, color: 'var(--text-1)', fontWeight: 600 }}>iPhone: first tap Share → Add to Home Screen, then open the app from your Home Screen and come back here. Alerts can&apos;t work from a normal Safari tab.</p>
               )}
+              {!inApp && (
               <button className="osrs-btn" style={{ padding: 12, width: '100%' }} onClick={enableAlerts}>
                 {alertsOn ? '✅ Alerts are ON for this phone' : '🔔 Turn on alerts on this phone'}
               </button>
+              )}
               {parent && <p style={{ ...small, marginTop: 8, marginBottom: 0 }}>{st.devices?.parent ?? 0} of your phone(s) set up.</p>}
             </>
           ))}
