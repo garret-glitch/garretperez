@@ -24,8 +24,11 @@ export interface BossHunterHost {
 }
 
 /* ═══ SAVE — progress lives on the device (localStorage); guest times never go online ═══ */
-interface BhSave { v: 1; gear: string[]; best: Record<string, number> }
+interface BhSave { v: 1; era: number; gear: string[]; best: Record<string, number> }
 const SAVE_KEY = 'bh-save'
+// best times only count within one balance era: bump this when boss HP / damage changes so old (easier) times reset.
+// Gear is kept across eras.  era 2 = +20% boss HP (2026-12-05)
+const BEST_ERA = 2
 // Inside the Android app a native bridge keeps a synchronous copy (survives the app being swiped away
 // before the WebView flushes localStorage); on the website it is absent.
 type NativeStore = { load(): string | null; save(json: string): void }
@@ -34,9 +37,9 @@ const nativeStore = (): NativeStore | undefined =>
 function loadSave(): BhSave {
   try {
     const d = JSON.parse(nativeStore()?.load() || localStorage.getItem(SAVE_KEY) || 'null')
-    if (d && d.v === 1 && Array.isArray(d.gear)) return { v: 1, gear: d.gear.filter((x: unknown) => typeof x === 'string'), best: d.best && typeof d.best === 'object' ? d.best : {} }
+    if (d && d.v === 1 && Array.isArray(d.gear)) return { v: 1, era: BEST_ERA, gear: d.gear.filter((x: unknown) => typeof x === 'string'), best: d.era === BEST_ERA && d.best && typeof d.best === 'object' ? d.best : {} }
   } catch {}
-  return { v: 1, gear: [], best: {} }
+  return { v: 1, era: BEST_ERA, gear: [], best: {} }
 }
 function writeSave(s: BhSave) {
   const json = JSON.stringify(s)
@@ -5136,7 +5139,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   }, [isAdmin])
   useEffect(() => {
     if (!loaded || isAdmin) return
-    writeSave({ v: 1, gear: unlockedGear, best })
+    writeSave({ v: 1, era: BEST_ERA, gear: unlockedGear, best })
   }, [loaded, unlockedGear, best, isAdmin])
 
   // Signed in: the account keeps its own best times (only runs recorded while signed in — guest
