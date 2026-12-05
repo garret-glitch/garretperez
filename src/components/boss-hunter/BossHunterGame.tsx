@@ -1325,7 +1325,11 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     Sfx.whirl()   // looping swish (throttled internally)
     if (g.whirlwindTimer <= 0) { g.whirlwindActive = false }
     else { spawnParticles(g, p.pos, 1, wTheme.accent, 150, 0.3)   // themed vortex motes
-      if (dist(p.pos, b.pos) < 110 && g.dmgGate !== 'ranged') { b.hp = Math.max(0, b.hp - 70 * dt); spawnParticles(g, b.pos, 2, wTheme.particle, 100) }
+      if (dist(p.pos, b.pos) < 110 + bossDef.size && g.dmgGate !== 'ranged') {
+        const wd = 70 * dt * g.bossDmgTakenMult * (g.rageActive ? 1.6 : 1)
+        b.hp = Math.max(0, b.hp - wd); if (g.dmgGate !== 'both') g.wyrmStagger += wd
+        b.hitFlash = Math.max(b.hitFlash, 0.06); spawnParticles(g, b.pos, 2, wTheme.particle, 100)
+      }
       g.minions.forEach(m => { if (m.hp > 0 && dist(p.pos, m.pos) < 110) { m.hp = Math.max(0, m.hp - 90 * dt); if (m.hp <= 0) { spawnParticles(g, m.pos, 12, '#8E44AD', 170); Sfx.minionDeath() } } }) }
   }
 
@@ -1356,7 +1360,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   const minBd = bossDef.size + 20
   if (dist(p.pos, b.pos) < minBd) {
     const push = norm(v(p.pos.x - b.pos.x, p.pos.y - b.pos.y))
-    p.pos.x = b.pos.x + push.x * minBd; p.pos.y = b.pos.y + push.y * minBd
+    p.pos.x = clamp(b.pos.x + push.x * minBd, 20, WW - 20); p.pos.y = clamp(b.pos.y + push.y * minBd, 20, WH - 20)
   }
 
   // Facing
@@ -1572,8 +1576,8 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         g.bossAttack = null; g.comboQueue = []; g.nextAttackTimer = 0.5
         g.screenShake = Math.max(g.screenShake, 0.6); Sfx.roar()
         g.phaseBanner = g.wyrmFlying
-          ? { text: 'THE WYRM TAKES FLIGHT', sub: 'Switch to ranged (TAB) — only spells & arrows reach it now!', timer: 2.6 }
-          : { text: 'THE WYRM LANDS', sub: 'Switch to melee (TAB) — close in and strike!', timer: 2.6 }
+          ? { text: 'THE WYRM TAKES FLIGHT', sub: `Switch to ranged (${TOUCH_HUD ? 'SWAP' : 'TAB'}) — only spells & arrows reach it now!`, timer: 2.6 }
+          : { text: 'THE WYRM LANDS', sub: `Switch to melee (${TOUCH_HUD ? 'SWAP' : 'TAB'}) — close in and strike!`, timer: 2.6 }
         spawnParticles(g, b.pos, 30, '#cfe9ff', 320)
       }
     }
@@ -1700,7 +1704,8 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     return true
   })
 
-  // Boss attack logic
+  // Boss attack logic (own scope: a channelled attack's early `return` ends only this block, not the frame)
+  ;(() => {
   if (g.bossAttack) {
     const atk = g.bossAttack; atk.elapsed += dt
     if ((atk.type === 'thunderstorm' || atk.type === 'chain_lightning' || atk.type === 'lightning_barrage') && atk.active) {
@@ -1856,6 +1861,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     }
     startBossAttack(g, bossId, next)
   }
+  })()
 
   const hpFrac = b.hp / b.maxHp
   // ── PHASE 2 — Enrage ──
@@ -1936,6 +1942,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   // Decay
   g.damageNums = g.damageNums.filter(d2 => { d2.life -= dt; d2.pos.y -= 30 * dt; d2.pos.x += (d2.vx ?? 0) * dt; if (d2.vx) d2.vx *= Math.pow(0.05, dt); return d2.life > 0 })
   g.particles = g.particles.filter(pt => { pt.life -= dt; pt.pos.x += pt.vel.x * dt; pt.pos.y += pt.vel.y * dt; pt.vel.x *= Math.pow(0.15, dt); pt.vel.y *= Math.pow(0.15, dt); return pt.life > 0 })
+  if (g.particles.length > MAX_PARTICLES) g.particles.splice(0, g.particles.length - MAX_PARTICLES)
   if (bossId === 1) {
     const spawnRate = g.bossEnraged ? 26 : 16
     if (Math.random() < dt * spawnRate) {
@@ -2058,7 +2065,7 @@ function activateAbility(g: GS, idx: number, wpn: WeaponDef, gear: GearId[], abi
     }
   } else if (wpn.id === 'sword') {
     if (idx === 0) { // Ground Slam
-      if (dist(p.pos, b.pos) < 140) { dealDmgToBoss(g, 130, gear, 'melee'); g.screenShake = Math.max(g.screenShake, 0.7) }
+      if (dist(p.pos, b.pos) < 140 + BOSS_DEFS[bossId].size) { dealDmgToBoss(g, 130, gear, 'melee'); g.screenShake = Math.max(g.screenShake, 0.7) }
       g.minions.forEach(m => { if (m.hp > 0 && dist(p.pos, m.pos) < 140) dealDmgToMinion(g, m, 130) })
       themedBurst(g, p.pos, th, 150, true)
       Sfx.slam(); famSfx(th, 'impact')
@@ -4434,8 +4441,9 @@ function drawAbilityIcon(ctx: CanvasRenderingContext2D, id: string, cx: number, 
 }
 
 function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef: BossDef, gear: GearId[], t: number) {
-  void gear
   const p=g.player, b=g.boss
+  const lw=LOADOUT_WEAPONS.find(w=>w.gear && gear.includes(w.gear))
+  const wLabel=(lw ? lw.icon+' '+lw.name : wpn.icon+' '+wpn.name).toUpperCase()
   const barW=540,barH=22,barX=(CW-barW)/2,barY=14
   ctx.fillStyle='rgba(4,4,14,0.92)'; rrect(ctx,barX-12,barY-9,barW+24,barH+24,8); ctx.fill()
   ctx.strokeStyle='rgba(200,155,60,0.38)'; ctx.lineWidth=1.5; ctx.stroke()
@@ -4485,7 +4493,7 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
   const pBW=200,pBH=14,pBX=14,pBY=TOUCH_HUD?34:CH-90
   ctx.fillStyle='rgba(4,4,14,0.92)'; rrect(ctx,pBX-6,pBY-20,pBW+12,pBH+36,8); ctx.fill()
   ctx.strokeStyle=`${wpn.color}66`; ctx.lineWidth=1.5; ctx.stroke()
-  ctx.font='9px "Press Start 2P",monospace'; ctx.fillStyle=wpn.color; ctx.textAlign='left'; ctx.fillText(wpn.icon+' '+wpn.name.toUpperCase(),pBX,pBY-8)
+  ctx.font='9px "Press Start 2P",monospace'; ctx.fillStyle=wpn.color; ctx.textAlign='left'; ctx.fillText(wLabel,pBX,pBY-8)
   ctx.fillStyle='#1a0808'; ctx.fillRect(pBX,pBY,pBW,pBH)
   const ph=p.hp/p.maxHp
   const pGhost=clamp(g.playerHpDisplay/p.maxHp,0,1)
@@ -4506,15 +4514,15 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
   // ── dual-weapon swap indicator (shows the stowed weapon) ──
   if (g.altWeapon) {
     ctx.font='7px "Press Start 2P",monospace'; ctx.textAlign='left'
-    ctx.fillStyle='rgba(180,170,150,0.65)'; ctx.fillText('TAB ⇄', pBX, pBY+pBH+26)
-    ctx.fillStyle=g.altWeapon.color; ctx.fillText(g.altWeapon.name.toUpperCase(), pBX+42, pBY+pBH+26)
+    ctx.fillStyle='rgba(180,170,150,0.65)'; ctx.fillText(TOUCH_HUD ? 'SWAP' : 'TAB', pBX, pBY+pBH+26)
+    ctx.fillStyle=g.altWeapon.color; ctx.fillText(g.altWeapon.name.toUpperCase(), pBX+(TOUCH_HUD?36:28), pBY+pBH+26)
     // "wrong stance" prompt — flashes when your active weapon can't hurt the boss (Frost Wyrm)
     const mismatch = (g.dmgGate==='melee' && g.activeSlot!==0) || (g.dmgGate==='ranged' && g.activeSlot===0)
     if (mismatch) {
       const sp=0.5+0.5*Math.sin(t*8)
       ctx.font='10px "Press Start 2P",monospace'; ctx.textAlign='center'
       ctx.fillStyle=`rgba(255,220,120,${0.55+0.45*sp})`; ctx.shadowColor='#FFD24A'; ctx.shadowBlur=12
-      ctx.fillText('⇄ SWAP WEAPON! (TAB)', CW/2, barY+barH+58); ctx.shadowBlur=0
+      ctx.fillText(TOUCH_HUD ? '⇄ SWAP WEAPON!' : '⇄ SWAP WEAPON! (TAB)', CW/2, barY+barH+58); ctx.shadowBlur=0
     }
     ctx.textAlign='left'
   }
@@ -5172,6 +5180,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   const playWrapRef = useRef<HTMLDivElement>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [muted, setMuted] = useState(false)
+  useEffect(() => { try { if (localStorage.getItem('bh-sound') === 'off') { setMuted(true); Sfx.setMuted(true) } } catch {} }, [])
   const gsRef = useRef<GS|null>(null)
   const rafRef = useRef<number>(0)
   const mouseWorldRef = useRef<V2>({x:CW/2,y:CH/2})
@@ -5270,7 +5279,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     setScreen('playing')
     // Phones/tablets: real fullscreen where supported (iPhone Safari has none — the game
     // already covers the whole viewport via position:fixed), and try to lock landscape.
-    if (window.matchMedia?.('(pointer: coarse)').matches) {
+    if (!inApp && window.matchMedia?.('(pointer: coarse)').matches) {
       const de = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }
       const d = document as Document & { webkitFullscreenElement?: Element }
       if (!document.fullscreenElement && !d.webkitFullscreenElement) {
@@ -5282,7 +5291,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         } catch {}
       }
     }
-  }, [loadoutPair, selBoss, selArmour, selWeapon, getWpn])
+  }, [loadoutPair, selBoss, selArmour, selWeapon, getWpn, inApp])
 
   const toggleFullscreen = useCallback(() => {
     const el = playWrapRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null
@@ -5515,18 +5524,37 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   }, [])
 
   useEffect(() => {
-    if (screen !== 'menu') return
+    if (screen !== 'menu' || inApp) return
     const d = document as Document & { webkitExitFullscreen?: () => void; webkitFullscreenElement?: Element }
     if (d.fullscreenElement || d.webkitFullscreenElement) {
       try { Promise.resolve(d.exitFullscreen?.() ?? d.webkitExitFullscreen?.()).catch(() => {}) } catch {}
     }
     try { window.screen.orientation?.unlock?.() } catch {}
-  }, [screen])
+  }, [screen, inApp])
 
   const beginHunt = useCallback(() => {
     Sfx.resume(); Sfx.uiClick()
     startGame()
   }, [startGame])
+
+  useEffect(() => {
+    if (screen === 'playing') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.isContentEditable)) return
+      if (document.querySelector('[role=dialog]')) return   // a host dialog (e.g. app sign-in) is open
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        if (screen === 'menu') { Sfx.resume(); Sfx.uiClick(); setScreen('hunt_select') }
+        else beginHunt()
+      } else if (e.key === 'Escape' && screen !== 'menu') {
+        e.preventDefault(); setScreen(screen === 'hunt_select' ? 'menu' : 'hunt_select')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [screen, beginHunt])
 
   useEffect(() => {
     if (screen !== 'playing') return
@@ -5603,7 +5631,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const handleKey = (e: KeyboardEvent, dn: boolean) => {
       if (!dn) return
       Sfx.resume()
-      if (e.repeat) return
+      if (e.repeat || pausedRef.current) return
       const g = gsRef.current; if (!g || g.phase !== 'playing') return
       if (e.code === 'Space') { e.preventDefault(); triggerDodge() }
       if (e.code === 'Tab' || e.code === 'KeyF') {   // swap melee ⇄ ranged (Frost Wyrm only)
@@ -5649,14 +5677,16 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         // the finger so the thumb never hides the spot; lifting the finger casts there.
         e.preventDefault()
         if (!g || g.phase !== 'playing') return
-        const lift = 56 * (CH / rect.height)   // 56 CSS px above the touch point, in canvas px
-        const sx = (e.clientX - rect.left) * (CW / rect.width)
-        const sy = (e.clientY - rect.top) * (CH / rect.height) - lift
-        tg.x = clamp(sx / g.zoom + g.camX, 0, WW); tg.y = clamp(sy / g.zoom + g.camY, 0, WH)
-        if (e.type === 'pointerup') actionsRef.current?.castAim()
+        if (e.type !== 'pointercancel') {   // a cancel carries no usable position: keep the reticle where it was
+          const lift = 56 * (CH / rect.height)   // 56 CSS px above the touch point, in canvas px
+          const sx = (e.clientX - rect.left) * (CW / rect.width)
+          const sy = (e.clientY - rect.top) * (CH / rect.height) - lift
+          tg.x = clamp(sx / g.zoom + g.camX, 0, WW); tg.y = clamp(sy / g.zoom + g.camY, 0, WH)
+        }
+        if (e.type === 'pointerup' || e.type === 'pointercancel') actionsRef.current?.castAim()
         return
       }
-      if (e.type === 'pointerup') return
+      if (e.type === 'pointerup' || e.type === 'pointercancel') return
       if (ctlModeRef.current === 'stick') return   // stick-only: taps on the arena do nothing
       e.preventDefault()
       if (!g || g.phase !== 'playing') return
@@ -5667,6 +5697,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     canvas.addEventListener('pointerdown', handleTouchPointer)
     canvas.addEventListener('pointermove', handleTouchPointer)
     canvas.addEventListener('pointerup', handleTouchPointer)
+    canvas.addEventListener('pointercancel', handleTouchPointer)
 
     const onKeyDown = (e: KeyboardEvent) => handleKey(e, true)
     window.addEventListener('keydown', onKeyDown)
@@ -5797,6 +5828,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       canvas.removeEventListener('pointerdown', handleTouchPointer)
       canvas.removeEventListener('pointermove', handleTouchPointer)
       canvas.removeEventListener('pointerup', handleTouchPointer)
+      canvas.removeEventListener('pointercancel', handleTouchPointer)
       actionsRef.current = null
       targetRef.current = null; aimOverrideRef.current = null
     }
@@ -5973,14 +6005,14 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
           {shortScreen ? (
             <div style={{fontSize:10,color:'#C89B3C',letterSpacing:3,textShadow:'0 0 18px #C89B3C66',margin:'2px 0 8px'}}>
-              PREPARE YOUR HUNT{dual && <span style={{fontSize:6,color:'#9fe8ff',letterSpacing:1,marginLeft:10}}>❄ MELEE + RANGED — swap with TAB</span>}
+              PREPARE YOUR HUNT{dual && <span style={{fontSize:6,color:'#9fe8ff',letterSpacing:1,marginLeft:10}}>❄ MELEE + RANGED — swap with {isTouch ? 'SWAP' : 'TAB'}</span>}
             </div>
           ) : (
           <div style={{marginBottom:22}}>
             <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>◆ GARRET&apos;S WORLD ◆</div>
             <div style={{fontSize:'clamp(15px,3vw,22px)',color:'#C89B3C',letterSpacing:3,textShadow:'0 0 26px #C89B3C66'}}>PREPARE YOUR HUNT</div>
             <div style={{fontSize:7,color:'#605848',marginTop:9}}>Choose your quarry, arm yourself, and descend</div>
-            {dual && <div style={{fontSize:8,color:'#9fe8ff',marginTop:8,letterSpacing:1,textShadow:'0 0 12px #7fd4ff66'}}>❄ This hunt requires TWO weapons — a <span style={{color:'#E74C3C'}}>MELEE</span> and a <span style={{color:'#5fe0ff'}}>RANGED</span> — swap with TAB mid-fight</div>}
+            {dual && <div style={{fontSize:8,color:'#9fe8ff',marginTop:8,letterSpacing:1,textShadow:'0 0 12px #7fd4ff66'}}>❄ This hunt requires TWO weapons — a <span style={{color:'#E74C3C'}}>MELEE</span> and a <span style={{color:'#5fe0ff'}}>RANGED</span> — swap with {isTouch ? 'the SWAP button' : 'TAB'} mid-fight</div>}
           </div>
           )}
 
@@ -6040,7 +6072,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <span style={{fontSize:8,color:'#605848',margin:'0 4px',letterSpacing:1}}>VS</span>
             {bossSvg(selBoss, selB.color, 26)}
           </div>}
-          {dual && !shortScreen && <div style={{fontSize:6,color:'#9fe8ff',textAlign:'center',marginBottom:2,letterSpacing:1}}>In battle: <span style={{color:'#C8B98A'}}>TAB</span> swaps melee ⇄ ranged — the Frost Wyrm demands it!</div>}
+          {dual && !shortScreen && <div style={{fontSize:6,color:'#9fe8ff',textAlign:'center',marginBottom:2,letterSpacing:1}}>In battle: <span style={{color:'#C8B98A'}}>{isTouch ? 'SWAP' : 'TAB'}</span> swaps melee ⇄ ranged — the Frost Wyrm demands it!</div>}
 
           {/* fastest-kill board for the selected boss */}
           {!(shortScreen && !online) && <div style={{maxWidth:380,margin:shortScreen?'10px auto 4px':'16px auto 18px',background:'rgba(9,9,16,0.6)',border:'1px solid #1e1c18',borderRadius:10,padding:'12px 14px'}}>
@@ -6071,9 +6103,9 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
   // ─── PLAYING ───
   if (screen === 'playing') return (
-    <div ref={playWrapRef} style={{position:'fixed',inset:0,zIndex:9999,background:'#000',fontFamily:'"Press Start 2P",monospace'}}>
+    <div ref={playWrapRef} style={{position:'fixed',inset:0,zIndex:9999,background:'#000',fontFamily:'"Press Start 2P",monospace',touchAction:'none'}}>
       <style>{`
-        .bh-canvas{display:block;cursor:crosshair;width:auto;height:auto;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain;}
+        .bh-canvas{display:block;cursor:crosshair;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;width:auto;height:auto;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain;}
       `}</style>
       <div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',lineHeight:0}}>
         <canvas ref={canvasRef} width={CW} role="img" aria-label="Boss Hunter battle arena" height={CH} className="bh-canvas" />
@@ -6089,7 +6121,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           <div style={{display:'flex',flexDirection:'column',gap:10,alignItems:'center',padding:'20px 24px',background:'linear-gradient(180deg,#121220,#08080f)',border:'1px solid #C89B3C66',borderRadius:14,boxShadow:'0 0 40px rgba(200,155,60,0.18)'}}>
             <div style={{fontSize:16,color:'#C89B3C',letterSpacing:4,textShadow:'0 0 18px #C89B3C66',marginBottom:6}}>PAUSED</div>
             <button onClick={() => setPaused(false)} style={{...{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'},background:'linear-gradient(135deg,#E2B44C,#8B6914)',color:'#0d0d14',border:'1px solid #C89B3C'}}>▶ RESUME</button>
-            <button onClick={() => { const nm = !muted; setMuted(nm); Sfx.setMuted(nm) }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>{muted ? '🔇 SOUND: OFF' : '🔊 SOUND: ON'}</button>
+            <button onClick={() => { const nm = !muted; setMuted(nm); Sfx.setMuted(nm); try { localStorage.setItem('bh-sound', nm ? 'off' : 'on') } catch {} }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>{muted ? '🔇 SOUND: OFF' : '🔊 SOUND: ON'}</button>
             {isTouch && (
               <button onClick={cycleCtlMode} aria-label="Change touch controls" style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>
                 {ctlMode === 'stick' ? '🕹 CONTROLS: STICK' : ctlMode === 'tap' ? '👆 CONTROLS: TAP' : '🕹+👆 CONTROLS: BOTH'}
@@ -6132,6 +6164,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
                   onPress={() => {
                     const act = actionsRef.current; if (!act) return
                     if (targetIdx === i) { act.castAim(); return }         // tap the same button again: cast at the reticle
+                    if ((hud.ab[i] ?? 0) > 0.001) return                  // still cooling down: nothing to aim yet
                     if (hud.aimed[i]) act.beginAim(i)                      // aimed ability: enter aim mode
                     else { act.cancelAim(); act.ability(i) }               // self-cast ability: fire now
                   }} />
@@ -6159,7 +6192,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const allCollected = collectedCount === boss.rewards.length
     const remaining = boss.rewards.length - collectedCount
     return (
-      <div style={{background:'#080814',minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'"Press Start 2P",monospace',overflowY:'auto',padding:'24px 0'}}>
+      <div style={{background:'#080814',minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'"Press Start 2P",monospace',overflowY:'auto',padding:shortScreen?'16px 0 86px':'24px 0'}}>
         <div className="bh-screen-wrap" style={{textAlign:'center',maxWidth:560,padding:'0 24px'}}>
           <div style={{fontSize:9,color:'#605848',marginBottom:12}}>HUNT COMPLETE</div>
           <div style={{fontSize:22,color:'#C89B3C',textShadow:'0 0 24px #C89B3C88',marginBottom:8}}>VICTORY!</div>
@@ -6206,7 +6239,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           )}
           {victoryBoss < BOSS_DEFS.length - 1 && allCollected && (
             <div style={{fontSize:8,color:'#27AE60',marginBottom:20}}>
-              Next hunt unlocked: {BOSS_DEFS[victoryBoss+1].name}!
+              Next quarry: {BOSS_DEFS[victoryBoss+1].name}!
             </div>
           )}
           <div style={{marginBottom:16}}>
@@ -6216,14 +6249,17 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
               : <LocalBest boss={victoryBoss} best={shownBest} highlight={newBest} />}
             {online && !signedIn && <div style={{fontSize:6,color:'#7a6f58',lineHeight:1.8,marginTop:8}}>Playing as guest — your times stay on this device.<br/>Sign in to post them on the board.</div>}
           </div>
-          <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
-            <button onClick={beginHunt} style={{background:'#1a1a28',border:'1px solid #2a2820',color:'#A09880',padding:'10px 20px',borderRadius:6,fontSize:8,cursor:'pointer',fontFamily:'inherit'}}>REMATCH</button>
+          {/* phones: the actions stay pinned on screen instead of below the fold */}
+          <div style={shortScreen
+            ? {position:'fixed',left:0,right:0,bottom:0,zIndex:5,display:'flex',gap:10,justifyContent:'center',padding:'12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))',background:'linear-gradient(180deg,rgba(8,8,20,0),rgba(8,8,20,0.96) 30%)'}
+            : {display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
+            <button onClick={beginHunt} style={{background:'#1a1a28',border:'1px solid #2a2820',color:'#A09880',padding:'13px 22px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>REMATCH</button>
             {victoryBoss < BOSS_DEFS.length - 1 && (
-              <button onClick={() => setScreen('hunt_select')} style={{background:'linear-gradient(135deg,#27AE60,#1a6e3c)',border:'none',color:'#fff',padding:'10px 20px',borderRadius:6,fontSize:8,cursor:'pointer',fontFamily:'inherit'}}>
+              <button onClick={() => { setSelBoss((victoryBoss + 1) as BossId); setScreen('hunt_select') }} style={{background:'linear-gradient(135deg,#27AE60,#1a6e3c)',border:'none',color:'#fff',padding:'13px 22px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>
                 NEXT HUNT
               </button>
             )}
-            <button onClick={() => setScreen('menu')} style={{background:'linear-gradient(135deg,#C89B3C,#8B6914)',border:'none',color:'#0d0d14',padding:'10px 20px',borderRadius:6,fontSize:8,cursor:'pointer',fontFamily:'inherit'}}>MAIN MENU</button>
+            <button onClick={() => setScreen('menu')} style={{background:'linear-gradient(135deg,#C89B3C,#8B6914)',border:'none',color:'#0d0d14',padding:'13px 22px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>MAIN MENU</button>
           </div>
         </div>
       </div>
