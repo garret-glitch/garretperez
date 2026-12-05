@@ -5,11 +5,11 @@ export const dynamic = 'force-dynamic'
 
 export function OPTIONS(req: Request) { return preflight(req) }
 
-// Top 10 fastest kills for a boss (0-6). Multiple runs per user are allowed.
+// Top 10 fastest kills for a boss (0-6, 8 = the Dragon). Multiple runs per user are allowed.
 // Public; the viewer (site session or app token) only decides which rows are highlighted.
 export async function GET(req: Request, { params }: { params: { boss: string } }) {
   const boss = parseInt(params.boss, 10)
-  if (Number.isNaN(boss) || boss < 0 || boss > 6) return json(req, [])
+  if (Number.isNaN(boss) || boss < 0 || boss > 8 || boss === 7) return json(req, [])
 
   const viewer = await getRequestUser(req).catch(() => null)
   try {

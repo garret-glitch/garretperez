@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 
 export function OPTIONS(req: Request) { return preflight(req) }
 
-// Record a Boss Hunter fastest-kill run (boss 0-6). Users may submit many runs per boss.
+// Record a Boss Hunter fastest-kill run (boss 0-6, 8 = the Dragon). Users may submit many runs per boss.
 // Signed in on the website (session) or in the app (bearer token). Guests never reach here.
 export async function POST(req: Request) {
   const user = await getRequestUser(req)
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null)
   const boss = body?.boss
   const timeMs = body?.timeMs
-  if (typeof boss !== 'number' || !Number.isInteger(boss) || boss < 0 || boss > 6) {
+  if (typeof boss !== 'number' || !Number.isInteger(boss) || boss < 0 || boss > 8 || boss === 7) {
     return json(req, { error: 'Invalid boss' }, { status: 400 })
   }
   if (typeof timeMs !== 'number' || !Number.isFinite(timeMs) || timeMs < 1000 || timeMs > 3_600_000) {
