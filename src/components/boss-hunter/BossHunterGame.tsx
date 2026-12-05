@@ -1,5 +1,5 @@
 ﻿'use client'
-import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useCallback, type ReactNode, type CSSProperties } from 'react'
 
 /* ═══ HOST — the website page and the standalone Android app both mount this component ═══ */
 export interface BossHunterHost {
@@ -24,7 +24,7 @@ export interface BossHunterHost {
 }
 
 /* ═══ SAVE — progress lives on the device (localStorage); guest times never go online ═══ */
-interface BhSave { v: 1; era: number; gear: string[]; best: Record<string, number>; story?: number; minion?: boolean; survivors?: number }
+interface BhSave { v: 1; era: number; gear: string[]; best: Record<string, number>; story?: number; minion?: boolean; survivors?: number; tut?: boolean }
 const SAVE_KEY = 'bh-save'
 // best times only count within one balance era: bump this when boss HP / damage changes so old (easier) times reset.
 // Gear is kept across eras.  era 2 = +20% boss HP (2026-12-05)
@@ -38,7 +38,7 @@ function loadSave(): BhSave {
   try {
     const d = JSON.parse(nativeStore()?.load() || localStorage.getItem(SAVE_KEY) || 'null')
     if (d && d.v === 1 && Array.isArray(d.gear)) return { v: 1, era: BEST_ERA, gear: d.gear.filter((x: unknown) => typeof x === 'string'), best: d.era === BEST_ERA && d.best && typeof d.best === 'object' ? d.best : {},
-      story: typeof d.story === 'number' ? Math.max(0, Math.min(8, Math.floor(d.story))) : 0, minion: d.minion === true, survivors: typeof d.survivors === 'number' ? d.survivors : 0 }
+      story: typeof d.story === 'number' ? Math.max(0, Math.min(8, Math.floor(d.story))) : 0, minion: d.minion === true, survivors: typeof d.survivors === 'number' ? d.survivors : 0, tut: d.tut === true }
   } catch {}
   return { v: 1, era: BEST_ERA, gear: [], best: {} }
 }
@@ -57,6 +57,8 @@ let WW = 2400, WH = 1500
 const CW_MIN = 960, CW_MAX = 1400
 /** set by the component each frame: touch layout for the canvas HUD (on-screen buttons replace the slots) */
 let TOUCH_HUD = false
+/** set from the settings panel: screen shake on/off */
+let SHAKE_ON = true
 function fitArenaWidth(vw: number, vh: number) {
   if (!(vw > 0 && vh > 0)) return CW
   CW = Math.round(clamp(CH * (vw / vh), CW_MIN, CW_MAX))
@@ -78,6 +80,8 @@ const hexA = (hex: string, a: number) => { const h = hex.replace('#', ''); retur
 const Sfx = (() => {
   let ctx: AudioContext | null = null
   let master: GainNode | null = null
+  let sfxBus: GainNode | null = null, musicBus: GainNode | null = null
+  const vols = { master: 1, music: 0.8, sfx: 1 }
   let muted = false
   const last: Record<string, number> = {}
   const VOL = 0.32
@@ -87,13 +91,21 @@ const Sfx = (() => {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!AC) return null
       ctx = new AC()
-      master = ctx.createGain(); master.gain.value = muted ? 0 : VOL; master.connect(ctx.destination)
+      master = ctx.createGain(); master.gain.value = muted ? 0 : VOL * vols.master; master.connect(ctx.destination)
+      sfxBus = ctx.createGain(); sfxBus.gain.value = vols.sfx; sfxBus.connect(master)
+      musicBus = ctx.createGain(); musicBus.gain.value = vols.music; musicBus.connect(master)
     }
     return ctx
   }
   function resume() { const c = ensure(); if (c && c.state === 'suspended') void c.resume() }
   function suspend() { if (ctx && ctx.state === 'running') void ctx.suspend() }
-  function setMuted(m: boolean) { muted = m; if (master) master.gain.value = m ? 0 : VOL }
+  function setMuted(m: boolean) { muted = m; if (master) master.gain.value = m ? 0 : VOL * vols.master }
+  function setVolumes(m: number, mu: number, fx: number) {
+    vols.master = m; vols.music = mu; vols.sfx = fx
+    if (master) master.gain.value = muted ? 0 : VOL * m
+    if (musicBus) musicBus.gain.value = mu
+    if (sfxBus) sfxBus.gain.value = fx
+  }
   function isMuted() { return muted }
   // returns the context if a sound may play (honours mute + per-key throttle)
   function ok(key?: string, ms?: number): AudioContext | null {
@@ -109,7 +121,7 @@ const Sfx = (() => {
     g.gain.setValueAtTime(0.0001, t)
     g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.012, dur * 0.25))
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    o.connect(g); g.connect(master!); o.start(t); o.stop(t + dur + 0.03)
+    o.connect(g); g.connect(sfxBus!); o.start(t); o.stop(t + dur + 0.03)
   }
   function noise(c: AudioContext, dur: number, vol: number, filt: BiquadFilterType, freq: number, q = 1, slideTo?: number, delay = 0) {
     const t = c.currentTime + delay
@@ -120,7 +132,7 @@ const Sfx = (() => {
     const f = c.createBiquadFilter(); f.type = filt; f.frequency.setValueAtTime(freq, t); f.Q.value = q
     if (slideTo) f.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur)
     const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    src.connect(f); f.connect(g); g.connect(master!); src.start(t); src.stop(t + dur)
+    src.connect(f); f.connect(g); g.connect(sfxBus!); src.start(t); src.stop(t + dur)
   }
 
   /* ═══ MUSIC — procedural chiptune tracks, scheduled on the AudioContext clock ═══ */
@@ -361,7 +373,7 @@ const Sfx = (() => {
     const c = ensure(); if (!c || !master) return
     if (curTrack === name) return
     curTrack = name; mstep = 0; nextTime = c.currentTime
-    if (!musicGain) { musicGain = c.createGain(); musicGain.gain.value = 0; musicGain.connect(master) }
+    if (!musicGain) { musicGain = c.createGain(); musicGain.gain.value = 0; musicGain.connect(musicBus!) }
     const now = c.currentTime
     musicGain.gain.cancelScheduledValues(now); musicGain.gain.setValueAtTime(Math.max(0.0001, musicGain.gain.value), now); musicGain.gain.linearRampToValueAtTime(1.25, now + 0.8)
     if (!musicTimer) musicTimer = setInterval(schedule, 25)
@@ -373,7 +385,7 @@ const Sfx = (() => {
   }
 
   return {
-    resume, suspend, setMuted, isMuted, playMusic, stopMusic,
+    resume, suspend, setMuted, isMuted, setVolumes, playMusic, stopMusic,
     uiClick() { const c = ok('ui', 30); if (!c) return; blip(c, 660, 0.06, 'square', 0.12, 880) },
     heartbeat() { const c = ok('hb', 680); if (!c) return; blip(c, 72, 0.12, 'sine', 0.3, 54); blip(c, 64, 0.14, 'sine', 0.26, 48, 0.17) },
     swing() { const c = ok('swing', 60); if (!c) return; noise(c, 0.14, 0.5, 'bandpass', 1400, 0.8, 600); blip(c, 220, 0.1, 'triangle', 0.18, 120) },
@@ -1834,7 +1846,7 @@ function mirrorTick(g: GS, dt: number) {
       Sfx.swing()
     }
   }
-  if (b.stunTimer > 0) { m.moving = false; return }
+  if (b.stunTimer > 0) { m.moving = false; pushOutOfStones(g, b.pos, 18); return }   // shoved while stunned: never into a stone
   // Shadow Dash / dodge roll in progress
   if (m.dashT > 0) {
     m.dashT -= dt; b.pos.x = clamp(b.pos.x + m.dashV.x * dt, 40, WW - 40); b.pos.y = clamp(b.pos.y + m.dashV.y * dt, 40, WH - 40)
@@ -2361,7 +2373,7 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
         a.a += a.sweep * (dr.act === 4 ? 1.9 : 1.5) / a.dur * dt * (dr.act === 4 ? 1 : 1)
         dr.heading = turnTo(dr.heading, a.a, dt * 4)
         const o = dragonPts(g).headG, rng = 760
-        if (dragonHitCone(p.pos, o, a.a, 0.2, rng)) hurt(22, o, 0)
+        if (dragonHitCone(p.pos, o, a.a, 0.2, rng) && !stoneBlocks(g, o, p.pos)) hurt(22, o, 0)   // a tower is cover
         for (let k = 0; k < 5; k++) { const fd = rnd(20, rng), fa = a.a + rnd(-0.18, 0.18); spawnParticles(g, v(o.x + Math.cos(fa) * fd, o.y + Math.sin(fa) * fd), 1, ['#ff6600', '#ffaa00', '#ff3000', '#ffd24a'][rndI(0, 3)], 70, 0.5) }
         a.n += dt
         if (a.n > 0.22) { a.n = 0; const fd = rnd(160, rng - 40); spawnZone(g, v(o.x + Math.cos(a.a) * fd, o.y + Math.sin(a.a) * fd), 'fire', 64, 16, 4.5) }
@@ -2426,6 +2438,8 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
   const dr = g.dragon; if (!dr || g.phase !== 'playing') return
   const p = g.player, b = g.boss
   b.stunTimer = 0; b.slowTimer = 0          // far too big to stun or slow
+  pushOutOfStones(g, p.pos, 14)             // the towers are solid
+  for (const m of g.minions) if (m.drake) pushOutOfStones(g, m.pos, 16)
   dr.actT += dt; dr.memory = Math.max(0, dr.memory - dt * 0.16)
   dr.hintT = Math.max(0, dr.hintT - dt); dr.shatter = Math.max(0, dr.shatter - dt)
   dr.jaw = Math.max(0, dr.jaw - dt * 1.2)
@@ -2531,7 +2545,7 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       if (sc.t > 0) sc.t -= dt
       else {
         sc.burn -= dt
-        if (dragonHitCone(p.pos, D_C, sc.a, Math.PI / 4, 2400) && dist(p.pos, D_C) > 140 && p.iframeTimer <= 0 && !g.god && g.manaShieldTimer <= 0 && !gear.includes('dragon_armor')) {
+        if (dragonHitCone(p.pos, D_C, sc.a, Math.PI / 4, 2400) && dist(p.pos, D_C) > 140 && !stoneBlocks(g, D_C, p.pos) && p.iframeTimer <= 0 && !g.god && g.manaShieldTimer <= 0 && !gear.includes('dragon_armor')) {
           p.hp = Math.max(0, p.hp - 26 * dt); p.hitFlash = Math.max(p.hitFlash, 0.06)
           if (Math.random() < dt * 3) g.damageNums.push({ id: ++g.nextDmgId, pos: { x: p.pos.x + rnd(-14, 14), y: p.pos.y - 18 }, val: 9, life: 0.7, maxLife: 0.7, isPlayer: true, vx: 0 })
           if (p.hp <= 0) killPlayer(g)
@@ -3018,7 +3032,7 @@ function renderDragonHud(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   if (tip) {
     ctx.font = '7px "Press Start 2P", monospace'
     ctx.fillStyle = wrong && dr.hintT > 0 ? `rgba(255,120,100,${0.7 + 0.3 * pu})` : 'rgba(232,220,200,0.8)'
-    ctx.fillText(wrong ? `${tip}  —  SWAP (${TOUCH_HUD ? 'SWAP' : 'TAB'})` : tip, cx, py + 36)
+    ctx.fillText(wrong ? (TOUCH_HUD ? `${tip}  —  press SWAP` : `${tip}  —  SWAP (TAB)`) : tip, cx, py + 36)
   }
   // meters
   const bar = (frac: number, col: string, label: string, y: number) => {
@@ -4712,6 +4726,7 @@ function hollowWorld(g: GS, dt: number, gear: GearId[]) {
     if (Math.random() < 0.7) spawnParticles(g, p.pos, 2, ['#6e5a44', '#8a7050', '#3f3226'][rndI(0, 2)], 90, 0.5)
     if (bu.t <= 0) {
       g.burrow = null
+      pushOutOfStones(g, p.pos, g.bigKing > 0 ? 20 : 10)   // never erupt inside a stone
       if (dist(b.pos, p.pos) < bd.size + 100) { dealDmgToBoss(g, 140, gear, 'melee'); b.stunTimer = Math.max(b.stunTimer, g.mirror ? 0.6 : 0.9) }
       for (const m of g.minions) if (m.hp > 0 && dist(m.pos, p.pos) < 100) dealDmgToMinion(g, m, 140, 'any')
       spawnParticles(g, p.pos, 30, '#8a7050', 280); spawnParticles(g, p.pos, 10, '#ffcf6b', 200)
@@ -8434,7 +8449,7 @@ function renderPlayerDeath(ctx: CanvasRenderingContext2D, g: GS, t: number) {
 
 function render(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossId: BossId, gear: GearId[], t: number) {
   ctx.save()
-  if (g.screenShake>0.05) ctx.translate(rnd(-g.screenShake*8,g.screenShake*8),rnd(-g.screenShake*8,g.screenShake*8))
+  if (SHAKE_ON && g.screenShake>0.05) ctx.translate(rnd(-g.screenShake*8,g.screenShake*8),rnd(-g.screenShake*8,g.screenShake*8))
   const bossDef=BOSS_DEFS[bossId]
   ctx.save(); ctx.scale(g.zoom, g.zoom); ctx.translate(-g.camX,-g.camY)
   renderArena(ctx,bossDef.arenaType,t,g)
@@ -9111,7 +9126,24 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     if (authToken) headers.Authorization = `Bearer ${authToken}`
     return fetch(`${apiBase}${path}`, { ...init, headers })
   }, [apiBase, authToken])
-  const [screen, setScreen] = useState<'menu'|'story'|'story_card'|'hunt_select'|'playing'|'victory'|'defeat'|'ending'>('menu')
+  const [screen, setScreen] = useState<'menu'|'story'|'story_card'|'hunt_select'|'playing'|'victory'|'defeat'|'ending'|'journal'|'credits'>('menu')
+  const [journalTab, setJournalTab] = useState<'bestiary' | 'armory'>('bestiary')
+  const [creditsDone, setCreditsDone] = useState(false)
+  // settings: volumes (0–100) + screen shake, kept on the device
+  const [settings, setSettings] = useState({ master: 100, music: 80, sfx: 100, shake: true })
+  const [showSettings, setShowSettings] = useState(false)
+  useEffect(() => { try { const sv = JSON.parse(localStorage.getItem('bh-settings') || 'null'); if (sv && typeof sv === 'object') setSettings(p => ({ ...p, ...sv })) } catch {} }, [])
+  useEffect(() => {
+    Sfx.setVolumes(settings.master / 100, settings.music / 100, settings.sfx / 100); SHAKE_ON = settings.shake
+    try { localStorage.setItem('bh-settings', JSON.stringify(settings)) } catch {}
+  }, [settings])
+  // first-hunt tips (story chapter I, until the first fight ends)
+  const [tutDone, setTutDone] = useState(false)
+  const tutDoneRef = useRef(false); tutDoneRef.current = tutDone
+  const tutActiveRef = useRef(false)
+  const tipCurRef = useRef<string | null>(null)
+  const tutRef = useRef<{ shown: Set<string>; cur: string | null; until: number }>({ shown: new Set(), cur: null, until: 0 })
+  const [tip, setTip] = useState<string | null>(null)
   const [selWeapon, setSelWeapon] = useState<string>('bow')    // single equipped weapon (bosses 0-2)
   const [selMelee, setSelMelee] = useState<string>('sword')    // Wyrm only: equipped melee loadout id
   const [selRanged, setSelRanged] = useState<string>('bow')    // Wyrm only: equipped ranged loadout id
@@ -9154,13 +9186,15 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     setBest(sv.best)
     const known = sv.gear.filter(g => g in GEAR_DEFS) as GearId[]
     setUnlockedGear(isAdmin ? Object.keys(GEAR_DEFS) as GearId[] : known)
-    setStoryProg(isAdmin ? 8 : sv.story ?? 0); setMinionUnlocked(isAdmin || !!sv.minion); setSurvBest(sv.survivors ?? 0)
+    setStoryProg(isAdmin ? 8 : sv.story ?? 0); setMinionUnlocked(isAdmin || !!sv.minion); setSurvBest(sv.survivors ?? 0); setTutDone(!!sv.tut)
     setLoaded(true)
   }, [isAdmin])
   useEffect(() => {
     if (!loaded || isAdmin) return
-    writeSave({ v: 1, era: BEST_ERA, gear: unlockedGear, best, story: storyProg, minion: minionUnlocked, survivors: survBest })
-  }, [loaded, unlockedGear, best, isAdmin, storyProg, minionUnlocked, survBest])
+    writeSave({ v: 1, era: BEST_ERA, gear: unlockedGear, best, story: storyProg, minion: minionUnlocked, survivors: survBest, tut: tutDone })
+  }, [loaded, unlockedGear, best, isAdmin, storyProg, minionUnlocked, survBest, tutDone])
+  // the tips have done their job once the first fight is over, either way
+  useEffect(() => { if ((screen === 'victory' || screen === 'defeat') && tutActiveRef.current) { tutActiveRef.current = false; setTutDone(true) } }, [screen])
 
   // Signed in: the account keeps its own best times (only runs recorded while signed in — guest
   // times stay on the device), and unlocked gear is merged into the account and back.
@@ -9521,17 +9555,18 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   useEffect(() => {
     const w = window as Window & { __bhBack?: () => boolean }
     w.__bhBack = () => {
+      if (screen === 'menu' && showSettings) { setShowSettings(false); return true }
       if (screen === 'menu') return false
       if (screen === 'playing') { setPaused(!pausedRef.current); return true }   // never ends a fight: opens/closes pause
-      setScreen(screen === 'hunt_select' ? (storyMode ? 'story_card' : 'menu') : screen === 'story_card' ? 'story' : screen === 'story' || screen === 'ending' ? 'menu' : 'hunt_select')
+      setScreen(screen === 'hunt_select' ? (storyMode ? 'story_card' : 'menu') : screen === 'story_card' ? 'story' : screen === 'story' || screen === 'ending' || screen === 'journal' || screen === 'credits' ? 'menu' : 'hunt_select')
       return true
     }
     return () => { delete w.__bhBack }
-  }, [screen, setPaused, storyMode])
+  }, [screen, setPaused, storyMode, showSettings])
 
   // pause housekeeping: Esc / P toggles; leaving the fight clears it; backgrounding pauses
   useEffect(() => {
-    if (screen !== 'playing') { if (pausedRef.current) setPaused(false); return }
+    if (screen !== 'playing') { if (pausedRef.current) setPaused(false); setShowSettings(false); return }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         const g = gsRef.current
@@ -9609,19 +9644,21 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.isContentEditable)) return
       if (document.querySelector('[role=dialog]')) return   // a host dialog (e.g. app sign-in) is open
-      const back = screen === 'hunt_select' ? (storyMode ? 'story_card' : 'menu') : screen === 'story_card' ? 'story' : screen === 'story' || screen === 'ending' ? 'menu' : 'hunt_select'
+      const back = screen === 'hunt_select' ? (storyMode ? 'story_card' : 'menu') : screen === 'story_card' ? 'story' : screen === 'story' || screen === 'ending' || screen === 'journal' || screen === 'credits' ? 'menu' : 'hunt_select'
       if (e.key === 'Enter') {
         e.preventDefault()
-        if (screen === 'menu') { Sfx.resume(); Sfx.uiClick(); setScreen('story') }
+        if (screen === 'menu') { if (showSettings) return; Sfx.resume(); Sfx.uiClick(); setScreen('story') }
         else if (screen === 'story_card') openChapter(storyCh)
         else if (screen === 'hunt_select' || screen === 'victory' || screen === 'defeat') beginHunt()
+      } else if (e.key === 'Escape' && screen === 'menu' && showSettings) {
+        e.preventDefault(); setShowSettings(false)
       } else if (e.key === 'Escape' && screen !== 'menu') {
         e.preventDefault(); setScreen(back)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [screen, beginHunt, openChapter, storyCh, storyMode])
+  }, [screen, beginHunt, openChapter, storyCh, storyMode, showSettings])
 
   useEffect(() => {
     if (screen !== 'playing') return
@@ -9629,6 +9666,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const ctx = canvas.getContext('2d'); if (!ctx) return
     const asHollow = playAs === 'hollow' && !storyMode && selBoss !== 8
     const tri = isTriBoss(selBoss) && !asHollow      // the Dragon: three weapons
+    const tut = storyMode && selBoss === 0 && !tutDoneRef.current
+    tutActiveRef.current = tut; tutRef.current = { shown: new Set(), cur: null, until: 0 }; setTip(null)
     const dual = (isDualBoss(selBoss) && !asHollow) || tri   // weapon swapping: the dual-weapon hunts
     const { ml, rl, meleeWpn, rangedWpn, meleeGear, rangedGear, bowWpn, bowGear, magicWpn, magicGear } = loadoutPair()
     const singleLw = LOADOUT_WEAPONS.find(w => w.id === selWeapon) ?? LOADOUT_WEAPONS[1]
@@ -9853,6 +9892,20 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       const aimW = aimOverrideRef.current ?? (lastInputRef.current === 'touch' ? g.boss.pos : mouseWorldRef.current)
       tick(g, dt, a.wpn, g.bid, a.gear, aimW, new Set(), aimW, pending)
       if (pending !== null) aimOverrideRef.current = null
+      if (tut) {
+        // first-hunt tips: one at a time, each shown once
+        const T = tutRef.current
+        const show = (k: string, secs: number) => { if (!T.shown.has(k)) { T.shown.add(k); T.cur = k; T.until = g.gtime + secs } }
+        if (g.phase === 'playing') {
+          if (g.gtime > 0.8) show('move', 5.5)
+          if (g.gtime > 7) show('attack', 6)
+          if (g.bossAttack && g.gtime > 3) show('dodge', 5)
+          if (g.gtime > 24) show('abil', 6)
+          if (g.player.hp < g.player.maxHp * 0.5) show('low', 5)
+          if (T.cur && g.gtime > T.until) T.cur = null
+        } else T.cur = null
+        if (T.cur !== tipCurRef.current) { tipCurRef.current = T.cur; setTip(T.cur) }
+      }
 
       if (g.phase === 'cutscene') Sfx.playMusic(g.cut && g.cut.t < 10.6 ? 'victory' : 'defeat')
       else if (g.phase === 'playing') {
@@ -9953,6 +10006,29 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   }, [screen, selWeapon, selMelee, selRanged, selBoss, selArmour, unlockedGear, getWpn, loadoutPair, best, acctBest, signedIn, online, apiFetch, playAs, storyMode, minionUnlocked])
 
   // ─── MENU ───
+  // ─── completion: the story, every quarry slain in Free Hunt, every piece of gear, the Hollowling ───
+  const allGear = Object.keys(GEAR_DEFS) as GearId[]
+  const compParts = [
+    { label: 'STORY', have: Math.min(8, storyProg), of: 8 },
+    { label: 'HUNTS', have: PICK.filter(id => shownBest[String(id)] != null).length, of: PICK.length },
+    { label: 'GEAR', have: allGear.filter(id => unlockedGear.includes(id)).length, of: allGear.length },
+    { label: 'HOLLOWLING', have: minionUnlocked ? 1 : 0, of: 1 },
+  ]
+  const compPct = Math.floor(100 * compParts.reduce((a, c) => a + c.have, 0) / compParts.reduce((a, c) => a + c.of, 0))
+  const slider = (label: string, key: 'master' | 'music' | 'sfx') => (
+    <label key={key} style={{display:'flex',alignItems:'center',gap:10,fontSize:7,color:'#C8B98A',width:'100%',minWidth:220}}>
+      <span style={{minWidth:62,textAlign:'left'}}>{label}</span>
+      <input type="range" min={0} max={100} step={5} value={settings[key]} aria-label={label} onChange={e => { const val = +e.target.value; setSettings(st => ({ ...st, [key]: val })) }} style={{flex:1,accentColor:'#C89B3C'}} />
+      <span style={{minWidth:24,textAlign:'right',color:'#8a7a58'}}>{settings[key]}</span>
+    </label>
+  )
+  const settingsBody = (
+    <div style={{display:'flex',flexDirection:'column',gap:12,alignItems:'center',width:'100%'}}>
+      {slider('VOLUME', 'master')}{slider('MUSIC', 'music')}{slider('EFFECTS', 'sfx')}
+      <button onClick={() => setSettings(st => ({ ...st, shake: !st.shake }))} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220}}>{settings.shake ? '📳 SCREEN SHAKE: ON' : '📴 SCREEN SHAKE: OFF'}</button>
+    </div>
+  )
+
   if (screen === 'menu') return (
     <div style={{background:'#05030a',minHeight:'100vh',display:'flex',flexDirection:'column',fontFamily:'"Press Start 2P",monospace',position:'relative',overflow:'hidden'}}>
       <style>{`
@@ -9994,6 +10070,10 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <div key={i} style={{fontSize:7,color:'#8a7a78',textShadow:'0 0 8px #000'}}><span style={{color:'#caa84a'}}>{k}</span>&nbsp;{v}</div>
           ))}
         </div>
+        <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap',marginTop:12}}>
+          <button onClick={()=>{Sfx.resume(); Sfx.uiClick(); setJournalTab('bestiary'); setScreen('journal')}} style={{background:'rgba(10,10,18,0.82)',border:'1px solid #2a2820',color:'#A09880',padding:'10px 18px',borderRadius:6,fontSize:8,cursor:'pointer',fontFamily:'inherit'}}>📖 JOURNAL <span style={{color:compPct>=100?'#ffe08a':'#C89B3C'}}>{compPct}%</span></button>
+          <button onClick={()=>{Sfx.resume(); Sfx.uiClick(); setShowSettings(true)}} style={{background:'rgba(10,10,18,0.82)',border:'1px solid #2a2820',color:'#A09880',padding:'10px 18px',borderRadius:6,fontSize:8,cursor:'pointer',fontFamily:'inherit'}}>⚙ SETTINGS</button>
+        </div>
         {unlockedGear.length > 0 && (
           <div style={{fontSize:7,color:'#6a5a58',marginTop:16,textShadow:'0 0 8px #000'}}>
             GEAR COLLECTED: <span style={{color:'#C89B3C'}}>{unlockedGear.length}</span>
@@ -10001,12 +10081,163 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           </div>
         )}
       </div>
+      {showSettings && (
+        <div role="dialog" aria-label="Settings" onClick={() => setShowSettings(false)} style={{position:'absolute',inset:0,zIndex:8,background:'rgba(3,2,8,0.8)',display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
+          <div onClick={e => e.stopPropagation()} style={{display:'flex',flexDirection:'column',gap:12,alignItems:'center',padding:'20px 24px',background:'linear-gradient(180deg,#121220,#08080f)',border:'1px solid #C89B3C66',borderRadius:14,boxShadow:'0 0 40px rgba(200,155,60,0.18)',minWidth:260}}>
+            <div style={{fontSize:14,color:'#C89B3C',letterSpacing:4,marginBottom:4}}>SETTINGS</div>
+            {settingsBody}
+            <button onClick={() => { const nm = !muted; setMuted(nm); Sfx.setMuted(nm); try { localStorage.setItem('bh-sound', nm ? 'off' : 'on') } catch {} }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220}}>{muted ? '🔇 SOUND: OFF' : '🔊 SOUND: ON'}</button>
+            {isTouch && <button onClick={cycleCtlMode} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220}}>{ctlMode === 'stick' ? '🕹 CONTROLS: STICK' : ctlMode === 'tap' ? '👆 CONTROLS: TAP' : '🕹+👆 CONTROLS: BOTH'}</button>}
+            <button onClick={() => { Sfx.uiClick(); setShowSettings(false) }} style={{background:'linear-gradient(135deg,#E2B44C,#8B6914)',border:'1px solid #C89B3C',color:'#0d0d14',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220}}>✓ DONE</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 
+  // ─── HUNTER'S JOURNAL: the bestiary, the armory, and how much of the hunt is done ───
+  if (screen === 'journal') {
+    const known = (id: number) => id >= 7 ? storyProg >= 7 || isAdmin : storyProg >= id || shownBest[String(id)] != null || isAdmin
+    const btn: CSSProperties = { background:'#14141e', border:'1px solid #2a2820', color:'#A09880', padding:'12px 22px', borderRadius:8, fontSize:9, cursor:'pointer', fontFamily:'inherit' }
+    const tabBtn = (id: 'bestiary' | 'armory', label: string) => (
+      <button onClick={() => { Sfx.uiClick(); setJournalTab(id) }} style={{...btn, padding:'10px 18px', fontSize:8, background: journalTab === id ? 'linear-gradient(135deg,#E2B44C,#8B6914)' : '#14141e', color: journalTab === id ? '#0d0d14' : '#A09880', border: journalTab === id ? '1px solid #C89B3C' : '1px solid #2a2820'}}>{label}</button>
+    )
+    return (
+      <div key="journal" style={{position:'fixed',inset:0,zIndex:9999,background:'radial-gradient(ellipse at 50% 10%, #1c1424 0%, #07050c 70%)',fontFamily:'"Press Start 2P",monospace',overflowY:'auto',padding:shortScreen?'12px 10px 90px':'26px 16px 40px'}}>
+        <div style={{maxWidth:820,margin:'0 auto',textAlign:'center'}}>
+          <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>◆ THE HUNTER&apos;S JOURNAL ◆</div>
+          <div style={{fontSize:shortScreen?20:28,color:compPct >= 100 ? '#ffe08a' : '#C89B3C',textShadow:'0 0 24px #C89B3C66',marginBottom:10}}>{compPct}%</div>
+          <div style={{height:8,maxWidth:420,margin:'0 auto 12px',background:'#14121c',border:'1px solid #2a2820',borderRadius:4,overflow:'hidden'}}>
+            <div style={{width:`${compPct}%`,height:'100%',background:'linear-gradient(90deg,#8B6914,#E2B44C)'}}/>
+          </div>
+          <div style={{display:'flex',gap:8,justifyContent:'center',flexWrap:'wrap',marginBottom:shortScreen?12:18}}>
+            {compParts.map(c => (
+              <div key={c.label} style={{fontSize:6,padding:'6px 9px',border:'1px solid #2a2820',borderRadius:6,background:'#0e0d16',color:c.have >= c.of ? '#27AE60' : '#a09880'}}>{c.label} {c.have}/{c.of}</div>
+            ))}
+          </div>
+          <div style={{display:'flex',gap:8,justifyContent:'center',marginBottom:16}}>
+            {tabBtn('bestiary', '🐾 BESTIARY')}{tabBtn('armory', '⚔ ARMORY')}
+          </div>
+          {journalTab === 'bestiary' ? (
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:10,textAlign:'left'}}>
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map(id => {
+                const bd = BOSS_DEFS[id], k = known(id), ms = shownBest[String(id)]
+                return (
+                  <div key={id} style={{display:'flex',gap:10,padding:12,background:k ? 'linear-gradient(180deg,#13121c,#0b0a12)' : '#0a0a10',border:`1px solid ${k ? bd.color + '55' : '#1e1c18'}`,borderRadius:10}}>
+                    <div style={{flexShrink:0,width:46,display:'flex',justifyContent:'center',opacity:k ? 1 : 0.25}}>
+                      {id === 7 ? <span style={{fontSize:30,lineHeight:'46px'}}>{bd.icon}</span> : bossSvg(id, k ? bd.color : '#3a3628', 44)}
+                    </div>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{fontSize:7,color:k ? bd.color : '#4a4638',marginBottom:6,lineHeight:1.6}}>{k ? bd.name : '? ? ?'}</div>
+                      {k ? <>
+                        <div style={{fontSize:5,color:'#7a6f58',marginBottom:7,letterSpacing:1,lineHeight:1.9}}>{id === 8 ? 'PROLOGUE' : id === 7 ? 'THE HERO' : `CHAPTER ${ROMAN[id]}`} · {bd.element.toUpperCase()} · {bd.hp.toLocaleString()} HP</div>
+                        <div style={{fontSize:6,color:'#a09880',lineHeight:1.9,marginBottom:7}}>{bd.lore}</div>
+                        <div style={{fontSize:6,lineHeight:1.9,color:id === 7 ? '#c8b98a' : ms ? '#27AE60' : '#605848'}}>
+                          {id === 7 ? `Fell at the Sealed Gate · most escaped: ${survBest}` : ms ? `✓ SLAIN · BEST ${fmtKillTime(ms)}` : 'NOT YET SLAIN IN FREE HUNT'}
+                        </div>
+                      </> : <div style={{fontSize:6,color:'#4a4638',lineHeight:1.9}}>{id >= 7 ? 'Finish the story to learn more.' : 'Reach this chapter in the story.'}</div>}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:10,textAlign:'left'}}>
+              {allGear.map(id => {
+                const gd = GEAR_DEFS[id], have = unlockedGear.includes(id), from = BOSS_DEFS.find(b => b.rewards.includes(id)), cat = GEAR_CATEGORY[id]
+                return (
+                  <div key={id} style={{display:'flex',gap:10,padding:12,background:have ? 'linear-gradient(180deg,#13121c,#0b0a12)' : '#0a0a10',border:`1px solid ${have ? (cat === 'attack' ? '#E74C3C55' : '#3498DB55') : '#1e1c18'}`,borderRadius:10}}>
+                    <div style={{fontSize:24,width:36,textAlign:'center',filter:have ? undefined : 'grayscale(1) brightness(0.35)'}}>{gd.icon}</div>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{fontSize:7,color:have ? '#E8E6E0' : '#4a4638',marginBottom:6,lineHeight:1.6}}>{have ? gd.name : '? ? ?'} <span style={{fontSize:5,color:cat === 'attack' ? '#E74C3C' : '#3498DB'}}>[{cat === 'attack' ? 'WEAPON' : 'ARMOUR'}]</span></div>
+                      <div style={{fontSize:6,color:have ? '#a09880' : '#4a4638',lineHeight:1.9}}>{have ? gd.desc : `🔒 Drops from ${from && known(from.id) ? from.name : 'a hunt you have not reached'}`}</div>
+                    </div>
+                  </div>
+                )
+              })}
+              <div style={{display:'flex',gap:10,padding:12,background:minionUnlocked ? 'linear-gradient(180deg,#13121c,#0b0a12)' : '#0a0a10',border:`1px solid ${minionUnlocked ? '#ffcf6b55' : '#1e1c18'}`,borderRadius:10}}>
+                <div style={{fontSize:24,width:36,textAlign:'center',filter:minionUnlocked ? undefined : 'grayscale(1) brightness(0.35)'}}>🏮</div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:7,color:minionUnlocked ? '#ffcf6b' : '#4a4638',marginBottom:6,lineHeight:1.6}}>{minionUnlocked ? 'THE HOLLOWLING' : '? ? ?'} <span style={{fontSize:5,color:'#ffcf6b'}}>[PLAYABLE]</span></div>
+                  <div style={{fontSize:6,color:minionUnlocked ? '#a09880' : '#4a4638',lineHeight:1.9}}>{minionUnlocked ? 'Claws, a lantern-sling and a crown that is far too big. Play as it in Free Hunt.' : '🔒 Finish the story.'}</div>
+                </div>
+              </div>
+            </div>
+          )}
+          <div style={shortScreen
+            ? {position:'fixed',left:0,right:0,bottom:0,display:'flex',gap:10,justifyContent:'center',padding:'12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))',background:'linear-gradient(180deg,rgba(7,5,12,0),rgba(7,5,12,0.95) 35%)'}
+            : {display:'flex',gap:10,justifyContent:'center',marginTop:22}}>
+            <button onClick={() => { Sfx.uiClick(); setScreen('menu') }} className="bh-back" style={btn}>‹ BACK</button>
+            {(storyProg >= 8 || isAdmin) && <button onClick={() => { Sfx.uiClick(); setCreditsDone(false); setScreen('credits') }} style={{...btn, color:'#e8d2a0', border:'1px solid #a8803e'}}>✦ CREDITS</button>}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ─── THE CREDITS: after the Prologue, the whole tale is told ───
+  if (screen === 'credits') {
+    const roll = [0, 1, 2, 3, 4, 5, 6, 8]
+    const head = (s: string) => <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,margin:'70px 0 22px'}}>{s}</div>
+    return (
+      <div key="credits" style={{position:'fixed',inset:0,zIndex:9999,background:'radial-gradient(ellipse at 50% 100%, #2a1608 0%, #050308 65%)',fontFamily:'"Press Start 2P",monospace',overflow:'hidden'}}>
+        <style>{`@keyframes bh-roll{from{transform:translateY(100vh)}to{transform:translateY(-100%)}} .bh-roll{animation:bh-roll 75s linear forwards}
+          @keyframes bh-fin{0%{opacity:0;transform:scale(.96)}100%{opacity:1;transform:none}} .bh-fin{animation:bh-fin 1.6s ease both}
+          @keyframes bh-ember{0%{transform:translateY(0);opacity:0}10%{opacity:.9}100%{transform:translateY(-110vh);opacity:0}}`}</style>
+        {Array.from({ length: 26 }, (_, i) => (
+          <div key={i} style={{position:'absolute',bottom:-10,left:`${(i * 37) % 100}%`,width:3,height:3,borderRadius:2,background:i % 3 ? '#ff8a3a' : '#ffd27a',boxShadow:'0 0 6px #ff6a1a',animation:`bh-ember ${9 + (i % 7)}s ${(i * 0.73) % 9}s linear infinite`,pointerEvents:'none'}}/>
+        ))}
+        {!creditsDone ? (
+          <>
+            <div className="bh-roll" onAnimationEnd={() => setCreditsDone(true)} style={{position:'absolute',left:0,right:0,top:0,textAlign:'center',padding:'0 16px'}}>
+              <div style={{fontSize:'clamp(30px,7vw,56px)',color:'#C89B3C',letterSpacing:6,lineHeight:1.15,textShadow:'0 0 30px #C89B3C88'}}>BOSS<br/>HUNTER</div>
+              <div style={{fontSize:7,color:'#a07ad0',letterSpacing:3,marginTop:16}}>A GARRET&apos;S WORLD GAME</div>
+              {head('DESIGNED BY')}
+              <div style={{fontSize:12,color:'#E8E6E0'}}>Garret Perez</div>
+              {head('THE HUNTS')}
+              {roll.map(id => (
+                <div key={id} style={{display:'flex',alignItems:'center',justifyContent:'center',gap:14,marginBottom:22}}>
+                  {bossSvg(id, BOSS_DEFS[id].color, 46)}
+                  <div style={{textAlign:'left',minWidth:220}}>
+                    <div style={{fontSize:8,color:BOSS_DEFS[id].color,marginBottom:6}}>{BOSS_DEFS[id].name}</div>
+                    <div style={{fontSize:6,color:'#7a6f58'}}>{id === 8 ? PROLOGUE.place : STORY[id].place}</div>
+                  </div>
+                </div>
+              ))}
+              {head('THE HERO')}
+              <div style={{fontSize:8,color:'#E8E6E0',lineHeight:2.4}}>The Hunter<br/><span style={{fontSize:6,color:'#a09880'}}>who went in, every single time</span></div>
+              {head('AND')}
+              <div style={{fontSize:8,color:'#ffcf6b',lineHeight:2.4}}>the little ones<br/><span style={{fontSize:6,color:'#a09880'}}>who made it out{survBest > 0 ? ` (${survBest} of them, at best)` : ''}</span></div>
+              {head('SOUND & MUSIC')}
+              <div style={{fontSize:7,color:'#c8b98a',lineHeight:2.4}}>Every note synthesized live<br/><span style={{fontSize:6,color:'#7a6f58'}}>no recordings, no samples</span></div>
+              {head('ART')}
+              <div style={{fontSize:7,color:'#c8b98a',lineHeight:2.4}}>Every frame drawn by hand in code<br/><span style={{fontSize:6,color:'#7a6f58'}}>no images were used</span></div>
+              <div style={{fontSize:10,color:'#C89B3C',margin:'110px 0 40vh',letterSpacing:3,textShadow:'0 0 20px #C89B3C66'}}>THANK YOU FOR PLAYING</div>
+            </div>
+            <button onClick={() => setCreditsDone(true)} style={{position:'absolute',top:'max(12px, env(safe-area-inset-top))',right:'max(12px, env(safe-area-inset-right))',zIndex:3,background:'rgba(4,4,14,0.7)',border:'1px solid #3a3424',color:'#A09880',padding:'10px 14px',borderRadius:8,fontSize:8,cursor:'pointer',fontFamily:'inherit'}}>SKIP ›</button>
+          </>
+        ) : (
+          <div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',padding:16,overflowY:'auto'}}>
+            <div className="bh-fin" style={{textAlign:'center',maxWidth:560}}>
+              <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:14}}>✦ ✦ ✦</div>
+              <div style={{fontSize:shortScreen?16:22,color:'#ffe08a',letterSpacing:3,lineHeight:1.6,textShadow:'0 0 30px #ffb34788',marginBottom:18}}>THE HUNT IS COMPLETE</div>
+              <div style={{fontSize:7,color:'#a09880',lineHeight:2.2,marginBottom:20}}>From the first dragon to the Sealed Gate.<br/>Every village saved.</div>
+              <div style={{fontSize:9,color:compPct >= 100 ? '#ffe08a' : '#C89B3C',marginBottom:8}}>JOURNAL {compPct}%</div>
+              <div style={{fontSize:6,color:'#7a6f58',lineHeight:2,marginBottom:24}}>{compPct >= 100 ? '★ EVERY HUNT, EVERY BLADE, EVERY SCALE — A TRUE LEGEND ★' : 'Free Hunt still holds more: every quarry to slay, every piece of gear to win.'}</div>
+              <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
+                <button onClick={() => { Sfx.uiClick(); setScreen('menu') }} style={{background:'linear-gradient(135deg,#E2B44C,#8B6914)',border:'none',color:'#0d0d14',padding:'13px 24px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>▶ MAIN MENU</button>
+                <button onClick={() => { Sfx.uiClick(); setJournalTab('bestiary'); setScreen('journal') }} style={{background:'#14141e',border:'1px solid #2a2820',color:'#A09880',padding:'13px 24px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>📖 JOURNAL</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   // ─── STORY: the chapter list ───
   if (screen === 'story') return (
-    <div style={{position:'fixed',inset:0,zIndex:9999,background:'radial-gradient(ellipse at 50% 18%, #1c1424 0%, #07050c 70%)',fontFamily:'"Press Start 2P",monospace',overflowY:'auto',padding:shortScreen?'12px 10px':'28px 16px',display:'flex'}}>
+    <div key={screen} style={{position:'fixed',inset:0,zIndex:9999,background:'radial-gradient(ellipse at 50% 18%, #1c1424 0%, #07050c 70%)',fontFamily:'"Press Start 2P",monospace',overflowY:'auto',padding:shortScreen?'12px 10px':'28px 16px',display:'flex'}}>
       <style>{`.bh-ch{transition:transform .15s ease,border-color .2s ease}.bh-ch:not(:disabled):hover{transform:translateX(4px)}.bh-back:hover{background:#22222e;color:#E8E6E0}`}</style>
       <div style={{maxWidth:640,width:'100%',margin:'auto',textAlign:'center'}}>
         <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>◆ STORY ◆</div>
@@ -10047,7 +10278,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const ch = storyCh === 8 ? PROLOGUE : STORY[storyCh] ?? STORY[0], bd = BOSS_DEFS[storyCh] ?? BOSS_DEFS[0]
     const tEnd = 0.8 + ch.text.length * 0.7
     return (
-      <div style={{position:'fixed',inset:0,zIndex:9999,background:storyCh===8?'#0d0905':'#05040a',filter:storyCh===8?'sepia(0.5)':undefined,fontFamily:'"Press Start 2P",monospace',overflowY:'auto',display:'flex',padding:shortScreen?'12px':'24px'}}>
+      <div key={screen} style={{position:'fixed',inset:0,zIndex:9999,background:storyCh===8?'#0d0905':'#05040a',filter:storyCh===8?'sepia(0.5)':undefined,fontFamily:'"Press Start 2P",monospace',overflowY:'auto',display:'flex',padding:shortScreen?'12px':'24px'}}>
         <style>{`@keyframes bh-sc{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}} .bh-sc{opacity:0;animation:bh-sc .8s cubic-bezier(.2,.8,.2,1) both} .bh-back:hover{background:#22222e;color:#E8E6E0}`}</style>
         <div style={{position:'fixed',inset:0,pointerEvents:'none',background:`radial-gradient(ellipse at 50% 35%, ${bd.color}22 0%, transparent 60%)`}}/>
         <div key={storyCh} style={{position:'relative',maxWidth:600,width:'100%',margin:'auto',textAlign:'center'}}>
@@ -10071,7 +10302,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
   // ─── THE ENDING: the Hunter falls, the little ones go free ───
   if (screen === 'ending') return (
-    <div style={{position:'fixed',inset:0,zIndex:9999,background:'#05030a',fontFamily:'"Press Start 2P",monospace',overflow:'hidden'}}>
+    <div key={screen} style={{position:'fixed',inset:0,zIndex:9999,background:'#05030a',fontFamily:'"Press Start 2P",monospace',overflow:'hidden'}}>
       <canvas ref={endCanvasRef} style={{position:'absolute',inset:0,width:'100%',height:'100%',display:'block'}}/>
       <style>{`@keyframes bh-e{0%{opacity:0;transform:translateY(14px)}100%{opacity:1;transform:none}} .bh-e{opacity:0;animation:bh-e 1s cubic-bezier(.2,.8,.2,1) both}`}</style>
       <div style={{position:'relative',zIndex:1,textAlign:'center',padding:shortScreen?'5vh 16px 0':'9vh 16px 0'}}>
@@ -10211,7 +10442,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     )
 
     return (
-      <div style={{position:'fixed',inset:0,zIndex:9999,background:'#070710',display:'flex',fontFamily:'"Press Start 2P",monospace',padding:shortScreen?'10px 10px 74px':'24px',overflowY:'auto'}}>
+      <div key={screen} style={{position:'fixed',inset:0,zIndex:9999,background:'#070710',display:'flex',fontFamily:'"Press Start 2P",monospace',padding:shortScreen?'10px 10px 74px':'24px',overflowY:'auto'}}>
         <style>{`
           @keyframes bh-card-in{from{opacity:0;transform:translateY(10px) scale(0.98)}to{opacity:1;transform:none}}
           @keyframes bh-start-glow{0%,100%{box-shadow:0 0 18px #C89B3C66,0 4px 16px rgba(0,0,0,0.6)}50%{box-shadow:0 0 42px #C89B3Ccc,0 4px 28px rgba(0,0,0,0.9)}}
@@ -10234,7 +10465,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
           {shortScreen ? (
             <div style={{fontSize:10,color:'#C89B3C',letterSpacing:3,textShadow:'0 0 18px #C89B3C66',margin:'2px 0 8px'}}>
-              PREPARE YOUR HUNT{dual && <span style={{fontSize:6,color:dualCol,letterSpacing:1,marginLeft:10}}>{dualIcon} {wardenHunt ? 'SWAP REQUIRED' : golemHunt ? 'RANGED WEAPON NEEDED' : 'MELEE + RANGED'} — swap with {isTouch ? 'SWAP' : 'TAB'}</span>}{triSel && <span style={{fontSize:6,color:'#ff9a5a',letterSpacing:1,marginLeft:10}}>🐉 BLADE + BOW + STAFF — swap with {isTouch ? 'SWAP' : 'TAB or 1 2 3'}</span>}
+              PREPARE YOUR HUNT{dual && <span style={{fontSize:6,color:dualCol,letterSpacing:1,marginLeft:10}}>{dualIcon} {wardenHunt ? 'SWAP REQUIRED' : golemHunt ? 'RANGED WEAPON NEEDED' : 'MELEE + RANGED'} — swap with {isTouch ? 'SWAP' : 'TAB'}</span>}{triSel && <span style={{fontSize:6,color:'#ff9a5a',letterSpacing:1,marginLeft:10}}>🐉 BLADE + BOW + STAFF{isTouch ? '' : ' — TAB or 1 2 3 to switch'}</span>}
             </div>
           ) : (
           <div style={{marginBottom:22}}>
@@ -10354,6 +10585,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             {online ? <BossLeaderboard boss={selBoss} apiBase={apiBase} authToken={authToken} /> : <LocalBest boss={selBoss} best={shownBest} bare />}
             {online && !signedIn && <div style={{fontSize:6,color:'#7a6f58',lineHeight:1.8,marginTop:8}}>Playing as guest — your times stay on this device.<br/>Sign in to post them on the board.</div>}
           </div>}
+          {shortScreen && <div style={{height:86}} aria-hidden="true" />}{/* room to scroll the board clear of the pinned bar */}
 
           <div style={shortScreen
             ? {position:'fixed',left:0,right:0,bottom:0,zIndex:5,display:'flex',gap:12,justifyContent:'center',alignItems:'center',padding:'10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))',background:'linear-gradient(180deg,rgba(7,7,16,0),rgba(7,7,16,0.94) 30%)'}
@@ -10394,6 +10626,19 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         <button onClick={() => { const gc = gsRef.current; if (gc?.cut && gc.cut.t > 0.6) gc.cut.skip = true }} aria-label="Skip cutscene" style={{position:'absolute',left:'max(10px, env(safe-area-inset-left))',top:'max(10px, env(safe-area-inset-top))',zIndex:6,background:'rgba(4,4,14,0.7)',border:'1px solid #3a3424',color:'#A09880',padding:'10px 14px',borderRadius:8,fontSize:8,cursor:'pointer',fontFamily:'inherit',touchAction:'manipulation'}}>SKIP ▸▸</button>
       )}
 
+      {/* ── first-hunt tips ── */}
+      {tip && !paused && (
+        <div key={tip} style={{position:'absolute',left:'50%',...(isTouch ? {bottom:'max(14px, env(safe-area-inset-bottom))'} : {top:'15%'}),transform:'translateX(-50%)',zIndex:4,pointerEvents:'none',background:'rgba(6,5,14,0.82)',border:'1px solid #C89B3C77',borderRadius:8,padding:'8px 14px',maxWidth:isTouch ? '38%' : 'min(60%, 440px)',textAlign:'center',fontSize:7,color:'#E8E6E0',lineHeight:1.9,boxShadow:'0 0 24px #C89B3C33',animation:'bh-tip .35s ease both'}}>
+          <style>{`@keyframes bh-tip{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}`}</style>
+          <div style={{fontSize:5,color:'#C89B3C',letterSpacing:3,marginBottom:4}}>TIP</div>
+          {tip === 'move' ? (isTouch ? (ctlMode === 'tap' ? 'Tap where you want to go.' : 'Drag the stick to move.') : 'Click where you want to go.')
+            : tip === 'attack' ? 'Your weapon strikes on its own whenever the boss is in reach.'
+            : tip === 'dodge' ? <>Red markings = an attack is coming.<br/>DODGE out of them! ({isTouch ? 'the DODGE button' : 'SPACE'})</>
+            : tip === 'abil' ? (isTouch ? 'The ability buttons are your big hits. Use them whenever they are ready.' : 'Q W E R are your big hits. Use them whenever they are ready.')
+            : 'Hurt? Back off, dodge the red, and let your abilities recharge.'}
+        </div>
+      )}
+
       {/* ── pause menu ── */}
       {paused && (
         <div role="dialog" aria-label="Paused" style={{position:'absolute',inset:0,zIndex:20,background:'rgba(3,2,8,0.78)',display:'flex',alignItems:'center',justifyContent:'center',touchAction:'none'}}>
@@ -10401,6 +10646,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <div style={{fontSize:16,color:'#C89B3C',letterSpacing:4,textShadow:'0 0 18px #C89B3C66',marginBottom:6}}>PAUSED</div>
             <button onClick={() => setPaused(false)} style={{...{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'},background:'linear-gradient(135deg,#E2B44C,#8B6914)',color:'#0d0d14',border:'1px solid #C89B3C'}}>▶ RESUME</button>
             <button onClick={() => { const nm = !muted; setMuted(nm); Sfx.setMuted(nm); try { localStorage.setItem('bh-sound', nm ? 'off' : 'on') } catch {} }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>{muted ? '🔇 SOUND: OFF' : '🔊 SOUND: ON'}</button>
+            <button onClick={() => setShowSettings(v => !v)} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>{showSettings ? '⚙ SETTINGS ▴' : '⚙ SETTINGS ▾'}</button>
+            {showSettings && settingsBody}
             {isTouch && (
               <button onClick={cycleCtlMode} aria-label="Change touch controls" style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>
                 {ctlMode === 'stick' ? '🕹 CONTROLS: STICK' : ctlMode === 'tap' ? '👆 CONTROLS: TAP' : '🕹+👆 CONTROLS: BOTH'}
@@ -10535,6 +10782,9 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             ? {position:'fixed',left:0,right:0,bottom:0,zIndex:5,display:'flex',gap:10,justifyContent:'center',padding:'12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))',background:'linear-gradient(180deg,rgba(8,8,20,0),rgba(8,8,20,0.96) 30%)'}
             : {display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
             <button onClick={beginHunt} style={{background:'#1a1a28',border:'1px solid #2a2820',color:'#A09880',padding:'13px 22px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>REMATCH</button>
+            {storyMode && victoryBoss === 8 && (
+              <button onClick={() => { Sfx.uiClick(); setCreditsDone(false); setScreen('credits') }} style={{background:'linear-gradient(135deg,#ffb347,#a8541a)',border:'none',color:'#0d0d14',padding:'13px 22px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>✦ ROLL CREDITS</button>
+            )}
             {storyMode && victoryBoss < 6 && (
               <button onClick={() => { Sfx.uiClick(); setStoryCh(victoryBoss + 1); setScreen('story_card') }} style={{background:'linear-gradient(135deg,#E2B44C,#8B6914)',border:'none',color:'#0d0d14',padding:'13px 22px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>
                 NEXT CHAPTER ▶
