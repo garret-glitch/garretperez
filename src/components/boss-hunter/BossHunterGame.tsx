@@ -39,7 +39,17 @@ function writeSave(s: BhSave) {
 }
 
 /* ═══ CONSTANTS ═══ */
-const CW = 960, CH = 600, WW = 2400, WH = 1500
+// CH is fixed; CW (the visible arena width) widens to match the screen so wide phones aren't letterboxed.
+let CW = 960
+const CH = 600, WW = 2400, WH = 1500
+const CW_MIN = 960, CW_MAX = 1400
+/** set by the component each frame: touch layout for the canvas HUD (on-screen buttons replace the slots) */
+let TOUCH_HUD = false
+function fitArenaWidth(vw: number, vh: number) {
+  if (!(vw > 0 && vh > 0)) return CW
+  CW = Math.round(clamp(CH * (vw / vh), CW_MIN, CW_MAX))
+  return CW
+}
 const IFRAME_DUR = 0.45, DODGE_DUR = 0.30, DODGE_CD = 1.4, CHAIN_HIT_RESET = 3.0
 
 /* ═══ MATH ═══ */
@@ -4466,7 +4476,7 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
   }
   ctx.textAlign = 'left'
 
-  const pBW=200,pBH=14,pBX=14,pBY=CH-90
+  const pBW=200,pBH=14,pBX=14,pBY=TOUCH_HUD?34:CH-90
   ctx.fillStyle='rgba(4,4,14,0.92)'; rrect(ctx,pBX-6,pBY-20,pBW+12,pBH+36,8); ctx.fill()
   ctx.strokeStyle=`${wpn.color}66`; ctx.lineWidth=1.5; ctx.stroke()
   ctx.font='9px "Press Start 2P",monospace'; ctx.fillStyle=wpn.color; ctx.textAlign='left'; ctx.fillText(wpn.icon+' '+wpn.name.toUpperCase(),pBX,pBY-8)
@@ -4505,6 +4515,7 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
 
   const dCX=pBX+pBW+46, dBW=68, dBH=28, dBY=pBY-1
   const canD=p.dodgeChargeMode?p.featherCharges>0:p.dodgeCd<=0
+  if (!TOUCH_HUD) {
   ctx.save()
   ctx.font='6px "Press Start 2P",monospace'; ctx.textAlign='center'
   ctx.fillStyle=canD?'#C89B3C':'#3a3020'
@@ -4525,10 +4536,13 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
     ctx.fillText(p.dodgeCd.toFixed(1)+'s',dCX,dBY+dBH+11)
   }
   if (p.dodgeChargeMode) { for (let i=0;i<3;i++) { ctx.fillStyle=i<p.featherCharges?'#C89B3C':'rgba(200,155,60,0.18)'; ctx.beginPath(); ctx.arc(dCX-14+i*14,dBY+dBH+9,5,0,Math.PI*2); ctx.fill() } }
+  }
+  // touch: feather charges (griffin armour) still need showing — under the HP panel
+  if (TOUCH_HUD && p.dodgeChargeMode) { for (let i=0;i<3;i++) { ctx.fillStyle=i<p.featherCharges?'#C89B3C':'rgba(200,155,60,0.18)'; ctx.beginPath(); ctx.arc(pBX+pBW-26+i*12,pBY+pBH+8,4,0,Math.PI*2); ctx.fill() } }
 
   const slW=54,slH=54,slY=CH-90, tsW=4*slW+3*7, slX=CW/2-tsW/2
   const kkeys=['Q','W','E','R']
-  wpn.abilities.forEach((ab,i) => {
+  if (!TOUCH_HUD) wpn.abilities.forEach((ab,i) => {
     const sx=slX+i*(slW+7), cx=sx+slW/2, cy=slY+slH/2
     const cd=p.abilityCds[i], cdPct=clamp(cd/ab.cd,0,1), ready=cd<=0
     const rf=p.abilityReadyFlash[i]
@@ -4560,13 +4574,13 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
   })
   ctx.textBaseline='alphabetic'; ctx.textAlign='left'
 
-  let stX=14; const stY=CH-102
+  let stX=TOUCH_HUD?pBX+pBW+22:14; const stY=TOUCH_HUD?pBY+10:CH-102
   if (g.rageActive) { ctx.font='9px "Press Start 2P",monospace'; ctx.fillStyle='#E74C3C'; ctx.fillText(`RAGE ${Math.ceil(g.rageTimer)}s`,stX,stY); stX+=88 }
   if (p.slowTimer>0) { ctx.fillStyle='#8BC8FF'; ctx.fillText(`SLOWED ${Math.ceil(p.slowTimer)}s`,stX,stY); stX+=98 }
   if (g.poisonTimer>0) { ctx.fillStyle='#7FBA00'; ctx.fillText(`POISON ${Math.ceil(g.poisonTimer)}s`,stX,stY) }
   void stX
 
-  const mmX=CW-88,mmY=CH-72,mmW=78,mmH=60
+  const mmW=78,mmH=60, mmX=TOUCH_HUD?pBX:CW-88, mmY=TOUCH_HUD?pBY+pBH+(g.altWeapon?36:24):CH-72
   ctx.fillStyle='rgba(4,4,14,0.78)'; ctx.strokeStyle='rgba(200,155,60,0.25)'; ctx.lineWidth=1
   ctx.fillRect(mmX,mmY,mmW,mmH); ctx.strokeRect(mmX,mmY,mmW,mmH)
   const mx=(p.pos.x/WW)*mmW, my=(p.pos.y/WH)*mmH
@@ -4996,8 +5010,22 @@ function TouchStick({ size, onVec }: { size: number; onVec: (x: number, y: numbe
 }
 
 /** Round-ish on-screen action button with a cooldown fill. Fires on touch-down (no click delay). */
-function TouchBtn({ label, sub, cd = 0, w = 54, h = 54, accent = '#C89B3C', active = false, onPress }: {
-  label: string; sub?: string; cd?: number; w?: number; h?: number; accent?: string; active?: boolean
+/** An ability's vector glyph (same art as the desktop HUD slots), for the touch buttons. */
+function AbilityGlyph({ icon, color, size = 30 }: { icon: string; color: string; size?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current; if (!c) return
+    const dpr = Math.min(3, window.devicePixelRatio || 1)
+    c.width = size * dpr; c.height = size * dpr
+    const ctx = c.getContext('2d'); if (!ctx) return
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size)
+    drawAbilityIcon(ctx, icon, size / 2, size / 2, size * 0.36, color)
+  }, [icon, color, size])
+  return <canvas ref={ref} aria-hidden style={{ width: size, height: size, position: 'relative', pointerEvents: 'none' }} />
+}
+
+function TouchBtn({ label, sub, icon, cd = 0, w = 54, h = 54, accent = '#C89B3C', active = false, onPress }: {
+  label: string; sub?: string; icon?: ReactNode; cd?: number; w?: number; h?: number; accent?: string; active?: boolean
   onPress: () => void
 }) {
   const [down, setDown] = useState(false)
@@ -5023,7 +5051,9 @@ function TouchBtn({ label, sub, cd = 0, w = 54, h = 54, accent = '#C89B3C', acti
       }}
     >
       {cooling && <span aria-hidden style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${cd * 100}%`, background: 'rgba(0,0,0,0.55)' }} />}
-      <span style={{ position: 'relative', fontSize: label.length > 1 ? 9 : 15, lineHeight: 1 }}>{label}</span>
+      {icon
+        ? <>{icon}<span style={{ position: 'absolute', top: 4, left: 5, fontSize: 7, lineHeight: 1, opacity: 0.85 }}>{label}</span></>
+        : <span style={{ position: 'relative', fontSize: label.length > 1 ? 9 : 15, lineHeight: 1 }}>{label}</span>}
       {sub && <span style={{ position: 'relative', fontSize: 6, opacity: 0.8 }}>{sub}</span>}
     </button>
   )
@@ -5059,6 +5089,13 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
   const godRef = useRef(false)
   godRef.current = godOn
+  // pause (⏸ button, Esc/P, phone back button, auto when the app/tab is backgrounded)
+  const [paused, setPausedState] = useState(false)
+  const pausedRef = useRef(false)
+  const setPaused = useCallback((on: boolean) => {
+    pausedRef.current = on; setPausedState(on)
+    if (on) Sfx.suspend(); else Sfx.resume()
+  }, [])
   // saved progress: gear + best kill times (admins see everything unlocked, but that is never saved)
   const [best, setBest] = useState<Record<string, number>>({})
   const [newBest, setNewBest] = useState(false)
@@ -5099,7 +5136,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   // ── touch support ──
   const actionsRef = useRef<{ dodge: () => void; swap: () => void; ability: (i: number) => void; beginAim: (i: number) => void; castAim: () => void; cancelAim: () => void } | null>(null)
   const aimOverrideRef = useRef<V2 | null>(null)   // world point for the next ability cast (drag-aim)
-  const hudRef = useRef<{ ab: number[]; dodge: number; aimed: boolean[] }>({ ab: [0, 0, 0, 0], dodge: 0, aimed: [false, false, false, false] })
+  const hudRef = useRef<{ ab: number[]; dodge: number; aimed: boolean[]; icons: string[]; color: string }>({ ab: [0, 0, 0, 0], dodge: 0, aimed: [false, false, false, false], icons: [], color: '#C89B3C' })
   const stickRef = useRef({ x: 0, y: 0, m: 0 })          // left stick: unit direction + 0..1 magnitude
   const stickWasRef = useRef(false)
   const lastInputRef = useRef<'mouse' | 'touch'>('mouse')
@@ -5120,7 +5157,10 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   }
   const [isTouch, setIsTouch] = useState(false)
   const [portrait, setPortrait] = useState(false)
-  const [hud, setHud] = useState<{ ab: number[]; dodge: number; aimed: boolean[] }>({ ab: [0, 0, 0, 0], dodge: 0, aimed: [false, false, false, false] })
+  const [shortScreen, setShortScreen] = useState(false)   // landscape phone: compact prep screen
+  const isTouchRef = useRef(false)
+  isTouchRef.current = isTouch
+  const [hud, setHud] = useState<{ ab: number[]; dodge: number; aimed: boolean[]; icons: string[]; color: string }>({ ab: [0, 0, 0, 0], dodge: 0, aimed: [false, false, false, false], icons: [], color: '#C89B3C' })
   // touch aim mode: tap an aimed ability, then touch/drag the arena to place the reticle; lift to cast
   const targetRef = useRef<{ idx: number; x: number; y: number } | null>(null)
   const [targetIdx, setTargetIdx] = useState<number | null>(null)
@@ -5129,7 +5169,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     setIsTouch(window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)
     const onTouch = () => setIsTouch(true)
     window.addEventListener('touchstart', onTouch, { once: true, passive: true })
-    const onResize = () => setPortrait(window.innerHeight > window.innerWidth)
+    const onResize = () => { setPortrait(window.innerHeight > window.innerWidth); setShortScreen(window.innerHeight < 560) }
     onResize()
     window.addEventListener('resize', onResize)
     window.addEventListener('orientationchange', onResize)
@@ -5145,8 +5185,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     let last = ''
     const id = setInterval(() => {
       const h = hudRef.current
-      const key = h.ab.map(x => Math.round(x * 20)).join(',') + '|' + Math.round(h.dodge * 20) + '|' + h.aimed.join('')
-      if (key !== last) { last = key; setHud({ ab: [...h.ab], dodge: h.dodge, aimed: [...h.aimed] }) }
+      const key = h.ab.map(x => Math.round(x * 20)).join(',') + '|' + Math.round(h.dodge * 20) + '|' + h.aimed.join('') + '|' + h.icons.join(',') + h.color
+      if (key !== last) { last = key; setHud({ ab: [...h.ab], dodge: h.dodge, aimed: [...h.aimed], icons: [...h.icons], color: h.color }) }
     }, 120)
     return () => clearInterval(id)
   }, [screen, isTouch])
@@ -5167,6 +5207,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
   const startGame = useCallback(() => {
     activeSlotRef.current = 0
+    fitArenaWidth(window.innerWidth, window.innerHeight)   // camera + HUD use the final arena width from frame 1
     if (selBoss === 3) {
       // Frost Wyrm: dual-wield (melee + ranged), fixed HP; defense varies by the active weapon path
       const { meleeWpn, meleeGear } = loadoutPair()
@@ -5219,6 +5260,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const vw = Math.min(vv?.width || Infinity, window.innerWidth || Infinity, de.clientWidth || Infinity)
     const vh = Math.min(vv?.height || Infinity, window.innerHeight || Infinity, de.clientHeight || Infinity)
     if (!isFinite(vw) || !isFinite(vh)) return
+    if (c.width !== fitArenaWidth(vw, vh)) c.width = CW   // resizing the backing store also clears it — fine, next frame redraws
     const s = Math.min(vw / CW, vh / CH)
     c.style.width = Math.floor(CW * s) + 'px'
     c.style.height = Math.floor(CH * s) + 'px'
@@ -5368,7 +5410,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   useEffect(() => {
     const unlock = () => Sfx.resume()
     // silence everything while the tab / app is in the background (phone apps keep audio running otherwise)
-    const onVis = () => { if (document.hidden) Sfx.suspend(); else Sfx.resume() }
+    const onVis = () => { if (document.hidden) Sfx.suspend(); else if (!pausedRef.current) Sfx.resume() }
     window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock)
     document.addEventListener('visibilitychange', onVis)
     return () => {
@@ -5382,12 +5424,27 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const w = window as Window & { __bhBack?: () => boolean }
     w.__bhBack = () => {
       if (screen === 'menu') return false
-      if (screen === 'playing') return true          // swallow: a stray back press must not end a fight
+      if (screen === 'playing') { setPaused(!pausedRef.current); return true }   // never ends a fight: opens/closes pause
       setScreen(screen === 'hunt_select' ? 'menu' : 'hunt_select')
       return true
     }
     return () => { delete w.__bhBack }
-  }, [screen])
+  }, [screen, setPaused])
+
+  // pause housekeeping: Esc / P toggles; leaving the fight clears it; backgrounding pauses
+  useEffect(() => {
+    if (screen !== 'playing') { if (pausedRef.current) setPaused(false); return }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+        const g = gsRef.current
+        if (g && g.phase === 'playing') { e.preventDefault(); setPaused(!pausedRef.current) }
+      }
+    }
+    const onHide = () => { const g = gsRef.current; if (document.hidden && g && g.phase === 'playing') setPaused(true) }
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('visibilitychange', onHide)
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide) }
+  }, [screen, setPaused])
 
   // ── background music keyed to the current screen / boss ──
   useEffect(() => {
@@ -5575,7 +5632,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       const dt = Math.min((now - lastTRef.current) / 1000, 0.05)
       lastTRef.current = now
       const g = gsRef.current
-      if (!g) { rafRef.current = requestAnimationFrame(loop); return }
+      if (!g || pausedRef.current) { rafRef.current = requestAnimationFrame(loop); return }
+      TOUCH_HUD = isTouchRef.current
 
       // resolve the live-active weapon + expose the stowed one for the HUD swap indicator (Wyrm only)
       const a = active()
@@ -5588,6 +5646,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           ab: a.wpn.abilities.map((ab, i) => clamp((pl.abilityCds[i] ?? 0) / ab.cd, 0, 1)),
           dodge: pl.dodgeChargeMode ? (pl.featherCharges > 0 ? 0 : 1) : clamp(pl.dodgeCd / DODGE_CD, 0, 1),
           aimed: a.wpn.abilities.map(ab => AIMED_ICONS.has(ab.icon as string)),
+          icons: a.wpn.abilities.map(ab => ab.icon as string),
+          color: a.wpn.color,
         }
       }
 
@@ -5725,7 +5785,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           ▶&nbsp;BEGIN HUNT
         </button>
         <div style={{display:'flex',gap:18,justifyContent:'center',flexWrap:'wrap',marginTop:22}}>
-          {([['🖱️','Move'],['SPACE','Dodge'],['Q W E R','Abilities'],['💀','Loot']] as [string,string][]).map(([k,v],i)=>(
+          {(isTouch ? [['🕹','Move'],['DODGE','Roll'],['Q W E R','Abilities'],['💀','Loot']] : [['🖱️','Move'],['SPACE','Dodge'],['Q W E R','Abilities'],['💀','Loot']] as [string,string][]).map(([k,v],i)=>(
             <div key={i} style={{fontSize:7,color:'#8a7a78',textShadow:'0 0 8px #000'}}><span style={{color:'#caa84a'}}>{k}</span>&nbsp;{v}</div>
           ))}
         </div>
@@ -5764,8 +5824,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const nextWeapon = () => setSelWeapon(availWeapons[(selWIdx + 1) % availWeapons.length].id)
     // shared weapon-card body builder
     const weaponCardBody = (lw: typeof selML, base: WeaponDef, color: string) => (
-      <div style={{padding:'14px 14px 4px',textAlign:'center',background:`radial-gradient(ellipse at 50% 0%, ${color}1c 0%, transparent 62%)`}}>
-        {pedestalNode(weaponSvg(lw.id, color, 54), color)}
+      <div style={{padding:shortScreen?'8px 8px 2px':'14px 14px 4px',textAlign:'center',background:`radial-gradient(ellipse at 50% 0%, ${color}1c 0%, transparent 62%)`}}>
+        {pedestalNode(weaponSvg(lw.id, color, shortScreen?36:54), color)}
         <div style={{fontSize:9,color,marginBottom:7,letterSpacing:1}}>{lw.name.toUpperCase()}</div>
         <div style={{marginBottom:9}}>{chip(base.element.toUpperCase(), color)} {lw.gear ? chip('UPGRADE','#C89B3C') : chip('STARTER','#605848')}</div>
         <div style={{display:'flex',gap:8,justifyContent:'center',marginBottom:9}}>
@@ -5816,18 +5876,18 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       </div>
     )
     const pedestalNode = (node: JSX.Element, color: string, dim?: boolean) => (
-      <div style={{width:96,height:96,margin:'2px auto 10px',display:'flex',alignItems:'center',justifyContent:'center',borderRadius:'50%',background:`radial-gradient(circle, ${color}26 0%, transparent 68%)`,opacity:dim?0.5:1}}>
+      <div style={{width:shortScreen?52:96,height:shortScreen?52:96,margin:shortScreen?'0 auto 4px':'2px auto 10px',display:'flex',alignItems:'center',justifyContent:'center',borderRadius:'50%',background:`radial-gradient(circle, ${color}26 0%, transparent 68%)`,opacity:dim?0.5:1}}>
         {node}
       </div>
     )
     const cardShell = (label: string, color: string, prevFn: ()=>void, nextFn: ()=>void, animKey: string|number, dTotal: number, dActive: number, inner: JSX.Element) => (
-      <div style={{flex:'1 1 0',minWidth:248,display:'flex',flexDirection:'column'}}>
-        <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:9}}>
+      <div style={{flex:'1 1 0',minWidth:shortScreen?196:248,display:'flex',flexDirection:'column'}}>
+        <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:shortScreen?5:9}}>
           <span style={{flex:1,height:1,background:'linear-gradient(90deg,transparent,#2a2820)'}}/>
           <span style={{fontSize:7,color:'#8a7a55',letterSpacing:3}}>◆ {label}</span>
           <span style={{flex:1,height:1,background:'linear-gradient(90deg,#2a2820,transparent)'}}/>
         </div>
-        <div style={{display:'flex',alignItems:'stretch',gap:8,flex:1}}>
+        <div style={{display:'flex',alignItems:'stretch',gap:shortScreen?4:8,flex:1}}>
           {navBtn(prevFn,'‹')}
           <div key={animKey} className="bh-prep-card bh-card-anim" style={{flex:1,display:'flex',flexDirection:'column',position:'relative',background:'linear-gradient(180deg,#101019,#09090f)',border:`1px solid ${color}66`,borderRadius:14,overflow:'hidden',boxShadow:`0 0 26px ${color}26, inset 0 1px 0 rgba(255,255,255,0.04)`}}>
             <div style={{height:3,background:`linear-gradient(90deg,transparent,${color},transparent)`}}/>
@@ -5840,7 +5900,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     )
 
     return (
-      <div style={{position:'fixed',inset:0,zIndex:9999,background:'#070710',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'"Press Start 2P",monospace',padding:'24px',overflowY:'auto'}}>
+      <div style={{position:'fixed',inset:0,zIndex:9999,background:'#070710',display:'flex',fontFamily:'"Press Start 2P",monospace',padding:shortScreen?'10px 10px 74px':'24px',overflowY:'auto'}}>
         <style>{`
           @keyframes bh-card-in{from{opacity:0;transform:translateY(10px) scale(0.98)}to{opacity:1;transform:none}}
           @keyframes bh-start-glow{0%,100%{box-shadow:0 0 18px #C89B3C66,0 4px 16px rgba(0,0,0,0.6)}50%{box-shadow:0 0 42px #C89B3Ccc,0 4px 28px rgba(0,0,0,0.9)}}
@@ -5859,23 +5919,29 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         <div style={{position:'fixed',inset:0,pointerEvents:'none',background:'linear-gradient(to bottom,transparent 49%,rgba(200,155,60,0.025) 50%,transparent 51%)',backgroundSize:'100% 4px'}}/>
         <div style={{position:'fixed',inset:0,pointerEvents:'none',background:'radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(0,0,0,0.65) 100%)'}}/>
 
-        <div style={{position:'relative',zIndex:2,maxWidth:1120,width:'100%',padding:'0 12px',textAlign:'center'}}>
+        <div style={{position:'relative',zIndex:2,maxWidth:1120,width:'100%',padding:shortScreen?'0 4px':'0 12px',textAlign:'center',margin:'auto'}}>
 
+          {shortScreen ? (
+            <div style={{fontSize:10,color:'#C89B3C',letterSpacing:3,textShadow:'0 0 18px #C89B3C66',margin:'2px 0 8px'}}>
+              PREPARE YOUR HUNT{dual && <span style={{fontSize:6,color:'#9fe8ff',letterSpacing:1,marginLeft:10}}>❄ MELEE + RANGED — swap with TAB</span>}
+            </div>
+          ) : (
           <div style={{marginBottom:22}}>
             <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>◆ GARRET&apos;S WORLD ◆</div>
             <div style={{fontSize:'clamp(15px,3vw,22px)',color:'#C89B3C',letterSpacing:3,textShadow:'0 0 26px #C89B3C66'}}>PREPARE YOUR HUNT</div>
             <div style={{fontSize:7,color:'#605848',marginTop:9}}>Choose your quarry, arm yourself, and descend</div>
             {dual && <div style={{fontSize:8,color:'#9fe8ff',marginTop:8,letterSpacing:1,textShadow:'0 0 12px #7fd4ff66'}}>❄ This hunt requires TWO weapons — a <span style={{color:'#E74C3C'}}>MELEE</span> and a <span style={{color:'#5fe0ff'}}>RANGED</span> — swap with TAB mid-fight</div>}
           </div>
+          )}
 
           <div style={{display:'flex',gap:14,alignItems:'stretch',justifyContent:'center',flexWrap:'wrap'}}>
 
           {cardShell('TARGET', selB.color, prevBoss, nextBoss, selBoss, 4, selBoss,
-            <div style={{padding:'16px 16px 4px',textAlign:'center',background:`radial-gradient(ellipse at 50% 0%, ${selB.color}1c 0%, transparent 62%)`}}>
-              {pedestalNode(bossSvg(selBoss, selB.color, 64), selB.color)}
+            <div style={{padding:shortScreen?'8px 8px 2px':'16px 16px 4px',textAlign:'center',background:`radial-gradient(ellipse at 50% 0%, ${selB.color}1c 0%, transparent 62%)`}}>
+              {pedestalNode(bossSvg(selBoss, selB.color, shortScreen?40:64), selB.color)}
               <div style={{fontSize:11,color:selB.color,marginBottom:8,letterSpacing:1}}>{selB.name.toUpperCase()}</div>
               <div style={{marginBottom:11}}>{chip(selB.element.toUpperCase(), selB.color)} <span style={{fontSize:6,color:'#605848',marginLeft:5}}>{arenaNames[selBoss]}</span></div>
-              <div style={{fontSize:7,color:'#7a6f58',lineHeight:1.9,marginBottom:13,minHeight:42}}>{selB.lore.slice(0,76)}&hellip;</div>
+              {!shortScreen && <div style={{fontSize:7,color:'#7a6f58',lineHeight:1.9,marginBottom:13,minHeight:42}}>{selB.lore.slice(0,76)}&hellip;</div>}
               <div style={{display:'flex',gap:10,justifyContent:'center'}}>
                 {statBlock('HP', selB.hp.toLocaleString(), '#E74C3C')}
                 {statBlock('LOOT', `${selB.rewards.filter(r=>unlockedGear.includes(r)).length}/${selB.rewards.length}`, '#C89B3C')}
@@ -5894,17 +5960,17 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           {cardShell('ARMOUR', curArmour ? armColor : '#2a2c34', prevArmour, nextArmour, curArmour??'none', armourOptions.length, armourIdx,
             ag ? (
               <div style={{padding:'16px 16px 4px',textAlign:'center',background:`radial-gradient(ellipse at 50% 0%, ${armColor}1c 0%, transparent 62%)`}}>
-                {pedestalNode(armourSvg(curArmour, 58), armColor)}
+                {pedestalNode(armourSvg(curArmour, shortScreen?38:58), armColor)}
                 <div style={{fontSize:9,color:'#E8E6E0',marginBottom:8}}>{ag.name}</div>
                 <div style={{marginBottom:11}}>{chip('ARMOUR', armColor)}</div>
-                <div style={{fontSize:7,color:'#7a6f58',lineHeight:1.9,minHeight:66}}>{ag.desc}</div>
+                <div style={{fontSize:shortScreen?6:7,color:'#7a6f58',lineHeight:1.9,minHeight:shortScreen?0:66}}>{ag.desc}</div>
               </div>
             ) : (
               <div style={{padding:'18px 16px 4px',textAlign:'center'}}>
-                {pedestalNode(armourSvg(null, 54), '#5a6470', true)}
+                {pedestalNode(armourSvg(null, shortScreen?36:54), '#5a6470', true)}
                 <div style={{fontSize:8,color:'#5a5040',marginBottom:8}}>NO ARMOUR</div>
                 <div style={{marginBottom:11}}>{chip('UNARMED','#605848')}</div>
-                <div style={{fontSize:6,color:'#3a3020',lineHeight:1.9,minHeight:66}}>{armourOptions.length<=1 ? 'Defeat a boss to unlock protective gear.' : 'Navigate ‹ › to equip unlocked armour.'}</div>
+                <div style={{fontSize:6,color:'#3a3020',lineHeight:1.9,minHeight:shortScreen?0:66}}>{armourOptions.length<=1 ? 'Defeat a boss to unlock protective gear.' : 'Navigate ‹ › to equip unlocked armour.'}</div>
               </div>
             )
           )}
@@ -5912,7 +5978,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           </div>
 
           {/* assembled loadout vs quarry */}
-          <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:10,margin:'20px 0 2px',flexWrap:'wrap'}}>
+          {!shortScreen && <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:10,margin:'20px 0 2px',flexWrap:'wrap'}}>
             <span style={{fontSize:7,color:'#605848',letterSpacing:2}}>LOADOUT</span>
             {dual ? <>
               {weaponSvg(selML.id, selML.color, 26)}
@@ -5923,16 +5989,23 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <span style={{display:'inline-flex',opacity:curArmour?1:0.32}}>{armourSvg(curArmour, 24)}</span>
             <span style={{fontSize:8,color:'#605848',margin:'0 4px',letterSpacing:1}}>VS</span>
             {bossSvg(selBoss, selB.color, 26)}
-          </div>
-          {dual && <div style={{fontSize:6,color:'#9fe8ff',textAlign:'center',marginBottom:2,letterSpacing:1}}>In battle: <span style={{color:'#C8B98A'}}>TAB</span> swaps melee ⇄ ranged — the Frost Wyrm demands it!</div>}
+          </div>}
+          {dual && !shortScreen && <div style={{fontSize:6,color:'#9fe8ff',textAlign:'center',marginBottom:2,letterSpacing:1}}>In battle: <span style={{color:'#C8B98A'}}>TAB</span> swaps melee ⇄ ranged — the Frost Wyrm demands it!</div>}
 
           {/* fastest-kill board for the selected boss */}
-          <div style={{maxWidth:380,margin:'16px auto 18px',background:'rgba(9,9,16,0.6)',border:'1px solid #1e1c18',borderRadius:10,padding:'12px 14px'}}>
+          {!(shortScreen && !online) && <div style={{maxWidth:380,margin:shortScreen?'10px auto 4px':'16px auto 18px',background:'rgba(9,9,16,0.6)',border:'1px solid #1e1c18',borderRadius:10,padding:'12px 14px'}}>
             <div style={{fontSize:7,color:'#8a7a55',letterSpacing:2,marginBottom:9}}>⚡ {online ? 'FASTEST KILLS' : 'YOUR BEST'} &mdash; {selB.name.toUpperCase()}</div>
             {online ? <BossLeaderboard boss={selBoss} apiBase={apiBase} /> : <LocalBest boss={selBoss} best={best} bare />}
-          </div>
+          </div>}
 
-          <div style={{display:'flex',gap:12,justifyContent:'center'}}>
+          <div style={shortScreen
+            ? {position:'fixed',left:0,right:0,bottom:0,zIndex:5,display:'flex',gap:12,justifyContent:'center',alignItems:'center',padding:'10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))',background:'linear-gradient(180deg,rgba(7,7,16,0),rgba(7,7,16,0.94) 30%)'}
+            : {display:'flex',gap:12,justifyContent:'center'}}>
+            {shortScreen && !online && (
+              <div style={{fontSize:6,color:'#8a7a55',letterSpacing:1,lineHeight:1.8,textAlign:'right',minWidth:96}}>
+                🏆 YOUR BEST<br/><span style={{fontSize:9,color:best[String(selBoss)]?'#E8E6E0':'#605848'}}>{best[String(selBoss)] ? fmtKillTime(best[String(selBoss)]) : '—'}</span>
+              </div>
+            )}
             <button onClick={()=>setScreen('menu')} className="bh-back" style={{background:'#14141e',border:'1px solid #2a2820',color:'#A09880',padding:'12px 26px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',transition:'all 0.14s ease'}}>‹ BACK</button>
             <button onClick={beginHunt} className="bh-start" style={{background:'linear-gradient(135deg,#E2B44C,#8B6914)',border:'1px solid #C89B3C',color:'#0d0d14',padding:'12px 40px',borderRadius:8,fontSize:10,cursor:'pointer',fontFamily:'inherit',letterSpacing:2}}>
               ▶&nbsp;START HUNT
@@ -5954,17 +6027,29 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       <div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',lineHeight:0}}>
         <canvas ref={canvasRef} width={CW} role="img" aria-label="Boss Hunter battle arena" height={CH} className="bh-canvas" />
       </div>
-      <div style={{position:'absolute',top:8,right:8,display:'flex',gap:6,zIndex:1}}>
+      <div style={{position:'absolute',top:'max(8px, env(safe-area-inset-top))',right:'max(8px, env(safe-area-inset-right))',display:'flex',gap:6,zIndex:5}}>
         {godToggle}
-        {isTouch && (
-          <button onClick={cycleCtlMode} aria-label="Change touch controls" style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C89B3C',padding:'8px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>
-            {ctlMode === 'stick' ? '🕹 STICK' : ctlMode === 'tap' ? '👆 TAP' : '🕹+👆 BOTH'}
-          </button>
-        )}
-        <button onClick={() => { const nm = !muted; setMuted(nm); Sfx.setMuted(nm); Sfx.resume() }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'8px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>{muted ? '🔇 SOUND OFF' : '🔊 SOUND ON'}</button>
-        {!inApp && <button onClick={toggleFullscreen} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'8px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>{isFullscreen ? '⊠ WINDOW' : '⛶ FULLSCREEN'}</button>}
-        <button onClick={() => { cancelAnimationFrame(rafRef.current); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setScreen('menu') }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#605848',padding:'8px 10px',borderRadius:4,fontSize:7,cursor:'pointer',fontFamily:'inherit'}}>✕ QUIT</button>
+        <button onClick={() => setPaused(true)} aria-label="Pause" title="Pause (Esc)" style={{background:'rgba(4,4,14,0.85)',border:'1px solid #3a3424',color:'#C89B3C',width:44,height:44,borderRadius:8,fontSize:14,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center',touchAction:'manipulation'}}>❚❚</button>
       </div>
+
+      {/* ── pause menu ── */}
+      {paused && (
+        <div role="dialog" aria-label="Paused" style={{position:'absolute',inset:0,zIndex:20,background:'rgba(3,2,8,0.78)',display:'flex',alignItems:'center',justifyContent:'center',touchAction:'none'}}>
+          <div style={{display:'flex',flexDirection:'column',gap:10,alignItems:'center',padding:'20px 24px',background:'linear-gradient(180deg,#121220,#08080f)',border:'1px solid #C89B3C66',borderRadius:14,boxShadow:'0 0 40px rgba(200,155,60,0.18)'}}>
+            <div style={{fontSize:16,color:'#C89B3C',letterSpacing:4,textShadow:'0 0 18px #C89B3C66',marginBottom:6}}>PAUSED</div>
+            <button onClick={() => setPaused(false)} style={{...{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'},background:'linear-gradient(135deg,#E2B44C,#8B6914)',color:'#0d0d14',border:'1px solid #C89B3C'}}>▶ RESUME</button>
+            <button onClick={() => { const nm = !muted; setMuted(nm); Sfx.setMuted(nm) }} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>{muted ? '🔇 SOUND: OFF' : '🔊 SOUND: ON'}</button>
+            {isTouch && (
+              <button onClick={cycleCtlMode} aria-label="Change touch controls" style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>
+                {ctlMode === 'stick' ? '🕹 CONTROLS: STICK' : ctlMode === 'tap' ? '👆 CONTROLS: TAP' : '🕹+👆 CONTROLS: BOTH'}
+              </button>
+            )}
+            {!inApp && <button onClick={toggleFullscreen} style={{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'}}>{isFullscreen ? '⊠ EXIT FULLSCREEN' : '⛶ FULLSCREEN'}</button>}
+            <button onClick={() => { setPaused(false); cancelAnimationFrame(rafRef.current); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setScreen('hunt_select') }} style={{...{background:'rgba(4,4,14,0.85)',border:'1px solid #2a2820',color:'#C8B98A',padding:'12px 14px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',minWidth:220,touchAction:'manipulation'},color:'#E07a6a',borderColor:'#4a2420'}}>✕ QUIT HUNT</button>
+            {!isTouch && <div style={{fontSize:6,color:'#605848',marginTop:4}}>ESC / P to resume</div>}
+          </div>
+        </div>
+      )}
 
       {/* ── Touch controls: tap the arena to move; these fire the actions ── */}
       {isTouch && (
@@ -5989,9 +6074,10 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <div style={{fontSize:6,color:'#a09880',opacity:0.8,letterSpacing:1}}>TAP · AIM · RELEASE</div>
             <div style={{display:'flex',alignItems:'flex-end',gap:10}}>
             {/* Q W E R abilities — 2×2. Aimed ones open aim mode: touch/drag the arena, lift to cast */}
-            <div style={{display:'grid',gridTemplateColumns:'repeat(2, 54px)',gridTemplateRows:'repeat(2, 54px)',gap:6}}>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(2, 58px)',gridTemplateRows:'repeat(2, 58px)',gap:6}}>
               {(['Q','W','E','R'] as const).map((k, i) => (
-                <TouchBtn key={k} label={k} cd={hud.ab[i] ?? 0} active={targetIdx === i}
+                <TouchBtn key={k} label={k} w={58} h={58} cd={hud.ab[i] ?? 0} active={targetIdx === i}
+                  icon={hud.icons[i] ? <AbilityGlyph icon={hud.icons[i]} color={(hud.ab[i] ?? 0) > 0.001 ? '#7a6a48' : hud.color} /> : undefined}
                   onPress={() => {
                     const act = actionsRef.current; if (!act) return
                     if (targetIdx === i) { act.castAim(); return }         // tap the same button again: cast at the reticle
@@ -6003,10 +6089,10 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <div style={{display:'flex',flexDirection:'column',gap:6,alignItems:'stretch'}}>
               {/* TAB — only the Frost Wyrm fight swaps melee ⇄ ranged */}
               {selBoss === 3 && (
-                <TouchBtn label="TAB" sub="SWAP" w={78} h={54} accent="#5fe0ff" onPress={() => actionsRef.current?.swap()} />
+                <TouchBtn label="⇄" sub="SWAP" w={78} h={58} accent="#5fe0ff" onPress={() => actionsRef.current?.swap()} />
               )}
               {/* SPACE — dodge roll */}
-              <TouchBtn label="SPACE" sub="DODGE" w={78} h={selBoss === 3 ? 54 : 70} cd={hud.dodge} accent="#E2B44C" onPress={() => actionsRef.current?.dodge()} />
+              <TouchBtn label="DODGE" w={78} h={selBoss === 3 ? 58 : 76} cd={hud.dodge} accent="#E2B44C" onPress={() => actionsRef.current?.dodge()} />
             </div>
             </div>
           </div>
