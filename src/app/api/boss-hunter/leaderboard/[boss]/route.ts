@@ -9,7 +9,7 @@ export function OPTIONS(req: Request) { return preflight(req) }
 // Public; the viewer (site session or app token) only decides which rows are highlighted.
 export async function GET(req: Request, { params }: { params: { boss: string } }) {
   const boss = parseInt(params.boss, 10)
-  if (Number.isNaN(boss) || boss < 0 || boss > 3) return json(req, [])
+  if (Number.isNaN(boss) || boss < 0 || boss > 4) return json(req, [])
 
   const viewer = await getRequestUser(req).catch(() => null)
   try {

@@ -214,6 +214,17 @@ const Sfx = (() => {
     T.battle_wyrm = band(122, wyrmRoots, wyrmArp, { lt: 'sine', lv: 0.11, mel: wyrmMel, melType: 'triangle', melVol: 0.13, melDur: 0.5 })
     T.battle_wyrm_rage = band(150, wyrmRoots, wyrmArp, { bt: 'sawtooth', lt: 'triangle', lv: 0.14, heavy: true, snare: true, mel: wyrmMel, melType: 'square', melVol: 0.16, melDur: 0.3 })
 
+    // ════ FAULTBREAKER — "Quarry Titan": slow, crushing G-minor, every downbeat a footfall ════
+    const golemRoots = [G2, G2, Bb2, F2, G2, G2, D2, D2]
+    const golemArp = [[G3, D4, Bb3, D4], [G3, Bb3, D4, Bb3], [Bb3, F4, D4, F4], [A3, C4, F4, C4], [G3, D4, Bb3, D4], [G3, Bb3, D4, G4], [A3, D4, F4, D4], [A3, Cs4, E4, Cs4]]
+    const golemMel: (number | null)[][] = [
+      [G4, null, null, G4, As4, null, A4, null], [G4, null, F4, null, D4, null, null, null],
+      [As4, null, null, As4, D5, null, C5, null], [A4, null, F4, null, C5, null, null, null],
+      [G4, null, D5, null, As4, null, G4, null], [D5, null, C5, null, As4, null, A4, null],
+      [A4, null, F4, null, D4, null, F4, null], [E4, null, A4, null, Cs5, null, E5, null]]
+    T.battle_golem = band(112, golemRoots, golemArp, { bt: 'sawtooth', lt: 'triangle', lv: 0.11, heavy: true, mel: golemMel, melType: 'sawtooth', melVol: 0.12, melDur: 0.44 })
+    T.battle_golem_rage = band(138, golemRoots, golemArp, { bt: 'sawtooth', lt: 'square', lv: 0.13, heavy: true, snare: true, mel: golemMel, melType: 'square', melVol: 0.16, melDur: 0.3 })
+
     // FINAL PHASE — frantic, double-time, full kit
     const finalMel: (number | null)[][] = [[A4, C5, E5, A5, null, E5, null, C5], [A5, null, E5, null, C5, null, A4, null], [F4, A4, C5, F5, null, C5, null, A4], [E4, G4, B4, E5, null, B4, null, G4]]
     T.battle_final = band(172, [A2, A2, F2, E2], [[A4, C5, E5, A5], [A4, E5, C5, A5], [F4, A4, C5, F5], [E4, G4, B4, E5]], { heavy: true, lv: 0.14, snare: true, mel: finalMel, melType: 'sawtooth', melVol: 0.16, melDur: 0.22 })
@@ -358,8 +369,8 @@ const Sfx = (() => {
 
 /* ═══ TYPES ═══ */
 type WeaponId = 'sword' | 'bow' | 'staff'
-type BossId = 0 | 1 | 2 | 3
-type GearId = 'spider_fang' | 'venom_bow' | 'web_amulet' | 'drake_sword' | 'fire_staff' | 'ember_armor' | 'thunder_blade' | 'storm_bow' | 'feather_boots' | 'wyrm_scale'
+type BossId = 0 | 1 | 2 | 3 | 4
+type GearId = 'spider_fang' | 'venom_bow' | 'web_amulet' | 'drake_sword' | 'fire_staff' | 'ember_armor' | 'thunder_blade' | 'storm_bow' | 'feather_boots' | 'wyrm_scale' | 'stone_heart'
 
 interface WeaponDef {
   id: WeaponId; name: string; icon: string; color: string
@@ -370,32 +381,45 @@ interface WeaponDef {
 interface AbilityDef { key: string; name: string; desc: string; cd: number; icon: string }
 interface BossDef {
   id: BossId; name: string; color: string; icon: string
-  element: 'poison' | 'fire' | 'lightning' | 'ice'; lore: string
+  element: 'poison' | 'fire' | 'lightning' | 'ice' | 'earth'; lore: string
   hp: number; size: number; enrageAt: number
-  rewards: GearId[]; arenaType: 'spider' | 'drake' | 'griffin' | 'wyrm'
+  rewards: GearId[]; arenaType: ArenaType
 }
+type ArenaType = 'spider' | 'drake' | 'griffin' | 'wyrm' | 'golem'
+// bosses that demand a melee AND a ranged weapon (swapped mid-fight)
+const isDualBoss = (id: number) => id === 3 || id === 4
 interface GearDef { id: GearId; name: string; icon: string; desc: string }
 interface Projectile {
   id: number; pos: V2; vel: V2; dmg: number; radius: number
   fromBoss: boolean; life: number; color: string
   aoe?: number; poison?: boolean; isWeb?: boolean
-  isPowerShot?: boolean; isFireball?: boolean; isLightning?: boolean; isFeather?: boolean; isVenom?: boolean; isArrow?: boolean; isArcane?: boolean; isFirebolt?: boolean; isIce?: boolean
+  isPowerShot?: boolean; isFireball?: boolean; isLightning?: boolean; isFeather?: boolean; isVenom?: boolean; isArrow?: boolean; isArcane?: boolean; isFirebolt?: boolean; isIce?: boolean; isRock?: boolean
   trail?: V2[]
 }
 interface BossAttack { type: string; telegraphTime: number; elapsed: number; active: boolean; data: AttackData }
 interface AttackData {
   targetPos?: V2; angle?: number; coneAngle?: number; coneRange?: number; radius?: number
   projSpeed?: number; dmg?: number; count?: number; duration?: number; elapsed?: number; strikeIndex?: number; traveled?: number
+  targets?: V2[]   // Golem: queued landing spots for boulder barrage / avalanche
 }
 interface DamageNumber { id: number; pos: V2; val: number; life: number; maxLife: number; isPlayer: boolean; crit?: boolean; vx?: number; text?: string }
 interface Particle { id: number; pos: V2; vel: V2; life: number; maxLife: number; color: string; size: number }
 interface SlowTrap { id: number; pos: V2; life: number; fromPlayer: boolean; col?: string; zone?: 'poison' | 'fire' | 'lightning' | null }
-interface HazardZone { id: number; pos: V2; radius: number; type: 'poison' | 'fire' | 'lightning' | 'web' | 'ice'; dps: number; life: number; maxLife: number }
+interface HazardZone { id: number; pos: V2; radius: number; type: 'poison' | 'fire' | 'lightning' | 'web' | 'ice' | 'quake'; dps: number; life: number; maxLife: number }
 interface AttackFlash { angle: number; timer: number; maxTimer: number; type: 'slash' | 'slam' | 'shot' | 'magic' | 'shadow' | 'power_shot' | 'greatslash'; color: string }
 // Transient ability visual-effects layer (shockwaves, novas, muzzle stars, cast runes)
 interface Fx { id: number; type: 'shock' | 'nova' | 'star' | 'rune'; pos: V2; timer: number; maxTimer: number; color: string; radius: number; rot: number }
 interface SkyArrow { id: number; targetPos: V2; warnTimer: number; hit: boolean; dmg: number; kind?: 'arrow' | 'meteor'; col?: string; zone?: 'poison' | 'fire' | 'lightning' | null }
 interface EnvObject { type: 'rock' | 'bone' | 'skull' | 'web' | 'ruin' | 'crystal' | 'nest' | 'claw'; pos: V2; size: number; angle: number; variant: number }
+// Golem boulders: solid obstacles — block the hunter and every projectile (his and yours)
+interface Boulder { id: number; pos: V2; r: number; life: number; maxLife: number; land: number; seed: number }
+// Golem fight state: exposed core windows + the split-quarry chasm (axis 'x' = vertical chasm at x = at)
+interface GolemState {
+  coreOpen: boolean; coreTimer: number; coreDmg: number; coreTarget: number; coreCycle: number
+  split: 0 | 1 | 2; crackT: number; axis: 'x' | 'y'; at: number; half: number; bridges: number[]; bridgeHalf: number
+  bossSide: number; pSide: number; pOnBridge: boolean; grab: number
+  pVel: V2; lastP: V2; stepT: number
+}
 interface Minion { id: number; pos: V2; vel: V2; hp: number; maxHp: number; hitFlash: number; atkCd: number; legPhase: number; spawnAnim: number }
 interface GS {
   phase: 'playing' | 'dying' | 'player_dying' | 'victory' | 'defeat'
@@ -444,6 +468,8 @@ interface GS {
   immuneFxCd: number         // throttle for "IMMUNE" deflect feedback
   activeSlot: number         // dual-weapon loadout: 0 = melee, 1 = ranged (set by the component each frame)
   altWeapon: { name: string; color: string; melee: boolean } | null   // the stowed weapon, for the HUD swap indicator
+  boulders: Boulder[]; nextBoulderId: number
+  golem: GolemState | null   // Faultbreaker only
 }
 interface PlayerState {
   pos: V2; vel: V2; targetPos: V2 | null
@@ -524,6 +550,12 @@ const BOSS_DEFS: BossDef[] = [
     hp: 6240, size: 150, enrageAt: 0.42,
     rewards: ['wyrm_scale'], arenaType: 'wyrm',
   },
+  {
+    id: 4, name: 'Faultbreaker', color: '#d9a05a', icon: '🗿', element: 'earth',
+    lore: 'The Rock Golem of the Split Quarry. Arrows chip his stone hide; blades crack it. At his heart burns a core that only opens when he braces to break the world.',
+    hp: 14400, size: 120, enrageAt: 0.60,
+    rewards: ['stone_heart'], arenaType: 'golem',
+  },
 ]
 
 /* ═══ GEAR DEFINITIONS ═══ */
@@ -537,13 +569,14 @@ const GEAR_DEFS: Record<GearId, GearDef> = {
   thunder_blade: { id: 'thunder_blade', name: 'Thunder Blade',       icon: '⚡', desc: '+34% damage; every 3rd hit calls a lightning strike (+150 bonus dmg) (Griffin-tier upgrade)' },
   storm_bow:     { id: 'storm_bow',     name: 'Storm Bow',           icon: '🌩️', desc: '+34% damage; arrows are lightning bolts — 50 dmg AOE on impact (Griffin-tier upgrade)' },
   feather_boots: { id: 'feather_boots', name: 'Feather Armour',      icon: '🪶', desc: 'Feather-light — +22% move speed. No damage reduction.' },
+  stone_heart:   { id: 'stone_heart',   name: 'Stoneheart Plate',    icon: '🗿', desc: 'Golem-forged plate — reduces all incoming damage by 45%, grants +40 max HP and makes you immune to knockback (Golem-tier upgrade)' },
   wyrm_scale:    { id: 'wyrm_scale',    name: 'Wyrm Scale Armour',   icon: '❄️', desc: 'Frost-forged dragon plate — reduces all incoming damage by 40% and makes you immune to slows (Wyrm-tier upgrade)' },
 }
 const GEAR_CATEGORY: Record<GearId, 'attack' | 'defense'> = {
   spider_fang: 'attack', venom_bow: 'attack', web_amulet: 'defense',
   drake_sword: 'attack', fire_staff: 'attack', ember_armor: 'defense',
   thunder_blade: 'attack', storm_bow: 'attack', feather_boots: 'defense',
-  wyrm_scale: 'defense',
+  wyrm_scale: 'defense', stone_heart: 'defense',
 }
 
 /* ═══ WEAPON SELECT (base weapons + unlocked weapon rewards) ═══ */
@@ -569,6 +602,7 @@ function generateEnvObjects(bossId: BossId): EnvObject[] {
     ['rock','crystal','bone','ruin'],
     ['rock','ruin','bone','claw'],
     ['crystal','rock','ruin','crystal'],
+    ['rock','ruin','rock','bone','rock'],
   ]
   const types = typesByBoss[bossId]
   for (let i = 0; i < 50; i++) {
@@ -592,6 +626,7 @@ function mkState(wpn: WeaponDef, boss: BossDef, gear: GearId[]): GS {
   // weapon-path durability: melee tankiest, bow balanced, magic glass cannon
   let baseHp = wpn.id === 'sword' ? 180 : wpn.id === 'staff' ? 150 : 150
   if (gear.includes('ember_armor')) baseHp += 30   // ember plate also grants bonus HP (buff)
+  if (gear.includes('stone_heart')) baseHp += 40   // stoneheart plate — the toughest armour
   return {
     phase: 'playing',
     player: {
@@ -643,8 +678,15 @@ function mkState(wpn: WeaponDef, boss: BossDef, gear: GearId[]): GS {
     comboQueue: [],
     dmgGate: boss.id === 3 ? 'melee' : 'both',   // Wyrm opens grounded (melee-only); others always take all damage
     wyrmFlying: false, wyrmPhaseTimer: 2.5, wyrmStagger: 0, wyrmStaggerMax: boss.id === 3 ? boss.hp * 0.15 : 0, wyrmWing: 0,
-    zoom: boss.id === 3 ? 0.78 : 1.0, playerScale: boss.id === 3 ? 0.82 : 1.0, immuneFxCd: 0,
+    zoom: boss.id === 3 ? 0.78 : boss.id === 4 ? 0.82 : 1.0, playerScale: boss.id === 3 ? 0.82 : boss.id === 4 ? 0.86 : 1.0, immuneFxCd: 0,
     activeSlot: 0, altWeapon: null,
+    boulders: [], nextBoulderId: 0,
+    golem: boss.id === 4 ? {
+      coreOpen: false, coreTimer: 0, coreDmg: 0, coreTarget: 0, coreCycle: 0,
+      split: 0, crackT: 0, axis: 'x', at: WW / 2, half: 72, bridges: [], bridgeHalf: 50,
+      bossSide: -1, pSide: 1, pOnBridge: false, grab: 0,
+      pVel: v(0, 0), lastP: v(sx, sy), stepT: 0,
+    } : null,
     griffinState: { mode: 0, timer: 3.0, dive: v(1, 0), shotT: 0 },
   }
 }
@@ -672,6 +714,7 @@ function dealDmgToPlayer(g: GS, dmg: number, wpn: WeaponDef, gear: GearId[], kno
   if (wpn.id === 'sword') fd = Math.round(fd * 0.80)
   else if (wpn.id === 'staff') fd = Math.round(fd * 1.05)
   if (gear.includes('ember_armor')) fd = Math.round(fd * 0.55)       // heavy ember plate — best mitigation (buffed)
+  else if (gear.includes('stone_heart')) fd = Math.round(fd * 0.55)  // golem plate — heavy mitigation (+HP, no knockback)
   else if (gear.includes('wyrm_scale')) fd = Math.round(fd * 0.60)   // frost dragon plate — heavy mitigation
   else if (gear.includes('web_amulet')) fd = Math.round(fd * 0.78)   // webbing — light mitigation
   // feather: NO damage reduction — its perk is pure speed
@@ -679,7 +722,7 @@ function dealDmgToPlayer(g: GS, dmg: number, wpn: WeaponDef, gear: GearId[], kno
   p.hitFlash = 0.45; p.iframeTimer = 0.5
   g.playerDmgFlash = 0.9
   g.hpBarFlash = 0.6   // flashes the player HP bar so the hit is unmistakable
-  if (knockDir && wpn.id !== 'sword') p.knockbackVel = v(knockDir.x * 160, knockDir.y * 160)
+  if (knockDir && wpn.id !== 'sword' && !gear.includes('stone_heart')) p.knockbackVel = v(knockDir.x * 160, knockDir.y * 160)
   spawnParticles(g, p.pos, 16, '#FF4444', 160)
   Sfx.hurt(); if (gear.includes('ember_armor')) Sfx.emberSizzle()
   g.screenShake = Math.max(g.screenShake, 0.5)
@@ -725,10 +768,10 @@ function bossImmune(g: GS, src: 'melee' | 'ranged') {
   b.hitFlash = Math.max(b.hitFlash, 0.05)
   if (g.immuneFxCd > 0) return
   g.immuneFxCd = 0.5
-  const col = g.dmgGate === 'melee' ? '#7fd4ff' : '#cfe9ff'
+  const col = g.golem ? '#ffb347' : g.dmgGate === 'melee' ? '#7fd4ff' : '#cfe9ff'
   spawnParticles(g, b.pos, 7, col, 130)
   spawnFx(g, 'nova', { ...b.pos }, col, 36, 0.22)
-  g.damageNums.push({ id: ++g.nextDmgId, pos: { x: b.pos.x + rnd(-20, 20), y: b.pos.y - 54 }, val: 0, life: 0.9, maxLife: 0.9, isPlayer: false, vx: rnd(-12, 12), text: src === 'melee' ? 'TOO HIGH!' : 'IMMUNE' })
+  g.damageNums.push({ id: ++g.nextDmgId, pos: { x: b.pos.x + rnd(-20, 20), y: b.pos.y - 54 }, val: 0, life: 0.9, maxLife: 0.9, isPlayer: false, vx: rnd(-12, 12), text: g.golem ? 'SHOOT THE CORE!' : src === 'melee' ? 'TOO HIGH!' : 'IMMUNE' })
   Sfx.shieldHit()
 }
 
@@ -759,9 +802,12 @@ function dealDmgToBoss(g: GS, baseDmg: number, gear: GearId[], src: 'melee' | 'r
     spawnParticles(g, b.pos, 18, '#8E44AD', 160)
   }
   if (gear.includes('venom_bow') && g.poisonTimer <= 0) g.poisonTimer = 5.0
+  // Faultbreaker: arrows/spells chip his stone hide, but tear into the exposed core
+  if (g.golem && src === 'ranged') dmg = dmg * (g.golem.coreOpen ? 1.5 : 0.6)
   dmg = Math.round(dmg * g.bossDmgTakenMult)
   if (baseDmg >= 110) crit = true   // heavy ability strikes register as crits
   b.hp = Math.max(0, b.hp - dmg)
+  if (g.golem?.coreOpen) g.golem.coreDmg += dmg
   if (g.dmgGate !== 'both') g.wyrmStagger += dmg   // Wyrm: hurting it in this stance forces it to swap
   b.hitFlash = crit ? 0.18 : 0.12
   Sfx.bossHit()
@@ -809,30 +855,219 @@ function dealDmgToMinion(g: GS, m: Minion, dmg: number) {
   if (m.hp <= 0) { spawnParticles(g, m.pos, 14, '#8E44AD', 180, 0.6); Sfx.minionDeath() }
 }
 
+/* ═══ FAULTBREAKER — the Rock Golem ═══ */
+const GOLEM_BOULDER_CAP = 8
+function golemCrumble(g: GS, bo: Boulder) {
+  spawnParticles(g, bo.pos, 14, '#8a7050', 170, 0.7); spawnParticles(g, bo.pos, 6, '#c9a878', 110, 0.5)
+}
+// is this point over the open chasm?
+function golemInChasm(g: GS, pos: V2, pad = 0): boolean {
+  const gm = g.golem; if (!gm || gm.split !== 2) return false
+  return Math.abs((gm.axis === 'x' ? pos.x : pos.y) - gm.at) < gm.half + pad
+}
+function golemOpenCore(g: GS, dur: number, frac: number) {
+  const gm = g.golem!; gm.coreOpen = true; gm.coreTimer = dur; gm.coreDmg = 0; gm.coreTarget = g.boss.maxHp * frac
+  g.dmgGate = 'ranged'
+  g.bossAttack = null; g.comboQueue = []; g.nextAttackTimer = Math.max(g.nextAttackTimer, 0.9)
+  spawnParticles(g, g.boss.pos, 34, '#ffb347', 300); spawnFx(g, 'nova', { ...g.boss.pos }, '#ffd27a', 120, 0.45)
+  g.screenShake = Math.max(g.screenShake, 0.7); Sfx.roar()
+  g.phaseBanner = { text: 'THE CORE IS EXPOSED', sub: `Ranged only — shoot the glowing core! (${TOUCH_HUD ? 'SWAP' : 'TAB'})`, timer: 2.8 }
+}
+function golemCloseCore(g: GS, cracked: boolean) {
+  const gm = g.golem!; gm.coreOpen = false; g.dmgGate = 'both'; gm.coreCycle = 20
+  if (cracked) {
+    // you broke it open — he staggers, wide open to blades
+    g.boss.stunTimer = Math.max(g.boss.stunTimer, 2.6); g.bossAttack = null; g.comboQueue = []
+    spawnParticles(g, g.boss.pos, 40, '#ffd27a', 360); spawnFx(g, 'shock', { ...g.boss.pos }, '#ffb347', 180, 0.5)
+    g.hitstop = Math.max(g.hitstop, 0.09); g.screenShake = Math.max(g.screenShake, 0.9); Sfx.explosion()
+    g.phaseBanner = { text: 'CORE CRACKED!', sub: 'He staggers — close in and strike!', timer: 2.2 }
+  } else {
+    g.phaseBanner = { text: 'THE CORE SEALS', sub: 'Stone hide returns — blades hit hardest', timer: 2.0 }
+  }
+}
+// phase 3: he grabs the quarry floor; a crack widens between him and the hunter, then the ground gives way for good
+function golemStartSplit(g: GS) {
+  const gm = g.golem!, b = g.boss, p = g.player
+  if (gm.coreOpen) { gm.coreOpen = false; g.dmgGate = 'both' }
+  gm.axis = Math.abs(p.pos.x - b.pos.x) >= Math.abs(p.pos.y - b.pos.y) ? 'x' : 'y'
+  const ax = gm.axis === 'x', span = ax ? WW : WH, other = ax ? WH : WW
+  const bc = ax ? b.pos.x : b.pos.y, pc = ax ? p.pos.x : p.pos.y
+  gm.at = clamp((bc + pc) / 2, span * 0.3, span * 0.7)
+  gm.bridges = [other * 0.27, other * 0.73]
+  gm.bossSide = bc >= gm.at ? 1 : -1
+  gm.split = 1; gm.crackT = 2.6; gm.grab = 2.6
+  g.bossAttack = null; g.comboQueue = []; g.nextAttackTimer = 3.4
+  g.screenShake = Math.max(g.screenShake, 0.8); Sfx.roar()
+}
+function golemFinishSplit(g: GS, wpn: WeaponDef, gear: GearId[]) {
+  const gm = g.golem!, p = g.player, ax = gm.axis === 'x'
+  gm.split = 2; gm.coreCycle = 5
+  const off = (ax ? p.pos.x : p.pos.y) - gm.at
+  gm.pSide = off > 0 ? 1 : off < 0 ? -1 : -gm.bossSide
+  const along = ax ? p.pos.y : p.pos.x
+  gm.pOnBridge = Math.abs(off) < gm.half + 14 && gm.bridges.some(bc => Math.abs(along - bc) < gm.bridgeHalf - 12)
+  if (Math.abs(off) < gm.half + 14 && !gm.pOnBridge) {
+    // the floor drops out from under the hunter — thrown clear onto the near edge
+    dealDmgToPlayer(g, 30, wpn, gear)
+    const edge = gm.at + gm.pSide * (gm.half + 16)
+    if (ax) p.pos.x = edge; else p.pos.y = edge
+  }
+  g.boulders = g.boulders.filter(bo => { if (golemInChasm(g, bo.pos, bo.r + 50)) { golemCrumble(g, bo); return false } return true })
+  const other = ax ? WH : WW
+  for (let i = 0; i <= 24; i++) {
+    const a2 = (i / 24) * other, pos = ax ? v(gm.at + rnd(-gm.half, gm.half), a2) : v(a2, gm.at + rnd(-gm.half, gm.half))
+    spawnParticles(g, pos, 5, i % 2 ? '#8a7050' : '#3a2c1c', 220, 0.9)
+  }
+  g.screenShake = Math.max(g.screenShake, 1.3); g.hitstop = Math.max(g.hitstop, 0.12); Sfx.explosion(); Sfx.slam()
+}
+// a falling rock lands: hurts whoever is under it; boulders then stay as cover / walls
+function golemRockImpact(g: GS, pos: V2, r: number, dmg: number, boulder: boolean, wpn: WeaponDef, gear: GearId[]) {
+  const p = g.player
+  if (dist(p.pos, pos) <= r) {
+    const kd = norm(v(p.pos.x - pos.x, p.pos.y - pos.y))
+    dealDmgToPlayer(g, dmg, wpn, gear, kd)
+    if (!gear.includes('stone_heart')) p.knockbackVel = v(kd.x * 260, kd.y * 260)
+  }
+  spawnParticles(g, pos, 18, '#8a7050', 240, 0.8); spawnParticles(g, pos, 8, '#d9b98a', 150, 0.5)
+  spawnFx(g, 'shock', { ...pos }, '#c9a878', r * 1.1, 0.4)
+  g.screenShake = Math.max(g.screenShake, boulder ? 0.55 : 0.4); Sfx.slam()
+  if (boulder && !golemInChasm(g, pos, 100) &&   // keep a walkable lane along the rim
+      dist(pos, g.boss.pos) > BOSS_DEFS[4].size + 50) {
+    while (g.boulders.length >= GOLEM_BOULDER_CAP) golemCrumble(g, g.boulders.shift()!)
+    const bo: Boulder = { id: ++g.nextBoulderId, pos: { ...pos }, r: rnd(40, 50), life: 24, maxLife: 24, land: 0.35, seed: Math.random() * 1000 }
+    g.boulders.push(bo)
+    // it lands on the hunter: they're shoved out from under it
+    const d = dist(p.pos, bo.pos), m = bo.r + 14
+    if (d < m) { const n = d > 0.01 ? norm(v(p.pos.x - bo.pos.x, p.pos.y - bo.pos.y)) : v(1, 0); p.pos.x = clamp(bo.pos.x + n.x * m, 20, WW - 20); p.pos.y = clamp(bo.pos.y + n.y * m, 20, WH - 20) }
+    // ...and never shoved into an older boulder: that one crumbles
+    g.boulders = g.boulders.filter(o => { if (o !== bo && dist(p.pos, o.pos) < o.r + 12) { golemCrumble(g, o); return false } return true })
+  }
+}
+function golemMode(g: GS): 'core' | 'across' | 'normal' {
+  const gm = g.golem!
+  if (gm.coreOpen) return 'core'
+  if (gm.split === 2 && gm.pSide !== gm.bossSide) return 'across'
+  return 'normal'
+}
+// heavy, deliberate walker: plants his feet to wind up, braces while the core is open
+function golemMove(g: GS, dt: number) {
+  const gm = g.golem!, b = g.boss, p = g.player, sz = BOSS_DEFS[4].size
+  if (b.stunTimer > 0 || gm.coreOpen || gm.grab > 0) return
+  if (g.bossAttack?.type === 'golem_charge' && g.bossAttack.active) return
+  let speed = (g.bossDesperate ? 138 : g.bossEnraged ? 118 : 96) * (b.slowTimer > 0 ? 0.4 : 1)
+  if (g.bossAttack && !g.bossAttack.active) speed *= 0.25
+  const d2p = dist(b.pos, p.pos)
+  if (d2p > sz + 60) {
+    const dir = norm(v(p.pos.x - b.pos.x, p.pos.y - b.pos.y)), step = speed * dt
+    b.pos.x = clamp(b.pos.x + dir.x * step, 90, WW - 90); b.pos.y = clamp(b.pos.y + dir.y * step, 90, WH - 90)
+    gm.stepT += step
+    if (gm.stepT > 95) {   // every heavy footfall shakes the quarry
+      gm.stepT = 0; g.screenShake = Math.max(g.screenShake, 0.16)
+      spawnParticles(g, v(b.pos.x + rnd(-sz * 0.4, sz * 0.4), b.pos.y + rnd(-sz * 0.4, sz * 0.4)), 5, '#8a7050', 90, 0.6)
+    }
+  }
+}
+// per-frame world rules: core windows, the split, boulders as obstacles, the chasm
+function golemWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
+  const gm = g.golem; if (!gm) return
+  const p = g.player, b = g.boss, sz = BOSS_DEFS[4].size
+  if (dt > 0) {
+    const k = Math.min(1, dt * 6)
+    gm.pVel.x += (clamp((p.pos.x - gm.lastP.x) / dt, -420, 420) - gm.pVel.x) * k
+    gm.pVel.y += (clamp((p.pos.y - gm.lastP.y) / dt, -420, 420) - gm.pVel.y) * k
+  }
+  gm.lastP = { ...p.pos }
+  gm.grab = Math.max(0, gm.grab - dt)
+  if (gm.coreOpen) {
+    gm.coreTimer -= dt
+    if (gm.coreDmg >= gm.coreTarget) golemCloseCore(g, true)
+    else if (gm.coreTimer <= 0) golemCloseCore(g, false)
+  } else if (gm.split === 2 && g.phase === 'playing') {
+    gm.coreCycle -= dt
+    if (gm.coreCycle <= 0) golemOpenCore(g, 7, 0.05)
+  }
+  if (gm.split === 1) {
+    gm.crackT -= dt
+    const ax = gm.axis === 'x', other = ax ? WH : WW
+    if (Math.random() < dt * 30) { const a2 = rnd(0, other); spawnParticles(g, ax ? v(gm.at + rnd(-8, 8), a2) : v(a2, gm.at + rnd(-8, 8)), 3, '#8a7050', 120, 0.6) }
+    if (Math.random() < dt * 4) g.screenShake = Math.max(g.screenShake, 0.35)
+    if (gm.crackT <= 0) golemFinishSplit(g, wpn, gear)
+  }
+  // boulders: settle, crumble with age, and get smashed when the golem walks into them
+  g.boulders = g.boulders.filter(bo => {
+    bo.life -= dt; bo.land = Math.max(0, bo.land - dt)
+    if (bo.life <= 0 || dist(b.pos, bo.pos) < sz * 0.8 + bo.r) { golemCrumble(g, bo); return false }
+    return true
+  })
+  // the hunter can't walk through a boulder
+  for (let pass = 0; pass < 2; pass++) for (const bo of g.boulders) {
+    const d = dist(p.pos, bo.pos), m = bo.r + 14
+    if (d < m) { const n = d > 0.01 ? norm(v(p.pos.x - bo.pos.x, p.pos.y - bo.pos.y)) : v(1, 0); p.pos.x = clamp(bo.pos.x + n.x * m, 20, WW - 20); p.pos.y = clamp(bo.pos.y + n.y * m, 20, WH - 20) }
+  }
+  // boxed in by a ring of boulders: whatever the hunter is still wedged into crumbles (never a trap)
+  g.boulders = g.boulders.filter(bo => { if (dist(p.pos, bo.pos) < bo.r + 12) { golemCrumble(g, bo); return false } return true })
+  if (gm.split !== 2) return
+  // ── the chasm: only the two stone crossings let the hunter over ──
+  const ax = gm.axis === 'x', edge = gm.half + 14, bh = gm.bridgeHalf - 12
+  const setC = (val: number) => { if (ax) p.pos.x = val; else p.pos.y = val }
+  const off = (ax ? p.pos.x : p.pos.y) - gm.at, along = ax ? p.pos.y : p.pos.x
+  const bridge = gm.bridges.reduce((best, bc) => Math.abs(along - bc) < Math.abs(along - best) ? bc : best, gm.bridges[0])
+  const onBridge = Math.abs(along - bridge) < bh
+  if (Math.abs(off) < edge) {
+    if (gm.pOnBridge) {   // on a crossing: its rails keep you on it
+      const cl = clamp(along, bridge - bh, bridge + bh); if (ax) p.pos.y = cl; else p.pos.x = cl
+    } else if (onBridge) gm.pOnBridge = true
+    else setC(gm.at + gm.pSide * edge)   // the edge stops you
+  } else {
+    const side = off > 0 ? 1 : -1
+    if (side !== gm.pSide) { if (gm.pOnBridge) gm.pSide = side; else setC(gm.at + gm.pSide * edge) }   // no leaping (or blinking) across
+    gm.pOnBridge = false
+  }
+  // the golem is too heavy for the crossings: he holds his own side of the quarry
+  const bc2 = ax ? b.pos.x : b.pos.y, minOff = gm.half + sz + 30
+  if ((bc2 - gm.at) * gm.bossSide < minOff) {
+    const tgt = gm.at + gm.bossSide * minOff   // hard stop at the rim (walks and charges alike)
+    if (ax) b.pos.x = tgt; else b.pos.y = tgt
+    if (g.bossAttack?.type === 'golem_charge' && g.bossAttack.active) g.bossAttack.data.traveled = 1e9   // charge ends at the edge
+  }
+}
+
 /* ═══ BOSS AI ═══ */
 /* ── ATTACK PACING & COMBOS — keeps the boss constantly pressuring with dodgeable, telegraphed chains ── */
-const CHANNELED = new Set(['thunderstorm', 'chain_lightning', 'lightning_barrage', 'lava_barrage', 'flame_wave', 'fire_breath', 'web_spiral', 'fire_sweep', 'storm_rings', 'frost_breath', 'frost_bite'])
+const CHANNELED = new Set(['boulder_barrage', 'avalanche', 'golem_charge', 'thunderstorm', 'chain_lightning', 'lightning_barrage', 'lava_barrage', 'flame_wave', 'fire_breath', 'web_spiral', 'fire_sweep', 'storm_rings', 'frost_breath', 'frost_bite'])
 const COMBOS: Record<number, string[][]> = {
   0: [['venom_spit', 'web_spray'], ['leg_sweep', 'venom_spit'], ['spider_charge', 'web_burst'], ['web_shot', 'web_shot', 'venom_spit'], ['summon', 'venom_geyser'], ['web_spray', 'spider_leap'], ['venom_spit', 'venom_spit', 'web_burst']],
   1: [['fireball', 'tail_slam'], ['stomp', 'fire_fan'], ['fire_line', 'fireball'], ['ember_barrage', 'lava_puddle'], ['fire_fan', 'stomp'], ['tail_swipe', 'ember_barrage'], ['fireball', 'fire_fan', 'tail_slam']],
   2: [['wind_blade', 'lightning_strike'], ['gale_ring', 'dive_bomb'], ['lightning_strike', 'wind_blade'], ['wind_buffet', 'wind_blade'], ['wind_blade', 'wind_blade', 'dive_bomb'], ['talon_dive', 'gale_ring']],
   3: [],   // Frost Wyrm gets variety from its ground/flight phase mechanic instead of combos
+  4: [['rock_spray', 'fist_slam'], ['boulder_barrage', 'rock_spray'], ['fissure', 'golem_charge'], ['ground_pound', 'rock_spray'], ['fissure', 'fissure'], ['boulder_barrage', 'fissure']],
 }
 // gap until the next attack: snappy inside a combo, brisk between fresh attacks (scales with phase)
 // Griffin gets longer gaps + fewer combos because its flight state-machine (swoops/barrage) already pressures.
 function attackGap(g: GS, bossId: BossId): number {
   if (g.comboQueue.length) return rnd(0.28, 0.5)
   const phase = g.bossDesperate ? 1.95 : g.bossEnraged ? 1.5 : 1.0
-  const base = bossId === 1 ? rnd(1.5, 2.45) : bossId === 2 ? rnd(2.0, 3.2) : bossId === 3 ? rnd(0.8, 1.45) : rnd(1.15, 2.0)
+  const base = bossId === 1 ? rnd(1.5, 2.45) : bossId === 2 ? rnd(2.0, 3.2) : bossId === 3 ? rnd(0.8, 1.45) : bossId === 4 ? rnd(1.0, 1.7) : rnd(1.15, 2.0)
   return base / phase
 }
 function comboChance(g: GS, bossId: BossId): number {
   if (bossId === 3) return 0
+  if (g.golem && golemMode(g) !== 'normal') return 0   // braced / across the chasm: no melee combos
   const c = g.bossDesperate ? 0.72 : g.bossEnraged ? 0.5 : 0.32
   return bossId === 2 ? c * 0.3 : c
 }
 
-function selectBossAttack(bossId: BossId, enraged: boolean, desperate: boolean, d2p: number, flying = false): string {
+function selectBossAttack(bossId: BossId, enraged: boolean, desperate: boolean, d2p: number, flying = false, gmode: 'core' | 'across' | 'normal' = 'normal'): string {
+  if (bossId === 4) {
+    // ── FAULTBREAKER — braced (core open) and across-the-chasm pools are all ranged pressure ──
+    const pool = gmode === 'core' ? ['boulder_barrage', 'rock_spray', 'fissure', 'ground_pound', 'rock_spray', 'boulder_barrage']
+      : gmode === 'across' ? ['boulder_barrage', 'rock_spray', 'fissure', 'avalanche', 'boulder_barrage', 'rock_spray']
+      : d2p < 300 ? ['fist_slam', 'ground_pound', 'fist_slam', 'rock_spray', 'boulder_barrage', 'fissure']
+      : ['boulder_barrage', 'rock_spray', 'fissure', 'golem_charge', 'boulder_barrage', 'fissure']
+    if (enraged) pool.push('avalanche', 'boulder_barrage', gmode === 'normal' ? 'golem_charge' : 'fissure')
+    if (desperate) pool.push('avalanche', 'boulder_barrage', 'fissure', gmode === 'normal' ? 'ground_pound' : 'rock_spray')
+    return pool[rndI(0, pool.length - 1)]
+  }
   if (bossId === 3) {
     // ── FROST WYRM — different pool per stance (grounded = melee-only, airborne = ranged-only) ──
     if (flying) {
@@ -877,6 +1112,7 @@ function startBossAttack(g: GS, bossId: BossId, type: string) {
     lightning_strike: 1.05, talon_dive: 1.0, wind_buffet: 0.95, thunderstorm: 1.0, static_field: 0.95, chain_lightning: 1.0, lightning_barrage: 0.95,
     wind_blade: 1.0, dive_bomb: 1.05,
     web_spiral: 1.0, fire_sweep: 1.1, storm_rings: 1.0,
+    boulder_barrage: 1.1, avalanche: 1.0, ground_pound: 1.15, fist_slam: 0.95, rock_spray: 0.95, fissure: 1.2, golem_charge: 1.1,
     frost_breath: 1.2, frost_stomp: 1.1, frost_bite: 1.0, tail_frost: 1.0, ice_shards: 0.95, frost_nova: 1.1, icicle_rain: 1.15, glacier_dive: 1.2,
   }
   const data: AttackData = { targetPos: { ...p.pos }, angle, dmg: 0 }
@@ -928,11 +1164,33 @@ function startBossAttack(g: GS, bossId: BossId, type: string) {
   else if (type === 'frost_nova') { data.dmg = 9; data.count = g.bossEnraged ? 18 : 14; data.projSpeed = 250 }
   else if (type === 'icicle_rain') { data.dmg = 0; data.count = g.bossEnraged ? 7 : 5 }
   else if (type === 'glacier_dive') { data.dmg = 28; data.radius = 154; data.targetPos = { ...p.pos } }
+  // ── FAULTBREAKER attacks ──
+  else if (type === 'boulder_barrage') {
+    // leads the hunter: lands where you're GOING, plus walls either side of that line
+    const pv = g.golem?.pVel ?? v(0, 0), spd = Math.hypot(pv.x, pv.y)
+    const lead = 0.9
+    const pred = v(clamp(p.pos.x + pv.x * lead, 90, WW - 90), clamp(p.pos.y + pv.y * lead, 90, WH - 90))
+    const dir = spd > 30 ? v(pv.x / spd, pv.y / spd) : norm(v(p.pos.x - b.pos.x, p.pos.y - b.pos.y)), perp = v(-dir.y, dir.x)
+    const at = (x: number, y: number) => v(clamp(x, 90, WW - 90), clamp(y, 90, WH - 90))
+    const all = [pred, at(pred.x + dir.x * 150, pred.y + dir.y * 150), at(pred.x + perp.x * 150, pred.y + perp.y * 150), at(pred.x - perp.x * 150, pred.y - perp.y * 150), at(p.pos.x, p.pos.y)]
+    data.count = g.bossDesperate ? 5 : g.bossEnraged ? 4 : 3; data.targets = all.slice(0, data.count)
+    data.dmg = 30; data.radius = 72; data.strikeIndex = 0; data.elapsed = 0
+  }
+  else if (type === 'avalanche') {
+    const n = g.bossDesperate ? 9 : 7, ts: V2[] = [v(p.pos.x, p.pos.y)]
+    for (let i = 1; i < n; i++) ts.push(v(clamp(p.pos.x + rnd(-260, 260), 90, WW - 90), clamp(p.pos.y + rnd(-260, 260), 90, WH - 90)))
+    data.targets = ts; data.count = n; data.dmg = 26; data.radius = 64; data.strikeIndex = 0; data.elapsed = 0
+  }
+  else if (type === 'ground_pound') { data.dmg = 34; data.radius = 230; data.count = g.bossEnraged ? 14 : 12; data.projSpeed = 260; data.targetPos = { ...b.pos } }
+  else if (type === 'fist_slam') { data.dmg = 38; data.coneAngle = 110 * Math.PI / 180; data.coneRange = 255; data.angle = angle }
+  else if (type === 'rock_spray') { data.dmg = 13; data.count = g.bossEnraged ? 9 : 7; data.projSpeed = 330; data.angle = angle }
+  else if (type === 'fissure') { data.dmg = 28; data.angle = angle }
+  else if (type === 'golem_charge') { data.dmg = 36; data.angle = angle; data.traveled = 0 }
   g.bossAttack = { type, telegraphTime: telegraphs[type] ?? 1.0, elapsed: 0, active: false, data }
   // ── telegraph: audio warning + charge-up burst (readability/fairness) ──
-  const BIG_ATTACKS = ['spider_leap', 'venom_burst', 'fire_line', 'flame_wave', 'fire_breath', 'lava_puddle', 'lightning_barrage', 'lava_barrage', 'thunderstorm', 'meteor', 'talon_dive', 'fireball', 'tail_slam', 'dive_bomb', 'spider_charge', 'magma_geyser', 'thunder_cross', 'gale_ring', 'venom_geyser', 'web_burst', 'web_spiral', 'fire_sweep', 'storm_rings', 'frost_breath', 'frost_stomp', 'frost_bite', 'frost_nova', 'icicle_rain', 'glacier_dive']
+  const BIG_ATTACKS = ['spider_leap', 'venom_burst', 'fire_line', 'flame_wave', 'fire_breath', 'lava_puddle', 'lightning_barrage', 'lava_barrage', 'thunderstorm', 'meteor', 'talon_dive', 'fireball', 'tail_slam', 'dive_bomb', 'spider_charge', 'magma_geyser', 'thunder_cross', 'gale_ring', 'venom_geyser', 'web_burst', 'web_spiral', 'fire_sweep', 'storm_rings', 'frost_breath', 'frost_stomp', 'frost_bite', 'frost_nova', 'icicle_rain', 'glacier_dive', 'boulder_barrage', 'avalanche', 'ground_pound', 'fist_slam', 'fissure', 'golem_charge']
   if (BIG_ATTACKS.includes(type)) Sfx.warnBig(); else Sfx.warn()
-  const chargeCol = bossId === 0 ? '#B370E0' : bossId === 1 ? '#FF7A1A' : '#5fe6ff'
+  const chargeCol = bossId === 0 ? '#B370E0' : bossId === 1 ? '#FF7A1A' : bossId === 4 ? '#ffb347' : '#5fe6ff'
   // Drake gathers its fire at the snout during the wind-up
   const chargeAt = bossId === 1
     ? v(b.pos.x + Math.cos(b.angle) * BOSS_DEFS[1].size * 0.58, b.pos.y + Math.sin(b.angle) * BOSS_DEFS[1].size * 0.58)
@@ -949,7 +1207,43 @@ function resolveBossAttack(g: GS, bossId: BossId, wpn: WeaponDef, gear: GearId[]
     ? v(b.pos.x + Math.cos(b.angle) * BOSS_DEFS[1].size * 0.58, b.pos.y + Math.sin(b.angle) * BOSS_DEFS[1].size * 0.58)
     : b.pos
 
-  if (type === 'venom_spit' || type === 'ember_barrage' || type === 'ice_shards') {
+  if (type === 'ground_pound') {
+    // Golem: both fists into the ground — a crushing ring, flying rubble, cracked earth
+    const r = d.radius ?? 230
+    if (dist(p.pos, b.pos) <= r) { dealDmgToPlayer(g, d.dmg ?? 34, wpn, gear, toPlayer); if (!gear.includes('stone_heart')) p.knockbackVel = v(toPlayer.x * 320, toPlayer.y * 320) }
+    const count = d.count ?? 12
+    for (let i = 0; i < count; i++) { const a = i / count * Math.PI * 2 + g.gtime
+      g.projectiles.push({ id: ++g.nextProjId, pos: { ...b.pos }, vel: v(Math.cos(a) * (d.projSpeed ?? 260), Math.sin(a) * (d.projSpeed ?? 260)), dmg: 14, radius: 10, fromBoss: true, life: 3.4, color: '#a88a64', isRock: true }) }
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; spawnZone(g, v(clamp(b.pos.x + Math.cos(a) * r * 0.78, 80, WW - 80), clamp(b.pos.y + Math.sin(a) * r * 0.78, 80, WH - 80)), 'quake', 50, 14, 1.8) }
+    spawnParticles(g, b.pos, 40, '#8a7050', 340); spawnParticles(g, b.pos, 16, '#d9b98a', 220)
+    spawnFx(g, 'shock', { ...b.pos }, '#c9a878', r, 0.55); g.screenShake = Math.max(g.screenShake, 0.95); Sfx.slam(); Sfx.explosion()
+  } else if (type === 'fist_slam') {
+    const a0 = d.angle ?? 0, half = (d.coneAngle ?? 1.9) / 2, range = d.coneRange ?? 255
+    if (dist(p.pos, b.pos) <= range + 14) {
+      let df = Math.abs(Math.atan2(p.pos.y - b.pos.y, p.pos.x - b.pos.x) - a0); while (df > Math.PI) df = Math.abs(df - Math.PI * 2)
+      if (df <= half) { dealDmgToPlayer(g, d.dmg ?? 38, wpn, gear, toPlayer); if (!gear.includes('stone_heart')) p.knockbackVel = v(toPlayer.x * 300, toPlayer.y * 300) }
+    }
+    for (let k = 0; k < 18; k++) { const a = a0 + rnd(-half, half), dd = rnd(60, range); spawnParticles(g, v(b.pos.x + Math.cos(a) * dd, b.pos.y + Math.sin(a) * dd), 1, ['#8a7050', '#c9a878', '#5a4630'][rndI(0, 2)], 90, 0.6) }
+    const fp = v(b.pos.x + Math.cos(a0) * range * 0.6, b.pos.y + Math.sin(a0) * range * 0.6)
+    spawnFx(g, 'shock', fp, '#c9a878', 110, 0.4); g.screenShake = Math.max(g.screenShake, 0.75); Sfx.slam()
+  } else if (type === 'rock_spray') {
+    const count = d.count ?? 7, baseA = d.angle ?? Math.atan2(p.pos.y - b.pos.y, p.pos.x - b.pos.x)
+    for (let i = 0; i < count; i++) { const a = baseA + (i - (count - 1) / 2) * 0.22
+      g.projectiles.push({ id: ++g.nextProjId, pos: { ...b.pos }, vel: v(Math.cos(a) * (d.projSpeed ?? 330), Math.sin(a) * (d.projSpeed ?? 330)), dmg: d.dmg ?? 13, radius: 10, fromBoss: true, life: 4.0, color: '#a88a64', isRock: true }) }
+    spawnParticles(g, b.pos, 14, '#8a7050', 200); Sfx.shot()
+  } else if (type === 'fissure') {
+    // a rift tears through the ground toward the hunter and keeps grinding for a moment
+    const a0 = d.angle ?? 0, dir = v(Math.cos(a0), Math.sin(a0)), len = 950
+    const rel = v(p.pos.x - b.pos.x, p.pos.y - b.pos.y), along = rel.x * dir.x + rel.y * dir.y, perp = Math.abs(-rel.x * dir.y + rel.y * dir.x)
+    if (along > 0 && along < len && perp < 54) dealDmgToPlayer(g, d.dmg ?? 28, wpn, gear, v(-dir.y, dir.x))
+    for (let dd = 60; dd <= len; dd += 50) {
+      const zx = b.pos.x + dir.x * dd, zy = b.pos.y + dir.y * dd
+      if (zx < 40 || zx > WW - 40 || zy < 40 || zy > WH - 40) break
+      spawnZone(g, v(zx, zy), 'quake', 44, 20, 2.4)
+      if ((dd / 50) % 2 === 0) spawnParticles(g, v(zx, zy), 5, '#8a7050', 150, 0.6)
+    }
+    g.screenShake = Math.max(g.screenShake, 0.75); Sfx.explosion()
+  } else if (type === 'venom_spit' || type === 'ember_barrage' || type === 'ice_shards') {
     const count = d.count ?? 3
     const baseAngle = Math.atan2(p.pos.y - muzzle.y, p.pos.x - muzzle.x)
     const ice = type === 'ice_shards'
@@ -1352,7 +1646,8 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   }
   if (p.dodgeTimer > 0 || g.bullChargeDash.active) { p.moving = true; p.walkPhase += dt * 20 }
 
-  // Knockback
+  // Knockback (stoneheart plate shrugs it off)
+  if (gear.includes('stone_heart')) p.knockbackVel = v(0, 0)
   if (Math.hypot(p.knockbackVel.x, p.knockbackVel.y) > 1) {
     p.pos.x = clamp(p.pos.x + p.knockbackVel.x * dt, 20, WW - 20)
     p.pos.y = clamp(p.pos.y + p.knockbackVel.y * dt, 20, WH - 20)
@@ -1608,7 +1903,10 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
       b.pos.y = clamp(b.pos.y + mvy / ml * gspeed * dt, 90, WH - 90)
     }
   }
-  if (bossId !== 1) b.angle = Math.atan2(p.pos.y - b.pos.y, p.pos.x - b.pos.x)
+  else if (bossId === 4) golemMove(g, dt)
+  if (bossId === 4 && g.bossAttack?.type === 'golem_charge' && g.bossAttack.active) b.angle = g.bossAttack.data.angle ?? b.angle
+  else if (bossId !== 1) b.angle = Math.atan2(p.pos.y - b.pos.y, p.pos.x - b.pos.x)
+  golemWorld(g, dt, wpn, gear)
   if (g.attackFlash) { g.attackFlash.timer = Math.max(0, g.attackFlash.timer - dt); if (g.attackFlash.timer <= 0) g.attackFlash = null }
   if (g.phaseBanner) { g.phaseBanner.timer -= dt; if (g.phaseBanner.timer <= 0) g.phaseBanner = null }
 
@@ -1642,7 +1940,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
       if (p.iframeTimer <= 0 && zone.dps > 0 && !g.god && g.manaShieldTimer <= 0) {
         const tick2 = zone.dps * dt; p.hp = Math.max(0, p.hp - tick2); p.hitFlash = Math.max(p.hitFlash, 0.06)
         // a steady wisp of status particles rising off the hunter, themed to the hazard
-        const zc = zone.type === 'poison' ? '#3BE07A' : zone.type === 'fire' ? '#FF6A1A' : zone.type === 'lightning' ? '#7fe9ff' : zone.type === 'ice' ? '#bfe9f7' : '#b06be0'
+        const zc = zone.type === 'poison' ? '#3BE07A' : zone.type === 'fire' ? '#FF6A1A' : zone.type === 'lightning' ? '#7fe9ff' : zone.type === 'ice' ? '#bfe9f7' : zone.type === 'quake' ? '#ffb347' : '#b06be0'
         if (Math.random() < dt * 24) g.particles.push({ id: ++_pid, pos: v(p.pos.x + rnd(-12, 12), p.pos.y + rnd(-6, 10)), vel: v(rnd(-12, 12), rnd(-52, -26)), life: rnd(0.5, 0.95), maxLife: 0.95, color: zc, size: rnd(1.6, 3.2) })
         // chip numbers for every hazard type (not just poison) so all DOT reads clearly
         if (Math.random() < dt * 3) g.damageNums.push({ id: ++g.nextDmgId, pos: { x: p.pos.x + rnd(-14, 14), y: p.pos.y - 18 }, val: Math.max(1, Math.round(zone.dps * 0.34)), life: 0.7, maxLife: 0.7, isPlayer: true, vx: rnd(-8, 8) })
@@ -1667,6 +1965,11 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     if (proj.trail) { proj.trail.push({ ...proj.pos }); if (proj.trail.length > 8) proj.trail.shift() }
     proj.pos.x += proj.vel.x * dt; proj.pos.y += proj.vel.y * dt
     if (proj.pos.x < 0 || proj.pos.x > WW || proj.pos.y < 0 || proj.pos.y > WH) { if (proj.fromBoss && proj.isFireball) explodeFireball(g, proj.pos); return false }
+    if (g.boulders.length && g.boulders.some(bo => bo.land < 0.15 && dist(proj.pos, bo.pos) < bo.r + proj.radius * 0.6)) {
+      spawnParticles(g, proj.pos, 6, '#a88a64', 120, 0.4)   // smacks into a boulder
+      if (proj.fromBoss && proj.isFireball) explodeFireball(g, proj.pos)
+      return false
+    }
     if (proj.fromBoss && p.iframeTimer <= 0 && dist(proj.pos, p.pos) < proj.radius + 14) {
       if (g.bossAttack?.type === 'web_shot' || proj.isWeb) p.slowTimer = Math.max(p.slowTimer, 3.0)
       if (proj.isIce) p.slowTimer = Math.max(p.slowTimer, 1.6)
@@ -1780,6 +2083,34 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
       if ((d2.elapsed ?? 0) >= (d2.duration ?? 2.0)) { g.bossAttack = null; g.nextAttackTimer = attackGap(g, bossId) }
       return
     }
+    if ((atk.type === 'boulder_barrage' || atk.type === 'avalanche') && atk.active) {
+      // Golem: the rocks land one after another (later ones had longer to read)
+      const d2 = atk.data, ts = d2.targets ?? []; d2.elapsed = (d2.elapsed ?? 0) + dt
+      const interval = atk.type === 'avalanche' ? 0.15 : 0.22
+      while ((d2.strikeIndex ?? 0) < ts.length && (d2.elapsed ?? 0) >= (d2.strikeIndex ?? 0) * interval) {
+        golemRockImpact(g, ts[d2.strikeIndex ?? 0], d2.radius ?? 70, d2.dmg ?? 28, atk.type === 'boulder_barrage', wpn, gear)
+        d2.strikeIndex = (d2.strikeIndex ?? 0) + 1
+      }
+      if ((d2.elapsed ?? 0) >= ts.length * interval + 0.25) { g.bossAttack = null; g.nextAttackTimer = attackGap(g, bossId) }
+      return
+    }
+    if (atk.type === 'golem_charge' && atk.active) {
+      // Golem: a thundering shoulder charge down the locked lane — smashes boulders in its path
+      const d2 = atk.data, a = d2.angle ?? 0, dir = v(Math.cos(a), Math.sin(a))
+      const total = 440, step = Math.max(0, Math.min(950 * dt, total - (d2.traveled ?? 0)))
+      d2.traveled = (d2.traveled ?? 0) + step
+      b.pos.x = clamp(b.pos.x + dir.x * step, 90, WW - 90); b.pos.y = clamp(b.pos.y + dir.y * step, 90, WH - 90)
+      if (Math.random() < 0.5) spawnParticles(g, b.pos, 3, '#8a7050', 140, 0.5)
+      if (p.iframeTimer <= 0 && dist(p.pos, b.pos) < BOSS_DEFS[bossId].size + 20) {
+        const pd = norm(v(p.pos.x - b.pos.x, p.pos.y - b.pos.y)); dealDmgToPlayer(g, d2.dmg ?? 36, wpn, gear, pd)
+        if (!gear.includes('stone_heart')) p.knockbackVel = v(pd.x * 340, pd.y * 340)
+      }
+      if ((d2.traveled ?? 0) >= total) {
+        spawnParticles(g, b.pos, 30, '#8a7050', 300); spawnFx(g, 'shock', { ...b.pos }, '#c9a878', 150, 0.45); g.screenShake = Math.max(g.screenShake, 0.7); Sfx.slam()
+        g.bossAttack = null; g.nextAttackTimer = attackGap(g, bossId)
+      }
+      return
+    }
     if (atk.type === 'frost_bite' && atk.active) {
       // Frost Wyrm: a fast but SMOOTH lunge along the locked lane (glides, never teleports)
       const d2 = atk.data, a = d2.angle ?? 0, dir = v(Math.cos(a), Math.sin(a))
@@ -1850,11 +2181,11 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         resolveBossAttack(g, bossId, wpn, gear); g.bossAttack = null; g.nextAttackTimer = attackGap(g, bossId)
       }
     }
-  } else if (g.nextAttackTimer <= 0 && b.stunTimer <= 0 && !(bossId === 2 && g.griffinState.mode === 3)) {
+  } else if (g.nextAttackTimer <= 0 && b.stunTimer <= 0 && !(bossId === 2 && g.griffinState.mode === 3) && !(g.golem && g.golem.split === 1)) {
     let next: string
     if (g.comboQueue.length) next = g.comboQueue.shift()!
     else {
-      next = selectBossAttack(bossId, g.bossEnraged, g.bossDesperate, dist(p.pos, b.pos), g.wyrmFlying)
+      next = selectBossAttack(bossId, g.bossEnraged, g.bossDesperate, dist(p.pos, b.pos), g.wyrmFlying, g.golem ? golemMode(g) : 'normal')
       // chain a fresh (non-channelled) attack into a telegraphed multi-hit combo
       if (!CHANNELED.has(next) && COMBOS[bossId].length && Math.random() < comboChance(g, bossId)) {
         const tpl = COMBOS[bossId][rndI(0, COMBOS[bossId].length - 1)]
@@ -1871,11 +2202,12 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   if (!g.bossEnraged && hpFrac <= bossDef.enrageAt) {
     g.bossEnraged = true; g.screenShake = 0.95; g.hitstop = Math.max(g.hitstop, 0.08); spawnParticles(g, b.pos, 40, '#FF4444', 360)
     Sfx.roar()
-    const p2Sub = bossId === 0 ? 'Venom floods the lair' : bossId === 1 ? 'The molten core ignites' : bossId === 3 ? 'The blizzard rises' : 'The storm answers her call'
-    g.phaseBanner = { text: 'PHASE 2 — ENRAGED', sub: p2Sub, timer: 2.6 }
+    const p2Sub = bossId === 0 ? 'Venom floods the lair' : bossId === 1 ? 'The molten core ignites' : bossId === 3 ? 'The blizzard rises' : bossId === 4 ? `He braces — only ranged attacks reach the core! (${TOUCH_HUD ? 'SWAP' : 'TAB'})` : 'The storm answers her call'
+    if (bossId === 4) golemOpenCore(g, 15, 0.10)
+    g.phaseBanner = { text: bossId === 4 ? 'PHASE 2 — CORE EXPOSED' : 'PHASE 2 — ENRAGED', sub: p2Sub, timer: 2.8 }
   }
   // ── PHASE 3 — Desperate (final stand at low HP) ──
-  if (!g.bossDesperate && hpFrac <= bossDef.enrageAt * 0.45) {
+  if (!g.bossDesperate && hpFrac <= (bossId === 4 ? 0.30 : bossDef.enrageAt * 0.45)) {
     g.bossDesperate = true; g.bossEnraged = true
     g.bossAttack = null            // cancel any wind-up
     g.comboQueue = []              // fresh start for the final stand
@@ -1886,7 +2218,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     // shockwave nova — punishes anyone hugging the boss at the transition
     const novaR = bossDef.size + 150
     if (dist(p.pos, b.pos) < novaR && p.iframeTimer <= 0) dealDmgToPlayer(g, 26, wpn, gear, norm(v(p.pos.x - b.pos.x, p.pos.y - b.pos.y)))
-    const p3Sub = bossId === 0 ? 'She calls her brood!' : bossId === 1 ? 'The arena turns to magma!' : bossId === 3 ? 'It frenzies — keep matching its stance!' : 'A storm of blades takes wing!'
+    const p3Sub = bossId === 0 ? 'She calls her brood!' : bossId === 1 ? 'The arena turns to magma!' : bossId === 3 ? 'It frenzies — keep matching its stance!' : bossId === 4 ? 'He tears the quarry in two — cross the stone bridges or shoot across!' : 'A storm of blades takes wing!'
     g.phaseBanner = { text: 'PHASE 3 — DESPERATE', sub: p3Sub, timer: 3.0 }
     // ── signature phase-3 openers ──
     if (bossId === 0) {
@@ -1900,6 +2232,10 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         spawnParticles(g, v(b.pos.x + Math.cos(a) * rr, b.pos.y + Math.sin(a) * rr), 8, '#FF6600', 130, 0.6)
       }
       g.sigTimer = 0.36
+    } else if (bossId === 4) {
+      // Faultbreaker: grabs the floor and splits the quarry; the chasm stays for the rest of the fight
+      g.bossDmgTakenMult = 0.8
+      golemStartSplit(g)
     } else if (bossId === 3) {
       // Frost Wyrm: enters a frenzy but KEEPS its stance discipline — lands in melee stance and swaps faster from here
       g.bossDmgTakenMult = 0.6              // final stand: hardened scales — ~1.67x effective HP for the last stage
@@ -2136,7 +2472,101 @@ function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.closePath()
 }
 
-function renderArena(ctx: CanvasRenderingContext2D, arenaType: 'spider'|'drake'|'griffin'|'wyrm', t: number, g: GS) {
+// irregular rock outline (path only — caller fills/strokes); deterministic per seed
+function rockPoly(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, n: number, seed: number) {
+  ctx.beginPath()
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2 + seed * 0.37, rr = r * (0.8 + 0.2 * Math.sin(i * 2.7 + seed))
+    if (i === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr)
+  }
+  ctx.closePath()
+}
+// the Split Quarry chasm: a widening crack (phase 3 wind-up), then an open abyss with two stone crossings
+function renderChasm(ctx: CanvasRenderingContext2D, g: GS, t: number) {
+  const gm = g.golem; if (!gm || gm.split === 0) return
+  const ax = gm.axis === 'x', other = ax ? WH : WW
+  const P = (c: number, a: number): [number, number] => ax ? [c, a] : [a, c]
+  const jit = (a: number, k: number) => Math.sin(a * 0.045 + k) * 9 + Math.sin(a * 0.11 + k * 2) * 5
+  const L = gm.at - gm.half, R = gm.at + gm.half
+  ctx.save()
+  if (gm.split === 1) {
+    const prog = clamp(1 - gm.crackT / 2.6, 0, 1), pl = 0.5 + 0.5 * Math.sin(t * 10)
+    // the strip of floor that is about to give way
+    ctx.fillStyle = `rgba(0,0,0,${0.12 + 0.25 * prog})`
+    if (ax) ctx.fillRect(L, 0, R - L, WH); else ctx.fillRect(0, L, WW, R - L)
+    ctx.strokeStyle = `rgba(255,179,71,${0.35 + 0.45 * pl})`; ctx.lineWidth = 3; ctx.setLineDash([18, 12])
+    for (const e of [L, R]) { ctx.beginPath(); const [x0, y0] = P(e, 0), [x1, y1] = P(e, other); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke() }
+    ctx.setLineDash([])
+    // the widening crack
+    ctx.shadowColor = '#ff8a1a'; ctx.shadowBlur = 18; ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2 + prog * 12
+    ctx.beginPath(); for (let a = 0; a <= other; a += 40) { const [x, y] = P(gm.at + jit(a, 2) * (0.6 + prog), a); if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) } ctx.stroke()
+    ctx.shadowBlur = 0; ctx.strokeStyle = '#120a04'; ctx.lineWidth = prog * 7
+    ctx.beginPath(); for (let a = 0; a <= other; a += 40) { const [x, y] = P(gm.at + jit(a, 2) * (0.6 + prog), a); if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) } ctx.stroke()
+    ctx.restore(); return
+  }
+  // ── open abyss ──
+  const gr = ax ? ctx.createLinearGradient(L - 10, 0, R + 10, 0) : ctx.createLinearGradient(0, L - 10, 0, R + 10)
+  gr.addColorStop(0, '#2a1d10'); gr.addColorStop(0.16, '#0b0704'); gr.addColorStop(0.5, '#020101'); gr.addColorStop(0.84, '#0b0704'); gr.addColorStop(1, '#2a1d10')
+  ctx.fillStyle = gr; ctx.beginPath()
+  for (let a = 0; a <= other; a += 30) { const [x, y] = P(L + jit(a, 1), a); if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) }
+  for (let a = other; a >= 0; a -= 30) { const [x, y] = P(R + jit(a, 4), a); ctx.lineTo(x, y) }
+  ctx.closePath(); ctx.fill()
+  // a faint molten glow far below
+  ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 1.3); ctx.strokeStyle = '#ff7a1a'; ctx.lineWidth = 8; ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = 24
+  ctx.beginPath(); { const [x0, y0] = P(gm.at, 0), [x1, y1] = P(gm.at, other); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1) } ctx.stroke()
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0
+  // lit rims
+  ctx.strokeStyle = 'rgba(217,160,90,0.55)'; ctx.lineWidth = 3
+  for (const [e, k] of [[L, 1], [R, 4]] as const) { ctx.beginPath(); for (let a = 0; a <= other; a += 30) { const [x, y] = P(e + jit(a, k), a); if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) } ctx.stroke() }
+  // ── the two stone crossings ──
+  for (const bc of gm.bridges) {
+    const bh = gm.bridgeHalf, c0 = L - 18, c1 = R + 18
+    const [rx, ry] = P(c0, bc - bh), [rw, rh] = ax ? [c1 - c0, bh * 2] : [bh * 2, c1 - c0]
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(rx + 6, ry + 8, rw, rh)
+    ctx.fillStyle = '#6b5840'; ctx.fillRect(rx, ry, rw, rh)
+    // laid stone blocks across the span
+    ctx.strokeStyle = 'rgba(40,30,20,0.7)'; ctx.lineWidth = 1.5
+    for (let c = c0 + 22; c < c1; c += 22) { const [x0, y0] = P(c, bc - bh), [x1, y1] = P(c, bc + bh); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke() }
+    ctx.strokeStyle = 'rgba(255,225,180,0.12)'; ctx.beginPath(); { const [x0, y0] = P(c0, bc), [x1, y1] = P(c1, bc); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1) } ctx.stroke()
+    // heavy rails along both sides
+    ctx.strokeStyle = '#3f3226'; ctx.lineWidth = 7
+    for (const sd of [-1, 1]) { const [x0, y0] = P(c0, bc + sd * bh), [x1, y1] = P(c1, bc + sd * bh); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke() }
+  }
+  ctx.restore()
+}
+function renderBoulders(ctx: CanvasRenderingContext2D, g: GS) {
+  for (const bo of g.boulders) {
+    const fall = bo.land / 0.35, fade = Math.min(1, bo.life / 1.2)
+    ctx.save(); ctx.globalAlpha = fade; ctx.translate(bo.pos.x, bo.pos.y)
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(6, 9, bo.r * 1.05 * (1 - fall * 0.3), bo.r * 0.8 * (1 - fall * 0.3), 0, 0, Math.PI * 2); ctx.fill()
+    ctx.translate(0, -fall * 34); const sc = 1 + fall * 0.3; ctx.scale(sc, sc)
+    const gr = ctx.createRadialGradient(-bo.r * 0.35, -bo.r * 0.4, 2, 0, 0, bo.r * 1.1)
+    gr.addColorStop(0, '#a08a68'); gr.addColorStop(0.55, '#6e5a44'); gr.addColorStop(1, '#3f3226')
+    rockPoly(ctx, 0, 0, bo.r, 9, bo.seed); ctx.fillStyle = gr; ctx.fill(); ctx.strokeStyle = '#2a2018'; ctx.lineWidth = 2.5; ctx.stroke()
+    // facets + strata
+    ctx.strokeStyle = 'rgba(40,30,20,0.55)'; ctx.lineWidth = 1.4
+    for (let i = 0; i < 3; i++) { const a = bo.seed + i * 2.1; ctx.beginPath(); ctx.moveTo(Math.cos(a) * bo.r * 0.15, Math.sin(a) * bo.r * 0.15); ctx.lineTo(Math.cos(a + 0.4) * bo.r * 0.75, Math.sin(a + 0.4) * bo.r * 0.75); ctx.stroke() }
+    // crumbling when old
+    if (bo.life < 4) { ctx.strokeStyle = 'rgba(20,14,8,0.8)'; ctx.lineWidth = 1.6; for (let i = 0; i < 4; i++) { const a = bo.seed * 1.3 + i * 1.6; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * bo.r * 0.9, Math.sin(a) * bo.r * 0.9); ctx.stroke() } }
+    ctx.fillStyle = 'rgba(255,230,190,0.16)'; ctx.beginPath(); ctx.ellipse(-bo.r * 0.3, -bo.r * 0.35, bo.r * 0.35, bo.r * 0.2, -0.5, 0, Math.PI * 2); ctx.fill()
+    ctx.restore()
+  }
+}
+// rocks still in the air during a barrage / avalanche (the telegraph is over, these are the remaining drops)
+function renderGolemChannel(ctx: CanvasRenderingContext2D, g: GS, t: number) {
+  const atk = g.bossAttack; if (!atk || !atk.active || (atk.type !== 'boulder_barrage' && atk.type !== 'avalanche')) return
+  const d = atk.data, ts = d.targets ?? [], interval = atk.type === 'avalanche' ? 0.15 : 0.22, r = d.radius ?? 70
+  ctx.save()
+  for (let i = d.strikeIndex ?? 0; i < ts.length; i++) {
+    const left = clamp((i * interval - (d.elapsed ?? 0)) / 0.5, 0, 1), tg = ts[i]
+    ctx.fillStyle = `rgba(217,160,90,${0.22 + 0.2 * (1 - left)})`; ctx.beginPath(); ctx.arc(tg.x, tg.y, r, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = `rgba(255,200,120,${0.7 + 0.3 * Math.sin(t * 20)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(tg.x, tg.y, r, 0, Math.PI * 2); ctx.stroke()
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(tg.x, tg.y, r * (0.35 + 0.5 * (1 - left)), 0, Math.PI * 2); ctx.fill()
+  }
+  ctx.restore()
+}
+
+function renderArena(ctx: CanvasRenderingContext2D, arenaType: ArenaType, t: number, g: GS) {
   ctx.save()
   if (arenaType === 'spider') {
     const bg = ctx.createLinearGradient(0, 0, WW, WH)
@@ -2183,6 +2613,38 @@ function renderArena(ctx: CanvasRenderingContext2D, arenaType: 'spider'|'drake'|
     const glow3 = ctx.createRadialGradient(WW/2,WH/2,0,WW/2,WH/2,700)
     glow3.addColorStop(0,'rgba(80,120,255,0.06)'); glow3.addColorStop(1,'rgba(0,0,0,0)')
     ctx.fillStyle = glow3; ctx.fillRect(0,0,WW,WH)
+  } else if (arenaType === 'golem') {
+    // ── THE SPLIT QUARRY — sun-baked quarry floor, cut terraces, drill rows, gravel ──
+    const bg = ctx.createLinearGradient(0, 0, 0, WH)
+    bg.addColorStop(0, '#2b2218'); bg.addColorStop(0.5, '#34291c'); bg.addColorStop(1, '#231b12')
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, WW, WH)
+    // terrace ledges (cut strata) running across the quarry
+    for (let i = 0; i < 9; i++) {
+      const y0 = 90 + i * 165
+      ctx.strokeStyle = 'rgba(16,11,6,0.55)'; ctx.lineWidth = 4
+      ctx.beginPath(); for (let x = 0; x <= WW; x += 80) { const y = y0 + Math.sin(x * 0.0035 + i * 1.7) * 18; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) } ctx.stroke()
+      ctx.strokeStyle = 'rgba(230,190,130,0.07)'; ctx.lineWidth = 2
+      ctx.beginPath(); for (let x = 0; x <= WW; x += 80) { const y = y0 + 5 + Math.sin(x * 0.0035 + i * 1.7) * 18; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) } ctx.stroke()
+    }
+    // quarried block outlines + drill-hole rows
+    ctx.strokeStyle = 'rgba(14,10,6,0.35)'; ctx.lineWidth = 2
+    for (let i = 0; i < 26; i++) { const sd = i * 263, x = (sd * 7) % (WW - 200) + 60, y = (sd * 13) % (WH - 160) + 50, w = 70 + sd % 90, h = 40 + (sd >> 2) % 50; ctx.strokeRect(x, y, w, h) }
+    ctx.fillStyle = 'rgba(10,7,4,0.5)'
+    for (let i = 0; i < 18; i++) { const sd = i * 397, x0 = (sd * 11) % (WW - 300) + 80, y0 = (sd * 5) % (WH - 120) + 60
+      for (let k = 0; k < 7; k++) { ctx.beginPath(); ctx.arc(x0 + k * 14, y0, 2.4, 0, Math.PI * 2); ctx.fill() } }
+    // gravel + sun-dust
+    for (let i = 0; i < 160; i++) { const sd = i * 151, x = (sd * 7) % WW, y = (sd * 17) % WH, r = 1 + sd % 3
+      ctx.fillStyle = i % 3 ? 'rgba(160,130,90,0.22)' : 'rgba(30,22,14,0.5)'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill() }
+    const glow5 = ctx.createRadialGradient(WW / 2, WH / 2, 0, WW / 2, WH / 2, 900)
+    glow5.addColorStop(0, `rgba(255,190,110,${0.07 + 0.02 * Math.sin(t * 0.6)})`); glow5.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = glow5; ctx.fillRect(0, 0, WW, WH)
+    // quarry walls darken the edges
+    const edge = 90
+    for (const [x, y, w, h, x0, y0, x1, y1] of [[0, 0, WW, edge, 0, 0, 0, edge], [0, WH - edge, WW, edge, 0, WH, 0, WH - edge], [0, 0, edge, WH, 0, 0, edge, 0], [WW - edge, 0, edge, WH, WW, 0, WW - edge, 0]] as const) {
+      const eg = ctx.createLinearGradient(x0, y0, x1, y1); eg.addColorStop(0, 'rgba(8,5,2,0.75)'); eg.addColorStop(1, 'rgba(8,5,2,0)')
+      ctx.fillStyle = eg; ctx.fillRect(x, y, w, h)
+    }
+    renderChasm(ctx, g, t)
   } else {
     // ── FROZEN PEAK — pale icy cavern with frost cracks and a cold glow ──
     const bg = ctx.createLinearGradient(0,0,WW,WH)
@@ -2207,11 +2669,11 @@ function renderArena(ctx: CanvasRenderingContext2D, arenaType: 'spider'|'drake'|
   ctx.restore()
 }
 
-function renderEnvObjects(ctx: CanvasRenderingContext2D, g: GS, arenaType: 'spider'|'drake'|'griffin'|'wyrm', t: number) {
+function renderEnvObjects(ctx: CanvasRenderingContext2D, g: GS, arenaType: ArenaType, t: number) {
   for (const obj of g.envObjects) {
     ctx.save(); ctx.translate(obj.pos.x, obj.pos.y); ctx.rotate(obj.angle)
     if (obj.type === 'rock') {
-      ctx.fillStyle = arenaType==='drake' ? '#3a2010' : arenaType==='griffin' ? '#4a5060' : arenaType==='wyrm' ? '#2b4a5e' : '#2a1a3a'
+      ctx.fillStyle = arenaType==='drake' ? '#3a2010' : arenaType==='griffin' ? '#4a5060' : arenaType==='wyrm' ? '#2b4a5e' : arenaType==='golem' ? '#4a3b2b' : '#2a1a3a'
       ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6
       ctx.beginPath()
       const sides = 5+obj.variant
@@ -2806,6 +3268,107 @@ function renderBoss(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t: num
         ctx.globalAlpha = 1
       }
     }
+  } else if (bossId === 4) {
+    // ── FAULTBREAKER ── a hulking rock golem seen from above: stacked slabs, boulder fists, a molten core
+    const sz = bossDef.size, gm = g.golem, enr = g.bossEnraged
+    const atk = g.bossAttack, tp = atk && !atk.active ? clamp(atk.elapsed / atk.telegraphTime, 0, 1) : 0
+    const coreOpen = !!gm?.coreOpen, grab = gm ? gm.grab : 0
+    const W = (c: string) => hitW ? '#ffffff' : c
+    const seam = enr ? '#ff7a2a' : '#ffb347'
+    const glowA = clamp(0.35 + 0.25 * Math.sin(t * 3) + (enr ? 0.25 : 0), 0, 1)
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(8, 12, sz * 0.82, sz * 0.72, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.save(); ctx.rotate(b.angle)
+    // fist pose (forward / spread in units of size; lift raises + enlarges them)
+    let ff = 0.66, fs = 0.8, fl = 0
+    if (atk && !atk.active) {
+      if (atk.type === 'fist_slam') { ff = 0.66 - 0.4 * tp; fl = tp }
+      else if (atk.type === 'ground_pound') { ff = 0.4; fs = 0.8 - 0.5 * tp; fl = tp * 1.2 }
+      else if (atk.type === 'golem_charge') { ff = 0.85; fs = 0.55 }
+      else if (atk.type === 'fissure') { ff = 0.95; fs = 0.35; fl = 0.6 * tp }
+      else { ff = 0.5 + 0.3 * Math.sin(tp * Math.PI); fl = 0.5 * tp }
+    }
+    if (atk && atk.active && atk.type === 'golem_charge') { ff = 0.92; fs = 0.5 }
+    if (grab > 0) { ff = 1.0; fs = 0.6; fl = 0 }
+    if (coreOpen) { ff = 0.35; fs = 1.0 }
+    const walk = b.stunTimer > 0 || coreOpen ? 0 : Math.sin(b.legPhase * 1.4)
+    // pillar legs
+    for (const sd of [-1, 1]) {
+      const lx = -sz * 0.45 + sd * walk * sz * 0.09, ly = sd * sz * 0.36
+      rockPoly(ctx, lx, ly, sz * 0.25, 6, sd * 3.1); ctx.fillStyle = W('#3f3226'); ctx.fill()
+      rockPoly(ctx, lx + 3, ly, sz * 0.19, 6, sd * 1.7); ctx.fillStyle = W('#5e4c39'); ctx.fill()
+    }
+    // arms (shoulder → fist)
+    ctx.strokeStyle = W('#4a3b2b'); ctx.lineCap = 'round'; ctx.lineWidth = sz * 0.2
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(0, sd * sz * 0.58); ctx.quadraticCurveTo(sz * 0.2, sd * sz * (fs + 0.12), ff * sz, sd * fs * sz); ctx.stroke() }
+    ctx.lineCap = 'butt'
+    // torso: stacked slabs
+    const tg = ctx.createRadialGradient(-sz * 0.2, -sz * 0.25, 4, 0, 0, sz * 0.75)
+    tg.addColorStop(0, '#9a8262'); tg.addColorStop(0.6, '#6e5a44'); tg.addColorStop(1, '#3f3226')
+    rockPoly(ctx, -sz * 0.04, 0, sz * 0.64, 8, 4.2); ctx.fillStyle = hitW ? '#ffffff' : tg; ctx.fill(); ctx.strokeStyle = '#241a12'; ctx.lineWidth = 3; ctx.stroke()
+    ctx.strokeStyle = 'rgba(30,22,14,0.6)'; ctx.lineWidth = 2
+    for (const yy of [-0.32, 0.32]) { ctx.beginPath(); ctx.moveTo(-sz * 0.55, yy * sz); ctx.lineTo(sz * 0.45, yy * sz * 0.8); ctx.stroke() }
+    ctx.beginPath(); ctx.moveTo(-sz * 0.3, -sz * 0.55); ctx.lineTo(-sz * 0.25, sz * 0.55); ctx.stroke()
+    // moss on the back slabs
+    ctx.fillStyle = 'rgba(92,120,60,0.45)'
+    for (const [mx, my, mr] of [[-0.42, -0.18, 0.12], [-0.36, 0.24, 0.09], [-0.5, 0.05, 0.07]]) { ctx.beginPath(); ctx.ellipse(mx * sz, my * sz, mr * sz, mr * sz * 0.7, 0.4, 0, Math.PI * 2); ctx.fill() }
+    // glowing rune cracks
+    ctx.save(); ctx.strokeStyle = seam; ctx.globalAlpha = glowA; ctx.lineWidth = 2.2; ctx.shadowColor = seam; ctx.shadowBlur = 12
+    ctx.beginPath(); ctx.moveTo(-sz * 0.5, -sz * 0.1); ctx.lineTo(-sz * 0.34, -sz * 0.02); ctx.lineTo(-sz * 0.4, sz * 0.14); ctx.lineTo(-sz * 0.22, sz * 0.2)
+    ctx.moveTo(-sz * 0.12, -sz * 0.5); ctx.lineTo(-sz * 0.05, -sz * 0.34); ctx.lineTo(-sz * 0.16, -sz * 0.22)
+    ctx.moveTo(-sz * 0.12, sz * 0.5); ctx.lineTo(-sz * 0.04, sz * 0.36); ctx.lineTo(-sz * 0.15, sz * 0.26); ctx.stroke(); ctx.restore()
+    // the core
+    {
+      const cx = sz * 0.06, pulse = 0.5 + 0.5 * Math.sin(t * 7)
+      if (coreOpen) {
+        // chest plates heaved apart, the molten heart blazing
+        for (const sd of [-1, 1]) { rockPoly(ctx, cx, sd * sz * 0.3, sz * 0.2, 6, sd * 5); ctx.fillStyle = W('#5e4c39'); ctx.fill(); ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2; ctx.stroke() }
+        ctx.fillStyle = '#120804'; ctx.beginPath(); ctx.ellipse(cx, 0, sz * 0.2, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill()
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'
+        const cg = ctx.createRadialGradient(cx, 0, 0, cx, 0, sz * (0.26 + 0.06 * pulse))
+        cg.addColorStop(0, '#fff6d8'); cg.addColorStop(0.35, '#ffd27a'); cg.addColorStop(0.7, 'rgba(255,140,40,0.6)'); cg.addColorStop(1, 'rgba(255,100,20,0)')
+        ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, 0, sz * (0.26 + 0.06 * pulse), 0, Math.PI * 2); ctx.fill()
+        ctx.strokeStyle = `rgba(255,210,120,${0.35 + 0.3 * pulse})`; ctx.lineWidth = 2
+        for (let i = 0; i < 8; i++) { const a = t * 1.5 + i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * sz * 0.14, Math.sin(a) * sz * 0.14); ctx.lineTo(cx + Math.cos(a) * sz * (0.42 + 0.08 * pulse), Math.sin(a) * sz * (0.42 + 0.08 * pulse)); ctx.stroke() }
+        ctx.restore()
+        // a crystal heart
+        ctx.fillStyle = '#ffe9b0'; ctx.beginPath(); ctx.moveTo(cx + sz * 0.1, 0); ctx.lineTo(cx, -sz * 0.08); ctx.lineTo(cx - sz * 0.1, 0); ctx.lineTo(cx, sz * 0.08); ctx.closePath(); ctx.fill()
+      } else {
+        // sealed chest plate — the core only leaks through the seams
+        rockPoly(ctx, cx, 0, sz * 0.24, 6, 9.3); ctx.fillStyle = W('#7a6449'); ctx.fill(); ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2; ctx.stroke()
+        ctx.save(); ctx.strokeStyle = seam; ctx.globalAlpha = 0.45 + 0.35 * pulse * glowA; ctx.shadowColor = seam; ctx.shadowBlur = 10; ctx.lineWidth = 2
+        ctx.beginPath(); ctx.moveTo(cx + sz * 0.13, 0); ctx.lineTo(cx, -sz * 0.11); ctx.lineTo(cx - sz * 0.13, 0); ctx.lineTo(cx, sz * 0.11); ctx.closePath(); ctx.stroke(); ctx.restore()
+      }
+    }
+    // boulder pauldrons
+    for (const sd of [-1, 1]) {
+      rockPoly(ctx, sz * 0.02, sd * sz * 0.6, sz * 0.3, 7, sd * 2.3)
+      const pg = ctx.createRadialGradient(-sz * 0.06, sd * sz * 0.52, 2, sz * 0.02, sd * sz * 0.6, sz * 0.32)
+      pg.addColorStop(0, '#a08a68'); pg.addColorStop(1, '#4a3b2b')
+      ctx.fillStyle = hitW ? '#ffffff' : pg; ctx.fill(); ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2.5; ctx.stroke()
+    }
+    // head: a small craggy dome low between the shoulders, burning eyes
+    rockPoly(ctx, sz * 0.42, 0, sz * 0.2, 7, 1.9); ctx.fillStyle = W('#6e5a44'); ctx.fill(); ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2; ctx.stroke()
+    ctx.fillStyle = '#2a2018'; ctx.fillRect(sz * 0.5, -sz * 0.12, sz * 0.05, sz * 0.24)   // brow ridge
+    ctx.save(); ctx.fillStyle = enr ? '#ff5a2a' : '#ffcf6a'; ctx.shadowColor = enr ? '#ff3000' : '#ffb347'; ctx.shadowBlur = 12
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sz * 0.55, sd * sz * 0.07, sz * 0.035, sz * 0.022, 0, 0, Math.PI * 2); ctx.fill() }
+    ctx.restore()
+    // boulder fists (raised fists cast a shadow and grow)
+    for (const sd of [-1, 1]) {
+      const fx = ff * sz, fy = sd * fs * sz, fr = sz * 0.26 * (1 + 0.28 * fl)
+      if (fl > 0.05) { ctx.fillStyle = `rgba(0,0,0,${0.25 * fl})`; ctx.beginPath(); ctx.arc(fx + 8 + fl * 14, fy + 10 + fl * 10, sz * 0.24, 0, Math.PI * 2); ctx.fill() }
+      rockPoly(ctx, fx, fy, fr, 7, sd * 7.7)
+      const fg = ctx.createRadialGradient(fx - fr * 0.3, fy - fr * 0.3, 2, fx, fy, fr)
+      fg.addColorStop(0, '#a89070'); fg.addColorStop(1, '#46382a')
+      ctx.fillStyle = hitW ? '#ffffff' : fg; ctx.fill(); ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2.5; ctx.stroke()
+      ctx.strokeStyle = 'rgba(30,22,14,0.7)'; ctx.lineWidth = 1.6
+      for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(fx + fr * 0.35, fy + k * fr * 0.32); ctx.lineTo(fx + fr * 0.8, fy + k * fr * 0.3); ctx.stroke() }   // knuckles
+      if (enr) { ctx.save(); ctx.strokeStyle = seam; ctx.globalAlpha = glowA; ctx.shadowColor = seam; ctx.shadowBlur = 8; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(fx - fr * 0.5, fy); ctx.lineTo(fx, fy + sd * fr * 0.3); ctx.stroke(); ctx.restore() }
+    }
+    ctx.restore()   // end rotate
+    // enraged: pebbles orbit him in a slow storm
+    if (enr) { ctx.save(); ctx.fillStyle = '#8d7658'
+      for (let i = 0; i < 7; i++) { const a = t * 0.9 + i * (Math.PI * 2 / 7), rr = sz * (1.2 + 0.08 * Math.sin(t * 2 + i)); rockPoly(ctx, Math.cos(a) * rr, Math.sin(a) * rr * 0.8, 6 + (i % 3) * 2, 5, i); ctx.fill() }
+      ctx.restore() }
   } else {
     // ── FROST WYRM ── a colossal winged frost-dragon. Wings SPREAD = airborne (ranged-only); FOLDED = grounded (melee-only).
     const sz = bossDef.size, enr = g.bossEnraged
@@ -3159,7 +3722,7 @@ function renderPlayer(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, gear
     let dz: HazardZone['type'] | null = null
     for (const z of g.zones) { if (z.dps > 0 && dist(p.pos, z.pos) < z.radius + 14) { dz = z.type; break } }
     if (dz) {
-      const rgb = dz === 'poison' ? '59,224,122' : dz === 'fire' ? '255,106,26' : dz === 'lightning' ? '127,233,255' : dz === 'ice' ? '191,233,247' : '176,107,224'
+      const rgb = dz === 'poison' ? '59,224,122' : dz === 'fire' ? '255,106,26' : dz === 'lightning' ? '127,233,255' : dz === 'ice' ? '191,233,247' : dz === 'quake' ? '255,179,71' : '176,107,224'
       ctx.save(); ctx.translate(p.pos.x, p.pos.y); ctx.globalCompositeOperation = 'lighter'
       const pul = 0.5 + 0.5 * Math.sin(t * 9)
       const ag = ctx.createRadialGradient(0, 0, 4, 0, 0, 30); ag.addColorStop(0, `rgba(${rgb},${0.4 + pul * 0.28})`); ag.addColorStop(0.6, `rgba(${rgb},${0.16 + pul * 0.12})`); ag.addColorStop(1, `rgba(${rgb},0)`)
@@ -3246,8 +3809,8 @@ function renderPlayer(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, gear
   ctx.save(); ctx.translate(p.pos.x, p.pos.y)
   if (g.playerScale !== 1) ctx.scale(g.playerScale, g.playerScale)   // a smaller hunter vs a colossal boss
   // the character's whole look is driven by armour (4 looks: basic + 3)
-  const armour = gear.includes('ember_armor')?'ember':gear.includes('web_amulet')?'web':gear.includes('feather_boots')?'feather':gear.includes('wyrm_scale')?'frost':'basic'
-  const armGlow = armour==='ember'?'#FF6A1A':armour==='web'?'#9B59B6':armour==='feather'?'#9fc0ff':armour==='frost'?'#7fd4ff':'#caa84a'
+  const armour = gear.includes('ember_armor')?'ember':gear.includes('web_amulet')?'web':gear.includes('feather_boots')?'feather':gear.includes('wyrm_scale')?'frost':gear.includes('stone_heart')?'stone':'basic'
+  const armGlow = armour==='ember'?'#FF6A1A':armour==='web'?'#9B59B6':armour==='feather'?'#9fc0ff':armour==='frost'?'#7fd4ff':armour==='stone'?'#ffb347':'#caa84a'
   // ground shadow under the character
   ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(0, 13, 13, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore()
   if (p.hitFlash>0) { ctx.shadowColor='#FF0000'; ctx.shadowBlur=24 } else { ctx.shadowColor=armGlow; ctx.shadowBlur=14 }
@@ -3294,6 +3857,7 @@ function renderPlayer(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, gear
             : armour==='web'     ? { rl:'#5D2E86', rm:'#4A235A', rd:'#2c1240', cl:'#3b1560', pl:'#5D2E86', plt:'#7D3C98', tr:'#C39BD3', gl:'#9B59B6' }
             : armour==='feather' ? { rl:'#f2f6fb', rm:'#cfd8e6', rd:'#9aa6bc', cl:'#c2ccdd', pl:'#e8eef6', plt:'#ffffff', tr:'#aaccff', gl:'#9fc0ff' }
             : armour==='frost'   ? { rl:'#9fd8ef', rm:'#4a87a8', rd:'#234a5e', cl:'#1f4254', pl:'#356f8a', plt:'#bfe9f7', tr:'#cfeeff', gl:'#7fd4ff' }
+            : armour==='stone'   ? { rl:'#a08a68', rm:'#6e5a44', rd:'#3f3226', cl:'#4a3b2b', pl:'#7a6449', plt:'#a89070', tr:'#ffb347', gl:'#ffb347' }
             :                      { rl:'#C9A876', rm:'#9C7B4F', rd:'#6B5436', cl:'#4a3826', pl:'', plt:'', tr:'#caa84a', gl:'#caa84a' }
     const W = (c: string) => hw ? '#FFF' : c
     const wp = p.walkPhase
@@ -3394,6 +3958,20 @@ function renderPlayer(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, gear
       ctx.fillStyle=W('#f2f6fb'); for (const side of [-1,1]){ ctx.beginPath(); ctx.moveTo(6,side*4); ctx.lineTo(14,side*3); ctx.lineTo(8,side*8); ctx.closePath(); ctx.fill() }
       // ethereal speed aura
       ctx.strokeStyle=`rgba(159,192,255,${0.35+0.35*fl})`; ctx.lineWidth=1.4; ctx.shadowColor=L.gl; ctx.shadowBlur=10; ctx.beginPath(); ctx.ellipse(2,0,11,6,0,0,Math.PI*2); ctx.stroke(); ctx.shadowBlur=0
+    } else if (armour==='stone') {
+      const cz = 0.5+0.5*Math.sin(t*4)
+      // boulder pauldrons
+      for (const side of [-1,1]){ ctx.fillStyle=W(L.pl); rockPoly(ctx, 2, side*10.5, 6.6, 6, side*2.1); ctx.fill(); ctx.strokeStyle='#241a12'; ctx.lineWidth=1; ctx.stroke()
+        ctx.fillStyle=W(L.plt); ctx.beginPath(); ctx.ellipse(1, side*9.5, 2.6, 2, 0, 0, Math.PI*2); ctx.fill() }
+      // slab breastplate with a glowing amber heart
+      ctx.fillStyle=W(L.rm); rockPoly(ctx, -1, 0, 8.4, 7, 4.2); ctx.fill(); ctx.strokeStyle='#241a12'; ctx.lineWidth=1.1; ctx.stroke()
+      ctx.strokeStyle='rgba(30,22,14,0.6)'; ctx.lineWidth=0.8; ctx.beginPath(); ctx.moveTo(-7,-3); ctx.lineTo(5,-2.5); ctx.moveTo(-7,3); ctx.lineTo(5,2.5); ctx.stroke()
+      ctx.fillStyle=`rgba(255,${190+Math.round(40*cz)},110,${0.75+0.25*cz})`; ctx.shadowColor=L.gl; ctx.shadowBlur=10
+      ctx.beginPath(); ctx.moveTo(1.5,0); ctx.lineTo(-1,-2.6); ctx.lineTo(-3.5,0); ctx.lineTo(-1,2.6); ctx.closePath(); ctx.fill(); ctx.shadowBlur=0
+      // craggy stone helm with an amber visor slit
+      ctx.fillStyle=W(L.pl); ctx.beginPath(); ctx.arc(4.5,0,7.3,Math.PI*0.48,Math.PI*1.52); ctx.fill()
+      ctx.fillStyle=W(L.rd); ctx.fillRect(8.5,-4.5,2.2,9)
+      ctx.fillStyle=`rgba(255,179,71,${0.6+0.4*cz})`; ctx.fillRect(9.2,-3,1,6)
     } else if (armour==='frost') {
       const fz = 0.5+0.5*Math.sin(t*5)
       // layered dragon-scale pauldrons
@@ -3891,8 +4469,8 @@ function renderTelegraph(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t
   const atk = g.bossAttack; if (!atk || atk.active) return
   const progress = atk.elapsed/atk.telegraphTime, pulse = 0.4+0.6*progress, b = g.boss
   const bossDef = BOSS_DEFS[bossId]
-  const BIG = ['spider_leap','venom_burst','fire_line','flame_wave','fire_breath','lava_puddle','lightning_barrage','lava_barrage','thunderstorm','talon_dive','fireball','tail_slam','dive_bomb','spider_charge','magma_geyser','thunder_cross','gale_ring','venom_geyser','web_burst','web_spiral','fire_sweep','storm_rings'].includes(atk.type)
-  const dCol = bossId===0 ? '180,112,224' : bossId===1 ? '255,122,26' : '95,230,255'
+  const BIG = ['boulder_barrage','avalanche','ground_pound','fist_slam','fissure','golem_charge','spider_leap','venom_burst','fire_line','flame_wave','fire_breath','lava_puddle','lightning_barrage','lava_barrage','thunderstorm','talon_dive','fireball','tail_slam','dive_bomb','spider_charge','magma_geyser','thunder_cross','gale_ring','venom_geyser','web_burst','web_spiral','fire_sweep','storm_rings'].includes(atk.type)
+  const dCol = bossId===0 ? '180,112,224' : bossId===1 ? '255,122,26' : bossId===4 ? '217,160,90' : '95,230,255'
   ctx.save()
   // ── boss charge-up aura (every telegraph): pulsing ring that fills as the attack nears ──
   {
@@ -3918,13 +4496,13 @@ function renderTelegraph(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t
     }
     ctx.restore()
   }
-  if (atk.type==='venom_spit'||atk.type==='ember_barrage'||atk.type==='fireball'||atk.type==='wind_blade'||atk.type==='fire_fan') {
+  if (atk.type==='venom_spit'||atk.type==='ember_barrage'||atk.type==='fireball'||atk.type==='wind_blade'||atk.type==='fire_fan'||atk.type==='rock_spray') {
     const count=atk.data.count??3, baseA=atk.data.angle??0
-    const spread=atk.type==='fireball'?0.16:atk.type==='wind_blade'?0.20:atk.type==='fire_fan'?0.27:0.28
+    const spread=atk.type==='fireball'?0.16:atk.type==='wind_blade'?0.20:atk.type==='fire_fan'?0.27:atk.type==='rock_spray'?0.22:0.28
     for (let i=0;i<count;i++) { const a=baseA+(i-(count-1)/2)*spread; ctx.strokeStyle=`rgba(${dCol},${pulse})`; ctx.lineWidth=atk.type==='fireball'?3:2; ctx.setLineDash([6,4]); ctx.shadowColor=`rgba(${dCol},0.7)`; ctx.shadowBlur=8*pulse; ctx.beginPath(); ctx.moveTo(b.pos.x,b.pos.y); ctx.lineTo(b.pos.x+Math.cos(a)*520,b.pos.y+Math.sin(a)*520); ctx.stroke(); ctx.setLineDash([]); ctx.shadowBlur=0 }
   } else if (atk.type==='web_shot'||atk.type==='talon_dive') {
     const a=atk.data.angle??0; ctx.strokeStyle=`rgba(255,100,200,${pulse})`; ctx.lineWidth=2; ctx.setLineDash([6,4]); ctx.beginPath(); ctx.moveTo(b.pos.x,b.pos.y); ctx.lineTo(b.pos.x+Math.cos(a)*600,b.pos.y+Math.sin(a)*600); ctx.stroke(); ctx.setLineDash([])
-  } else if (atk.type==='leg_sweep'||atk.type==='tail_swipe'||atk.type==='wind_buffet'||atk.type==='fire_breath'||atk.type==='fire_sweep') {
+  } else if (atk.type==='leg_sweep'||atk.type==='tail_swipe'||atk.type==='wind_buffet'||atk.type==='fire_breath'||atk.type==='fire_sweep'||atk.type==='fist_slam') {
     const angle=atk.data.angle??0, half=(atk.data.coneAngle??Math.PI)/2, range=atk.data.coneRange??150
     // base cone outline + a sweep that fills toward the edge as it nears firing
     ctx.fillStyle=`rgba(${dCol},${pulse*0.16})`; ctx.strokeStyle=`rgba(${dCol},${pulse*0.8})`; ctx.lineWidth=2
@@ -3937,7 +4515,7 @@ function renderTelegraph(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t
     ctx.strokeStyle=`rgba(${dCol},${pulse})`; ctx.lineWidth=3
     for (let k=1;k<=3;k++){ const cd=range*(k/3.6); const cx=b.pos.x+Math.cos(angle)*cd, cy=b.pos.y+Math.sin(angle)*cd
       ctx.beginPath(); ctx.moveTo(cx+Math.cos(angle+2.5)*12,cy+Math.sin(angle+2.5)*12); ctx.lineTo(cx,cy); ctx.lineTo(cx+Math.cos(angle-2.5)*12,cy+Math.sin(angle-2.5)*12); ctx.stroke() }
-  } else if (atk.type==='spider_leap'||atk.type==='lightning_strike'||atk.type==='stomp'||atk.type==='tail_slam'||atk.type==='dive_bomb') {
+  } else if (atk.type==='spider_leap'||atk.type==='lightning_strike'||atk.type==='stomp'||atk.type==='tail_slam'||atk.type==='dive_bomb'||atk.type==='ground_pound') {
     const target=atk.data.targetPos!, r=atk.data.radius??(atk.type==='stomp'?155:120)
     // filling ground indicator — the fill reaches the edge exactly when the attack lands
     ctx.fillStyle=`rgba(${dCol},${0.12+0.10*pulse})`; ctx.beginPath(); ctx.arc(target.x,target.y,r,0,Math.PI*2); ctx.fill()
@@ -3971,8 +4549,26 @@ function renderTelegraph(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t
     ctx.strokeStyle=`rgba(${dCol},${pulse*0.85})`; ctx.lineWidth=8+progress*10; ctx.setLineDash([14,8])
     ctx.beginPath(); ctx.moveTo(b.pos.x-Math.cos(lineA)*len,b.pos.y-Math.sin(lineA)*len); ctx.lineTo(b.pos.x+Math.cos(lineA)*len,b.pos.y+Math.sin(lineA)*len); ctx.stroke(); ctx.setLineDash([])
     ctx.restore()
-  } else if (atk.type==='spider_charge') {
-    const a=atk.data.angle??0, len=360, halfW=70
+  } else if (atk.type==='boulder_barrage'||atk.type==='avalanche') {
+    // landing circles: a falling-rock shadow grows in each as it nears
+    const r=atk.data.radius??70
+    for (const tg of atk.data.targets??[]) {
+      ctx.fillStyle=`rgba(${dCol},${0.10+0.12*pulse})`; ctx.beginPath(); ctx.arc(tg.x,tg.y,r,0,Math.PI*2); ctx.fill()
+      ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(tg.x,tg.y,r*0.85*progress,0,Math.PI*2); ctx.fill()
+      ctx.strokeStyle=`rgba(${dCol},${0.5+0.5*pulse})`; ctx.lineWidth=2.5+progress*2; ctx.shadowColor=`rgba(${dCol},0.9)`; ctx.shadowBlur=10*pulse
+      ctx.beginPath(); ctx.arc(tg.x,tg.y,r,0,Math.PI*2); ctx.stroke(); ctx.shadowBlur=0
+      if (atk.type==='boulder_barrage') { ctx.strokeStyle=`rgba(${dCol},${pulse})`; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(tg.x-10,tg.y); ctx.lineTo(tg.x+10,tg.y); ctx.moveTo(tg.x,tg.y-10); ctx.lineTo(tg.x,tg.y+10); ctx.stroke() }
+    }
+  } else if (atk.type==='fissure') {
+    // the rift's path: a jagged band racing out from his fists
+    const a0=atk.data.angle??0, len=950, hw=54, dx=Math.cos(a0), dy=Math.sin(a0), px2=-dy*hw, py2=dx*hw
+    ctx.save(); ctx.fillStyle=`rgba(${dCol},${0.10+0.14*pulse})`
+    ctx.beginPath(); ctx.moveTo(b.pos.x+px2,b.pos.y+py2); ctx.lineTo(b.pos.x+dx*len+px2,b.pos.y+dy*len+py2); ctx.lineTo(b.pos.x+dx*len-px2,b.pos.y+dy*len-py2); ctx.lineTo(b.pos.x-px2,b.pos.y-py2); ctx.closePath(); ctx.fill()
+    ctx.strokeStyle=`rgba(255,190,110,${0.6+0.4*pulse})`; ctx.lineWidth=2+progress*4; ctx.shadowColor='#ff8a1a'; ctx.shadowBlur=14*pulse
+    ctx.beginPath(); for (let k=0;k<=24;k++){ const dd=len*progress*(k/24), j=Math.sin(k*1.9)*10; const x=b.pos.x+dx*dd-dy*j, y=b.pos.y+dy*dd+dx*j; if(k===0) ctx.moveTo(x,y); else ctx.lineTo(x,y) } ctx.stroke()
+    ctx.restore()
+  } else if (atk.type==='spider_charge'||atk.type==='golem_charge') {
+    const a=atk.data.angle??0, len=atk.type==='golem_charge'?440:360, halfW=atk.type==='golem_charge'?bossDef.size*0.85:70
     const ex=b.pos.x+Math.cos(a)*len, ey=b.pos.y+Math.sin(a)*len
     const px2=-Math.sin(a)*halfW, py2=Math.cos(a)*halfW
     ctx.save(); ctx.shadowColor=`rgba(${dCol},0.8)`; ctx.shadowBlur=12*pulse
@@ -4011,7 +4607,7 @@ function renderTelegraph(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t
 }
 
 function renderHazards(ctx: CanvasRenderingContext2D, g: GS) {
-  const ZONE_COLORS: Record<string,[string,string]> = { poison:['#8E44AD','#5D1E7A'], fire:['#FF6600','#AA2200'], lightning:['#F1C40F','#8B6914'], web:['#6C3483','#3B1560'], ice:['#9fe8ff','#3a6e9a'] }
+  const ZONE_COLORS: Record<string,[string,string]> = { poison:['#8E44AD','#5D1E7A'], fire:['#FF6600','#AA2200'], lightning:['#F1C40F','#8B6914'], web:['#6C3483','#3B1560'], ice:['#9fe8ff','#3a6e9a'], quake:['#ffb347','#5a3418'] }
   g.zones.forEach(zone => {
     const [bright,dark] = ZONE_COLORS[zone.type]??['#FFF','#888']
     const lp=zone.life/zone.maxLife, pulse=0.55+0.45*Math.sin(g.gtime*4+zone.id*1.3)
@@ -4198,6 +4794,12 @@ function renderProjectiles(ctx: CanvasRenderingContext2D, g: GS, t: number) {
       ctx.fillStyle=proj.color
       ctx.beginPath(); ctx.moveTo(11,0); ctx.lineTo(-6,-4.5); ctx.lineTo(-3,0); ctx.lineTo(-6,4.5); ctx.closePath(); ctx.fill()
       ctx.strokeStyle='rgba(255,255,255,0.75)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(11,0); ctx.lineTo(-6,0); ctx.stroke()
+      ctx.restore()
+    } else if (proj.isRock) {
+      // tumbling chunk of quarry stone
+      ctx.save(); ctx.translate(proj.pos.x,proj.pos.y); ctx.rotate(proj.life*9+proj.id)
+      rockPoly(ctx,0,0,proj.radius,6,proj.id); ctx.fillStyle='#8d7658'; ctx.fill(); ctx.strokeStyle='#2e241a'; ctx.lineWidth=1.8; ctx.stroke()
+      ctx.fillStyle='rgba(255,230,190,0.28)'; ctx.beginPath(); ctx.arc(-proj.radius*0.3,-proj.radius*0.3,proj.radius*0.35,0,Math.PI*2); ctx.fill()
       ctx.restore()
     } else if (proj.isIce) {
       // sharp icicle shard pointing along travel
@@ -4461,8 +5063,27 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
   ctx.fillStyle='rgba(255,255,255,0.14)'; ctx.fillRect(barX,barY+7,barW*hpRat,(barH-7)*0.4)
   if (g.bossEnraged) { const p2=0.5+0.5*Math.sin(t*6); ctx.fillStyle=`rgba(255,0,0,${p2*0.22})`; ctx.fillRect(barX,barY+7,barW*hpRat,barH-7); ctx.font='9px "Press Start 2P",monospace'; ctx.fillStyle='#FF4444'; ctx.textAlign='right'; ctx.fillText('ENRAGED',barX+barW-2,barY+barH+2) }
   if (b.stunTimer>0) { ctx.font='9px "Press Start 2P",monospace'; ctx.fillStyle='#F1C40F'; ctx.textAlign='left'; ctx.fillText('STUNNED',barX+2,barY+barH+2) }
-  // Frost Wyrm damage-gate banner above the bar
-  if (g.dmgGate !== 'both') {
+  if (g.golem) {
+    // second phase marker: the split at 30%
+    const spX=barX+barW*0.30; ctx.strokeStyle='#ffb347'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(spX,barY+4); ctx.lineTo(spX,barY+barH+2); ctx.stroke()
+  }
+  if (g.golem) {
+    ctx.font='9px "Press Start 2P",monospace'; ctx.textAlign='center'
+    if (g.golem.coreOpen) {
+      const gp=0.55+0.45*Math.sin(t*5)
+      ctx.fillStyle=`rgba(255,200,120,${gp})`; ctx.shadowColor='#ffb347'; ctx.shadowBlur=10
+      ctx.fillText('✷ CORE EXPOSED — RANGED ONLY', CW/2, barY+barH+27); ctx.shadowBlur=0
+      const sf=clamp(g.golem.coreDmg/(g.golem.coreTarget||1),0,1), sbw=190, sbx=CW/2-sbw/2, sby=barY+barH+33
+      ctx.fillStyle='rgba(4,4,14,0.7)'; ctx.fillRect(sbx,sby,sbw,5)
+      ctx.fillStyle='#ffb347'; ctx.fillRect(sbx,sby,sbw*sf,5)
+      ctx.strokeStyle='rgba(255,179,71,0.5)'; ctx.lineWidth=1; ctx.strokeRect(sbx,sby,sbw,5)
+      ctx.font='6px "Press Start 2P",monospace'; ctx.fillStyle='rgba(255,200,120,0.75)'; ctx.fillText(`CRACK THE CORE  ${Math.max(0, Math.ceil(g.golem.coreTimer))}s`, CW/2, sby+13)
+    } else if (g.golem.split !== 1 && g.combo < 2) {
+      ctx.font='7px "Press Start 2P",monospace'; ctx.fillStyle='rgba(217,160,90,0.6)'
+      ctx.fillText('⛰ STONE HIDE — BLADES HIT HARDEST', CW/2, barY+barH+27)
+    }
+  } else if (g.dmgGate !== 'both') {
+    // Frost Wyrm damage-gate banner above the bar
     const gp=0.55+0.45*Math.sin(t*5)
     ctx.font='9px "Press Start 2P",monospace'; ctx.textAlign='center'
     ctx.fillStyle=`rgba(159,232,255,${gp})`; ctx.shadowColor='#7fd4ff'; ctx.shadowBlur=10
@@ -4602,6 +5223,14 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
   ctx.fillRect(mmX,mmY,mmW,mmH); ctx.strokeRect(mmX,mmY,mmW,mmH)
   const mx=(p.pos.x/WW)*mmW, my=(p.pos.y/WH)*mmH
   ctx.fillStyle=wpn.color; ctx.beginPath(); ctx.arc(mmX+mx,mmY+my,3,0,Math.PI*2); ctx.fill()
+  if (g.golem && g.golem.split === 2) {
+    // the chasm + crossings on the minimap
+    const gm=g.golem
+    ctx.fillStyle='rgba(0,0,0,0.85)'
+    if (gm.axis==='x') { ctx.fillRect(mmX+(gm.at-gm.half)/WW*mmW, mmY, gm.half*2/WW*mmW, mmH); ctx.fillStyle='#8d7658'; for (const bc of gm.bridges) ctx.fillRect(mmX+(gm.at-gm.half)/WW*mmW, mmY+(bc-gm.bridgeHalf)/WH*mmH, gm.half*2/WW*mmW, gm.bridgeHalf*2/WH*mmH) }
+    else { ctx.fillRect(mmX, mmY+(gm.at-gm.half)/WH*mmH, mmW, gm.half*2/WH*mmH); ctx.fillStyle='#8d7658'; for (const bc of gm.bridges) ctx.fillRect(mmX+(bc-gm.bridgeHalf)/WW*mmW, mmY+(gm.at-gm.half)/WH*mmH, gm.bridgeHalf*2/WW*mmW, gm.half*2/WH*mmH) }
+  }
+  if (g.boulders.length) { ctx.fillStyle='#a08a68'; for (const bo of g.boulders) ctx.fillRect(mmX+bo.pos.x/WW*mmW-1.5, mmY+bo.pos.y/WH*mmH-1.5, 3, 3) }
   const bx2=(g.boss.pos.x/WW)*mmW, by2=(g.boss.pos.y/WH)*mmH
   ctx.fillStyle='#E74C3C'; ctx.beginPath(); ctx.arc(mmX+bx2,mmY+by2,4,0,Math.PI*2); ctx.fill()
 }
@@ -4670,11 +5299,11 @@ function render(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossId: Bo
     renderParticles(ctx,g); renderBossDeath(ctx,g,bossId)
     renderPlayer(ctx,g,wpn,gear,t); renderDamageNumbers(ctx,g)
   } else if (g.phase==='player_dying') {
-    renderHazards(ctx,g); renderProjectiles(ctx,g,t)
+    renderHazards(ctx,g); renderBoulders(ctx,g); renderProjectiles(ctx,g,t)
     renderBoss(ctx,g,bossId,t); renderMinions(ctx,g,t)
     renderParticles(ctx,g); renderPlayerDeath(ctx,g,t)
   } else {
-    renderHazards(ctx,g); renderSlowTraps(ctx,g,t); renderTelegraph(ctx,g,bossId,t)
+    renderHazards(ctx,g); renderSlowTraps(ctx,g,t); renderBoulders(ctx,g); renderTelegraph(ctx,g,bossId,t); renderGolemChannel(ctx,g,t)
     renderSkyArrows(ctx,g,t); renderParticles(ctx,g); renderProjectiles(ctx,g,t)
     if (bossId===2 && g.griffinState.mode===1) {
       // griffin swoop-dive telegraph (where it will dive)
@@ -4766,7 +5395,7 @@ function render(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossId: Bo
     const inP = clamp((total - it) / 0.45, 0, 1)   // slam/scale in
     const outA = clamp(it / 0.6, 0, 1)             // fade out near the end
     const a = Math.min(inP, outA)
-    const ec = bossDef.element === 'poison' ? '#b370e0' : bossDef.element === 'fire' ? '#ff8a1a' : '#5fe6ff'
+    const ec = bossDef.element === 'poison' ? '#b370e0' : bossDef.element === 'fire' ? '#ff8a1a' : bossDef.element === 'earth' ? '#e0a860' : '#5fe6ff'
     const topY = CH * 0.30
     ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, topY, CW, 96)
@@ -4874,6 +5503,19 @@ function bossSvg(bossId: number, color: string, size: number): JSX.Element {
     <path d="M59 41 L72 45 L59 49 Z" fill="#dcad3c" stroke="#7d5811" strokeWidth="1" />
     <circle cx="52" cy="42" r="2" fill="#fff" />
   </g>)
+  // Faultbreaker — a hulking rock golem, glowing core, boulder fists
+  if (bossId === 4) return prepIcon(size, color, <g strokeLinejoin="round">
+    <path d="M30 34 L40 22 L60 22 L70 34 L68 62 L58 74 L42 74 L32 62 Z" fill={color} fillOpacity="0.22" stroke={color} strokeWidth="3" />
+    <path d="M42 22 L44 13 L56 13 L58 22" fill={color} fillOpacity="0.3" stroke={color} strokeWidth="2.5" />
+    <rect x="45" y="16" width="3.2" height="2.4" fill="#ffd27a" /><rect x="52" y="16" width="3.2" height="2.4" fill="#ffd27a" />
+    <path d="M30 36 L18 50 L16 66" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" />
+    <path d="M70 36 L82 50 L84 66" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" />
+    <path d="M10 64 L16 58 L23 62 L22 72 L13 74 Z" fill={color} fillOpacity="0.55" stroke={color} strokeWidth="2" />
+    <path d="M90 64 L84 58 L77 62 L78 72 L87 74 Z" fill={color} fillOpacity="0.55" stroke={color} strokeWidth="2" />
+    <path d="M50 38 L57 48 L50 58 L43 48 Z" fill="#ffd27a" stroke="#fff3c8" strokeWidth="1.2" />
+    <path d="M38 30 L44 40 M62 30 L56 40 M40 66 L46 60 M60 66 L54 60" stroke="#ffb347" strokeWidth="1.4" />
+    <path d="M42 74 L40 88 M58 74 L60 88" stroke={color} strokeWidth="7" strokeLinecap="round" />
+  </g>)
   // Frost Wyrm — winged western dragon with horns
   return prepIcon(size, color, <g strokeLinejoin="round">
     {/* wings */}
@@ -4962,7 +5604,13 @@ function weaponSvg(id: string, color: string, size: number): JSX.Element {
   </g>)
 }
 function armourSvg(id: GearId | null, size: number): JSX.Element {
-  const c = id === 'web_amulet' ? '#9B59B6' : id === 'ember_armor' ? '#FF6A1A' : id === 'feather_boots' ? '#9fc0ff' : id === 'wyrm_scale' ? '#7fd4ff' : '#5a6470'
+  const c = id === 'web_amulet' ? '#9B59B6' : id === 'ember_armor' ? '#FF6A1A' : id === 'feather_boots' ? '#9fc0ff' : id === 'wyrm_scale' ? '#7fd4ff' : id === 'stone_heart' ? '#d9a05a' : '#5a6470'
+  if (id === 'stone_heart') return prepIcon(size, c, <g strokeLinejoin="round">
+    <path d="M27 31 L38 24 L62 24 L73 31 L70 60 Q50 80 30 60 Z" fill={c} fillOpacity="0.22" stroke={c} strokeWidth="3" />
+    <path d="M30 40 L70 40 M31 52 L69 52" stroke={c} strokeWidth="1.4" strokeOpacity="0.6" />
+    <path d="M50 37 L58 48 L50 60 L42 48 Z" fill="#ffd27a" stroke="#fff3c8" strokeWidth="1.2" />
+    <path d="M36 28 L40 36 M64 28 L60 36" stroke="#ffb347" strokeWidth="1.4" />
+  </g>)
   if (id === 'wyrm_scale') return prepIcon(size, c, <g strokeLinejoin="round">
     <path d="M28 30 Q50 23 72 30 L69 60 Q50 80 31 60 Z" fill={c} fillOpacity="0.2" stroke={c} strokeWidth="3" />
     {/* overlapping dragon scales */}
@@ -5266,11 +5914,11 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   const startGame = useCallback(() => {
     activeSlotRef.current = 0
     fitArenaWidth(window.innerWidth, window.innerHeight)   // camera + HUD use the final arena width from frame 1
-    if (selBoss === 3) {
-      // Frost Wyrm: dual-wield (melee + ranged), fixed HP; defense varies by the active weapon path
+    if (isDualBoss(selBoss)) {
+      // Frost Wyrm / Faultbreaker: dual-wield (melee + ranged), fixed HP; defense varies by the active weapon path
       const { meleeWpn, meleeGear } = loadoutPair()
       const g = mkState(meleeWpn, BOSS_DEFS[selBoss], meleeGear)
-      g.player.hp = g.player.maxHp = 165 + (selArmour === 'ember_armor' ? 30 : 0)
+      g.player.hp = g.player.maxHp = 165 + (selArmour === 'ember_armor' ? 30 : selArmour === 'stone_heart' ? 40 : 0)
       gsRef.current = g
     } else {
       // all other bosses: a single equipped weapon, normal per-weapon HP
@@ -5404,6 +6052,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const T = el === 'poison' ? { glow: '#b370e0', emb: '170,110,224', wash: 'rgba(90,30,130,0.30)' }
           : el === 'fire'   ? { glow: '#ff8a1a', emb: '255,135,45', wash: 'rgba(150,45,0,0.32)' }
           : el === 'ice'    ? { glow: '#7fd4ff', emb: '150,220,255', wash: 'rgba(30,85,135,0.28)' }
+          : el === 'earth'  ? { glow: '#e0a860', emb: '224,168,96', wash: 'rgba(110,70,20,0.30)' }
           :                   { glow: '#7099ff', emb: '150,190,255', wash: 'rgba(45,45,120,0.28)' }
     const ash = Array.from({ length: 80 }, () => ({ x: Math.random(), y: Math.random(), s: 0.5 + Math.random() * 2.3, vy: 0.012 + Math.random() * 0.035, sw: Math.random() * 6.28, ss: 0.3 + Math.random() * 0.8 }))
     let raf = 0; const t0 = performance.now()
@@ -5506,7 +6155,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
   // ── background music keyed to the current screen / boss ──
   useEffect(() => {
-    const track = screen === 'playing' ? `battle_${(['spider','drake','griffin','wyrm'] as const)[selBoss]}`
+    const track = screen === 'playing' ? `battle_${(['spider','drake','griffin','wyrm','golem'] as const)[selBoss]}`
       : screen === 'hunt_select' ? 'prep'
       : screen === 'victory' ? 'victory' : screen === 'defeat' ? 'defeat' : 'menu'
     Sfx.playMusic(track)
@@ -5563,7 +6212,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     if (screen !== 'playing') return
     const canvas = canvasRef.current; if (!canvas) return
     const ctx = canvas.getContext('2d'); if (!ctx) return
-    const dual = selBoss === 3   // weapon swapping is a Frost-Wyrm-only mechanic
+    const dual = isDualBoss(selBoss)   // weapon swapping: Frost Wyrm + Faultbreaker
     const { ml, rl, meleeWpn, rangedWpn, meleeGear, rangedGear } = loadoutPair()
     const singleLw = LOADOUT_WEAPONS.find(w => w.id === selWeapon) ?? LOADOUT_WEAPONS[1]
     const singleWpn = getWpn(singleLw.base), singleGear = [singleLw.gear, selArmour].filter(Boolean) as GearId[]
@@ -5762,7 +6411,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
       if (g.phase === 'playing') {
         // music escalates with the fight: per-boss theme → per-boss enrage → shared frantic finale
-        const bn = (['spider', 'drake', 'griffin', 'wyrm'] as const)[selBoss]
+        const bn = (['spider', 'drake', 'griffin', 'wyrm', 'golem'] as const)[selBoss]
         if (g.bossDesperate) Sfx.playMusic('battle_final')
         else if (g.bossEnraged) Sfx.playMusic(`battle_${bn}_rage`)
         else Sfx.playMusic(`battle_${bn}`)
@@ -5877,7 +6526,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         {unlockedGear.length > 0 && (
           <div style={{fontSize:7,color:'#6a5a58',marginTop:16,textShadow:'0 0 8px #000'}}>
             GEAR COLLECTED: <span style={{color:'#C89B3C'}}>{unlockedGear.length}</span>
-            <span style={{color:'#8a7a78'}}> &bull; LOADOUT: {selBoss===3 ? `${(LOADOUT_WEAPONS.find(w=>w.id===selMelee)??LOADOUT_WEAPONS[0]).icon}${(LOADOUT_WEAPONS.find(w=>w.id===selRanged)??LOADOUT_WEAPONS[1]).icon}` : (LOADOUT_WEAPONS.find(w=>w.id===selWeapon)??LOADOUT_WEAPONS[1]).icon}{selArmour?' '+GEAR_DEFS[selArmour].icon:''}</span>
+            <span style={{color:'#8a7a78'}}> &bull; LOADOUT: {isDualBoss(selBoss) ? `${(LOADOUT_WEAPONS.find(w=>w.id===selMelee)??LOADOUT_WEAPONS[0]).icon}${(LOADOUT_WEAPONS.find(w=>w.id===selRanged)??LOADOUT_WEAPONS[1]).icon}` : (LOADOUT_WEAPONS.find(w=>w.id===selWeapon)??LOADOUT_WEAPONS[1]).icon}{selArmour?' '+GEAR_DEFS[selArmour].icon:''}</span>
           </div>
         )}
       </div>
@@ -5895,14 +6544,17 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const selMBase = WEAPON_DEFS.find(w => w.id === selML.base)!, selRBase = WEAPON_DEFS.find(w => w.id === selRL.base)!
     const selB = BOSS_DEFS[selBoss]
 
-    const prevBoss = () => setSelBoss(((selBoss - 1 + 4) % 4) as BossId)
-    const nextBoss = () => setSelBoss(((selBoss + 1) % 4) as BossId)
+    const NB = BOSS_DEFS.length
+    const prevBoss = () => setSelBoss(((selBoss - 1 + NB) % NB) as BossId)
+    const nextBoss = () => setSelBoss(((selBoss + 1) % NB) as BossId)
     const prevMelee = () => setSelMelee(availMelee[(selMIdx - 1 + availMelee.length) % availMelee.length].id)
     const nextMelee = () => setSelMelee(availMelee[(selMIdx + 1) % availMelee.length].id)
     const prevRanged = () => setSelRanged(availRanged[(selRIdx - 1 + availRanged.length) % availRanged.length].id)
     const nextRanged = () => setSelRanged(availRanged[(selRIdx + 1) % availRanged.length].id)
-    // single-weapon selection (all bosses except the Frost Wyrm)
-    const dual = selBoss === 3
+    // single-weapon selection (all bosses except the dual-weapon hunts)
+    const dual = isDualBoss(selBoss)
+    const golemHunt = selBoss === 4
+    const dualIcon = golemHunt ? '⛰' : '❄', dualCol = golemHunt ? '#ffc27a' : '#9fe8ff'
     let selWIdx = availWeapons.findIndex(w => w.id === selWeapon); if (selWIdx < 0) selWIdx = 0
     const selLW = availWeapons[selWIdx], selWBase = WEAPON_DEFS.find(w => w.id === selLW.base)!
     const prevWeapon = () => setSelWeapon(availWeapons[(selWIdx - 1 + availWeapons.length) % availWeapons.length].id)
@@ -5934,7 +6586,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const prevArmour = () => setSelArmour(armourOptions[(armourIdx - 1 + armourOptions.length) % armourOptions.length])
     const nextArmour = () => setSelArmour(armourOptions[(armourIdx + 1) % armourOptions.length])
 
-    const arenaNames = ['Spider Lair','Lava Cavern','Storm Peak','Frozen Peak']
+    const arenaNames = ['Spider Lair','Lava Cavern','Storm Peak','Frozen Peak','Split Quarry']
 
     const armColor = '#3aa0e0'
     const ag = curArmour ? GEAR_DEFS[curArmour] : null
@@ -6008,24 +6660,25 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
           {shortScreen ? (
             <div style={{fontSize:10,color:'#C89B3C',letterSpacing:3,textShadow:'0 0 18px #C89B3C66',margin:'2px 0 8px'}}>
-              PREPARE YOUR HUNT{dual && <span style={{fontSize:6,color:'#9fe8ff',letterSpacing:1,marginLeft:10}}>❄ MELEE + RANGED — swap with {isTouch ? 'SWAP' : 'TAB'}</span>}
+              PREPARE YOUR HUNT{dual && <span style={{fontSize:6,color:dualCol,letterSpacing:1,marginLeft:10}}>{dualIcon} {golemHunt ? 'RANGED WEAPON NEEDED' : 'MELEE + RANGED'} — swap with {isTouch ? 'SWAP' : 'TAB'}</span>}
             </div>
           ) : (
           <div style={{marginBottom:22}}>
             <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>◆ GARRET&apos;S WORLD ◆</div>
             <div style={{fontSize:'clamp(15px,3vw,22px)',color:'#C89B3C',letterSpacing:3,textShadow:'0 0 26px #C89B3C66'}}>PREPARE YOUR HUNT</div>
             <div style={{fontSize:7,color:'#605848',marginTop:9}}>Choose your quarry, arm yourself, and descend</div>
-            {dual && <div style={{fontSize:8,color:'#9fe8ff',marginTop:8,letterSpacing:1,textShadow:'0 0 12px #7fd4ff66'}}>❄ This hunt requires TWO weapons — a <span style={{color:'#E74C3C'}}>MELEE</span> and a <span style={{color:'#5fe0ff'}}>RANGED</span> — swap with {isTouch ? 'the SWAP button' : 'TAB'} mid-fight</div>}
+            {dual && <div style={{fontSize:8,color:dualCol,marginTop:8,letterSpacing:1,textShadow:`0 0 12px ${dualCol}66`}}>{dualIcon} {golemHunt ? 'RANGED WEAPON NEEDED — ' : ''}This hunt requires TWO weapons — a <span style={{color:'#E74C3C'}}>MELEE</span> and a <span style={{color:'#5fe0ff'}}>RANGED</span> — swap with {isTouch ? 'the SWAP button' : 'TAB'} mid-fight</div>}
           </div>
           )}
 
           <div style={{display:'flex',gap:14,alignItems:'stretch',justifyContent:'center',flexWrap:'wrap'}}>
 
-          {cardShell('TARGET', selB.color, prevBoss, nextBoss, selBoss, 4, selBoss,
+          {cardShell('TARGET', selB.color, prevBoss, nextBoss, selBoss, BOSS_DEFS.length, selBoss,
             <div style={{padding:shortScreen?'8px 8px 2px':'16px 16px 4px',textAlign:'center',background:`radial-gradient(ellipse at 50% 0%, ${selB.color}1c 0%, transparent 62%)`}}>
               {pedestalNode(bossSvg(selBoss, selB.color, shortScreen?40:64), selB.color)}
-              <div style={{fontSize:11,color:selB.color,marginBottom:8,letterSpacing:1}}>{selB.name.toUpperCase()}</div>
+              <div style={{fontSize:selB.name.length>10?9:11,color:selB.color,marginBottom:8,letterSpacing:selB.name.length>10?0:1,whiteSpace:'nowrap'}}>{selB.name.toUpperCase()}</div>
               <div style={{marginBottom:11}}>{chip(selB.element.toUpperCase(), selB.color)} <span style={{fontSize:6,color:'#605848',marginLeft:5}}>{arenaNames[selBoss]}</span></div>
+              {golemHunt && <div style={{marginTop:-4,marginBottom:10}}>{chip('⚠ RANGED WEAPON NEEDED', '#ffb347')}</div>}
               {!shortScreen && <div style={{fontSize:7,color:'#7a6f58',lineHeight:1.9,marginBottom:13,minHeight:42}}>{selB.lore.slice(0,76)}&hellip;</div>}
               <div style={{display:'flex',gap:10,justifyContent:'center'}}>
                 {statBlock('HP', selB.hp.toLocaleString(), '#E74C3C')}
@@ -6075,7 +6728,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <span style={{fontSize:8,color:'#605848',margin:'0 4px',letterSpacing:1}}>VS</span>
             {bossSvg(selBoss, selB.color, 26)}
           </div>}
-          {dual && !shortScreen && <div style={{fontSize:6,color:'#9fe8ff',textAlign:'center',marginBottom:2,letterSpacing:1}}>In battle: <span style={{color:'#C8B98A'}}>{isTouch ? 'SWAP' : 'TAB'}</span> swaps melee ⇄ ranged — the Frost Wyrm demands it!</div>}
+          {dual && !shortScreen && <div style={{fontSize:6,color:dualCol,textAlign:'center',marginBottom:2,letterSpacing:1}}>In battle: <span style={{color:'#C8B98A'}}>{isTouch ? 'SWAP' : 'TAB'}</span> swaps melee ⇄ ranged — {golemHunt ? 'blades crack his stone hide; arrows and spells hit his exposed core (the Starter Bow works)' : 'the Frost Wyrm demands it!'}</div>}
 
           {/* fastest-kill board for the selected boss */}
           {!(shortScreen && !online) && <div style={{maxWidth:380,margin:shortScreen?'10px auto 4px':'16px auto 18px',background:'rgba(9,9,16,0.6)',border:'1px solid #1e1c18',borderRadius:10,padding:'12px 14px'}}>
@@ -6174,12 +6827,12 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
               ))}
             </div>
             <div style={{display:'flex',flexDirection:'column',gap:6,alignItems:'stretch'}}>
-              {/* TAB — only the Frost Wyrm fight swaps melee ⇄ ranged */}
-              {selBoss === 3 && (
+              {/* TAB — only the dual-weapon hunts swap melee ⇄ ranged */}
+              {isDualBoss(selBoss) && (
                 <TouchBtn label="⇄" sub="SWAP" w={78} h={58} accent="#5fe0ff" onPress={() => actionsRef.current?.swap()} />
               )}
               {/* SPACE — dodge roll */}
-              <TouchBtn label="DODGE" w={78} h={selBoss === 3 ? 58 : 76} cd={hud.dodge} accent="#E2B44C" onPress={() => actionsRef.current?.dodge()} />
+              <TouchBtn label="DODGE" w={78} h={isDualBoss(selBoss) ? 58 : 76} cd={hud.dodge} accent="#E2B44C" onPress={() => actionsRef.current?.dodge()} />
             </div>
             </div>
           </div>

@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null)
   const boss = body?.boss
   const timeMs = body?.timeMs
-  if (typeof boss !== 'number' || !Number.isInteger(boss) || boss < 0 || boss > 3) {
+  if (typeof boss !== 'number' || !Number.isInteger(boss) || boss < 0 || boss > 4) {
     return json(req, { error: 'Invalid boss' }, { status: 400 })
   }
   if (typeof timeMs !== 'number' || !Number.isFinite(timeMs) || timeMs < 1000 || timeMs > 3_600_000) {
