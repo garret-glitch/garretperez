@@ -1,13 +1,17 @@
-import { NextResponse } from 'next/server'
-import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { getRequestUser, json, preflight } from '@/lib/mobile-auth'
+
+export const dynamic = 'force-dynamic'
+
+export function OPTIONS(req: Request) { return preflight(req) }
 
 // Top 10 fastest kills for a boss (0-3). Multiple runs per user are allowed.
-export async function GET(_req: Request, { params }: { params: { boss: string } }) {
+// Public; the viewer (site session or app token) only decides which rows are highlighted.
+export async function GET(req: Request, { params }: { params: { boss: string } }) {
   const boss = parseInt(params.boss, 10)
-  if (Number.isNaN(boss) || boss < 0 || boss > 3) return NextResponse.json([])
+  if (Number.isNaN(boss) || boss < 0 || boss > 3) return json(req, [])
 
-  const session = await auth()
+  const viewer = await getRequestUser(req).catch(() => null)
   try {
     const rows = await (prisma as any).bossRun.findMany({
       where: { boss },
@@ -15,16 +19,16 @@ export async function GET(_req: Request, { params }: { params: { boss: string } 
       orderBy: [{ timeMs: 'asc' }, { createdAt: 'asc' }],
       take: 10,
     })
-    const uid = session?.user?.id ?? null
+    const uid = viewer?.id ?? null
     const entries = rows.map((r: any, i: number) => ({
       rank: i + 1,
       username: r.user.username,
       timeMs: r.timeMs,
       isCurrentUser: r.userId === uid,
     }))
-    return NextResponse.json(entries)
+    return json(req, entries)
   } catch (error) {
     console.error('Boss leaderboard error:', error)
-    return NextResponse.json([])
+    return json(req, [])
   }
 }

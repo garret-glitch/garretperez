@@ -7,7 +7,9 @@ import android.webkit.ConsoleMessage;
 import android.webkit.WebChromeClient;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.content.res.AssetManager;
 import android.webkit.JavascriptInterface;
 import android.os.Bundle;
@@ -57,7 +59,9 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);                           // ignore the phone's font-size setting (pixel layout)
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebViewClient(new AssetClient(getAssets()));
-        web.addJavascriptInterface(new SaveBridge(getSharedPreferences("save", Context.MODE_PRIVATE)), "BHNative");
+        web.addJavascriptInterface(new SaveBridge(this, getSharedPreferences("save", Context.MODE_PRIVATE)), "BHNative");
+        // debug builds may talk to a local http server (BH_API=http://localhost:3123 + adb reverse)
+        if (debug) s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         if (debug) web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage m) { Log.d("BossHunterJS", m.message() + " @" + m.lineNumber()); return true; }
         });
@@ -74,7 +78,8 @@ public class MainActivity extends Activity {
 
     /** Ask the game first (menus step back, a fight ignores it); close the app only from the main menu. */
     private void handleBack() {
-        web.evaluateJavascript("(window.__bhBack ? window.__bhBack() : false)", r -> {
+        // the app shell (sign-in panel) gets first say, then the game
+        web.evaluateJavascript("((window.__bhHostBack && window.__bhHostBack()) || (window.__bhBack ? window.__bhBack() : false))", r -> {
             Log.d("BossHunter", "back -> " + r);
             if (!"true".equals(r)) finish();
         });
@@ -121,8 +126,16 @@ public class MainActivity extends Activity {
 
     /** Synchronous save slot for the game (window.BHNative). Only our own bundled page is ever loaded. */
     static final class SaveBridge {
+        private final Activity activity;
         private final SharedPreferences prefs;
-        SaveBridge(SharedPreferences p) { prefs = p; }
+        SaveBridge(Activity a, SharedPreferences p) { activity = a; prefs = p; }
+        /** Opens a garretperez.com page (e.g. Create account) in the phone's browser. Nothing else. */
+        @JavascriptInterface public void openUrl(String url) {
+            if (url == null || !url.startsWith("https://www.garretperez.com/")) return;
+            activity.runOnUiThread(() -> {
+                try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+            });
+        }
         @JavascriptInterface public String load() { return prefs.getString("bh-save", null); }
         @JavascriptInterface public void save(String json) {
             if (json != null && json.length() < 64_000) prefs.edit().putString("bh-save", json).commit();

@@ -15,6 +15,12 @@ export interface BossHunterHost {
   apiBase?: string
   /** running inside the native app (already fullscreen + landscape) */
   inApp?: boolean
+  /** the signed-in account (website session or app sign-in); null = guest */
+  account?: { username: string } | null
+  /** app sign-in token, sent as a Bearer header (the website uses its session cookie instead) */
+  authToken?: string | null
+  /** host-owned sign-in control, shown on the title screen */
+  accountSlot?: ReactNode
 }
 
 /* ═══ SAVE — progress lives on the device (localStorage); guest times never go online ═══ */
@@ -4779,23 +4785,26 @@ function fmtKillTime(ms: number): string {
 }
 
 interface BossRunRow { rank: number; username: string; timeMs: number; isCurrentUser: boolean }
-function BossLeaderboard({ boss, refreshKey = 0, highlightRank, apiBase = '' }: { boss: number; refreshKey?: number; highlightRank?: number | null; apiBase?: string }) {
+function BossLeaderboard({ boss, refreshKey = 0, highlightRank, apiBase = '', authToken = null }: { boss: number; refreshKey?: number; highlightRank?: number | null; apiBase?: string; authToken?: string | null }) {
   const [rows, setRows] = useState<BossRunRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     let alive = true
     setLoading(true)
-    fetch(`${apiBase}/api/boss-hunter/leaderboard/${boss}`)
+    fetch(`${apiBase}/api/boss-hunter/leaderboard/${boss}`, authToken ? { headers: { Authorization: `Bearer ${authToken}` } } : undefined)
       .then(r => r.json())
-      .then(d => { if (alive) { setRows(Array.isArray(d) ? d : []); setLoading(false) } })
-      .catch(() => { if (alive) { setRows([]); setLoading(false) } })
+      .then(d => { if (alive) { setRows(Array.isArray(d) ? d : []); setFailed(false); setLoading(false) } })
+      .catch(() => { if (alive) { setRows([]); setFailed(true); setLoading(false) } })
     return () => { alive = false }
-  }, [boss, refreshKey, apiBase])
+  }, [boss, refreshKey, apiBase, authToken])
   return (
     <div style={{ background: 'rgba(0,0,0,0.5)', border: '1px solid #C89B3C40', borderRadius: 8, padding: '12px 14px', fontFamily: '"Press Start 2P",monospace' }}>
       <div style={{ fontSize: 8, color: '#C89B3C', letterSpacing: 1, marginBottom: 10, textAlign: 'center' }}>🏆 FASTEST KILLS</div>
       {loading ? (
         <div style={{ fontSize: 7, color: '#a09880', textAlign: 'center' }}>Loading…</div>
+      ) : failed ? (
+        <div style={{ fontSize: 7, color: '#a09880', textAlign: 'center', lineHeight: 1.9 }}>Offline — boards load<br />when you&apos;re connected</div>
       ) : rows.length === 0 ? (
         <div style={{ fontSize: 7, color: '#a09880', textAlign: 'center', lineHeight: 1.9 }}>No kills yet —<br />be the first!</div>
       ) : (
@@ -5077,7 +5086,15 @@ function LocalBest({ boss, best, highlight, bare = false }: { boss: number; best
   )
 }
 
-export default function BossHunterGame({ isAdmin = false, godOn = false, godToggle = null, online = false, apiBase = '', inApp = false }: BossHunterHost) {
+export default function BossHunterGame({ isAdmin = false, godOn = false, godToggle = null, online = false, apiBase = '', inApp = false, account = null, authToken = null, accountSlot = null }: BossHunterHost) {
+  const signedIn = !!account
+  // fetch against the site API, as the signed-in player when there is one
+  const apiFetch = useCallback((path: string, init: RequestInit = {}) => {
+    const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) }
+    if (init.body) headers['Content-Type'] = 'application/json'
+    if (authToken) headers.Authorization = `Bearer ${authToken}`
+    return fetch(`${apiBase}${path}`, { ...init, headers })
+  }, [apiBase, authToken])
   const [screen, setScreen] = useState<'menu'|'hunt_select'|'playing'|'victory'|'defeat'>('menu')
   const [selWeapon, setSelWeapon] = useState<string>('bow')    // single equipped weapon (bosses 0-2)
   const [selMelee, setSelMelee] = useState<string>('sword')    // Wyrm only: equipped melee loadout id
@@ -5113,6 +5130,35 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     if (!loaded || isAdmin) return
     writeSave({ v: 1, gear: unlockedGear, best })
   }, [loaded, unlockedGear, best, isAdmin])
+
+  // Signed in: the account keeps its own best times (only runs recorded while signed in — guest
+  // times stay on the device), and unlocked gear is merged into the account and back.
+  const [acctBest, setAcctBest] = useState<Record<string, number>>({})
+  const syncedKeyRef = useRef('')
+  useEffect(() => { syncedKeyRef.current = ''; setAcctBest({}) }, [account?.username, authToken])
+  useEffect(() => {
+    if (!loaded || !signedIn) return
+    const key = (account?.username ?? '') + '|' + [...unlockedGear].sort().join(',')
+    if (key === syncedKeyRef.current) return
+    syncedKeyRef.current = key
+    let alive = true
+    const req = isAdmin
+      ? apiFetch('/api/boss-hunter/progress')                                            // admins: everything is unlocked anyway
+      : apiFetch('/api/boss-hunter/progress', { method: 'PUT', body: JSON.stringify({ gear: unlockedGear }) })
+    req.then(r => r.ok ? r.json() : null).then((d: { gear?: string[]; best?: Record<string, number> } | null) => {
+      if (!alive || !d) return
+      setAcctBest(d.best ?? {})
+      if (isAdmin || !Array.isArray(d.gear)) return
+      const add = (d.gear.filter(x => x in GEAR_DEFS) as GearId[]).filter(x => !unlockedGear.includes(x))
+      if (add.length) {
+        const merged = [...unlockedGear, ...add]
+        syncedKeyRef.current = (account?.username ?? '') + '|' + [...merged].sort().join(',')
+        setUnlockedGear(merged)
+      }
+    }).catch(() => { if (alive) syncedKeyRef.current = '' })   // offline: try again on the next change / launch
+    return () => { alive = false }
+  }, [loaded, signedIn, account?.username, unlockedGear, isAdmin, apiFetch])
+  const shownBest = signedIn ? acctBest : best
   const [victoryBoss, setVictoryBoss] = useState(0)
   const [victoryTimeMs, setVictoryTimeMs] = useState(0)
   const [victoryStats, setVictoryStats] = useState<{ hits: number; combo: number }>({ hits: 0, combo: 0 })
@@ -5695,11 +5741,11 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         setVictoryStats({ hits: g.totalHits, combo: g.maxCombo })
         setVictoryRank(null)
         {
-          // a god-mode kill never counts as a best time
-          const k = String(selBoss), prev = best[k]
+          // a god-mode kill never counts as a best time; signed-in kills count for the account only
+          const k = String(selBoss), prev = (signedIn ? acctBest : best)[k]
           const isBest = !godRef.current && (!prev || killMs < prev)
           setNewBest(isBest)
-          if (isBest) setBest(b => ({ ...b, [k]: killMs }))
+          if (isBest && !signedIn) setBest(b => ({ ...b, [k]: killMs }))
         }
         const newGear = BOSS_DEFS[selBoss].rewards.filter(r => !unlockedGear.includes(r)) as GearId[]
         const toUnlock = newGear.length > 0 ? newGear[Math.floor(Math.random() * newGear.length)] : null
@@ -5708,12 +5754,15 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         Sfx.victory(); if (toUnlock) Sfx.loot()
         setScreen('victory')
         // record fastest-kill run (logged-in players); a player may rank more than once
-        if (online && !submittedRunRef.current) {
+        if (online && signedIn && !godRef.current && !submittedRunRef.current) {
           submittedRunRef.current = true
-          fetch(`${apiBase}/api/boss-hunter/run`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ boss: selBoss, timeMs: killMs }),
-          }).then(r => r.ok ? r.json() : null).then(d => { if (d?.rank) setVictoryRank(d.rank) }).catch(() => {})
+          const k = String(selBoss)
+          apiFetch('/api/boss-hunter/run', { method: 'POST', body: JSON.stringify({ boss: selBoss, timeMs: killMs }) })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => {
+              if (d?.rank) setVictoryRank(d.rank)
+              if (d?.success) setAcctBest(b => (!b[k] || killMs < b[k]) ? { ...b, [k]: killMs } : b)
+            }).catch(() => {})
         }
         return
       }
@@ -5751,7 +5800,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       actionsRef.current = null
       targetRef.current = null; aimOverrideRef.current = null
     }
-  }, [screen, selWeapon, selMelee, selRanged, selBoss, selArmour, unlockedGear, getWpn, loadoutPair, best, online, apiBase])
+  }, [screen, selWeapon, selMelee, selRanged, selBoss, selArmour, unlockedGear, getWpn, loadoutPair, best, acctBest, signedIn, online, apiFetch])
 
   // ─── MENU ───
   if (screen === 'menu') return (
@@ -5764,6 +5813,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         .bh-title-2{animation:bh-pulse 2.5s 0.4s ease-in-out infinite}
         .bh-begin{animation:bh-btn 2s ease-in-out infinite}
       `}</style>
+      {accountSlot && <div style={{position:'absolute',top:'max(10px, env(safe-area-inset-top))',right:'max(10px, env(safe-area-inset-right))',zIndex:6}}>{accountSlot}</div>}
 
       <canvas ref={menuCanvasRef} style={{position:'absolute',inset:0,width:'100%',height:'100%',zIndex:0,display:'block'}}/>
       <div style={{position:'absolute',inset:0,pointerEvents:'none',background:'linear-gradient(to bottom,transparent 49%,rgba(200,155,60,0.03) 50%,transparent 51%)',backgroundSize:'100% 4px',zIndex:1}}/>
@@ -5995,15 +6045,16 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           {/* fastest-kill board for the selected boss */}
           {!(shortScreen && !online) && <div style={{maxWidth:380,margin:shortScreen?'10px auto 4px':'16px auto 18px',background:'rgba(9,9,16,0.6)',border:'1px solid #1e1c18',borderRadius:10,padding:'12px 14px'}}>
             <div style={{fontSize:7,color:'#8a7a55',letterSpacing:2,marginBottom:9}}>⚡ {online ? 'FASTEST KILLS' : 'YOUR BEST'} &mdash; {selB.name.toUpperCase()}</div>
-            {online ? <BossLeaderboard boss={selBoss} apiBase={apiBase} /> : <LocalBest boss={selBoss} best={best} bare />}
+            {online ? <BossLeaderboard boss={selBoss} apiBase={apiBase} authToken={authToken} /> : <LocalBest boss={selBoss} best={shownBest} bare />}
+            {online && !signedIn && <div style={{fontSize:6,color:'#7a6f58',lineHeight:1.8,marginTop:8}}>Playing as guest — your times stay on this device.<br/>Sign in to post them on the board.</div>}
           </div>}
 
           <div style={shortScreen
             ? {position:'fixed',left:0,right:0,bottom:0,zIndex:5,display:'flex',gap:12,justifyContent:'center',alignItems:'center',padding:'10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))',background:'linear-gradient(180deg,rgba(7,7,16,0),rgba(7,7,16,0.94) 30%)'}
             : {display:'flex',gap:12,justifyContent:'center'}}>
-            {shortScreen && !online && (
+            {shortScreen && (
               <div style={{fontSize:6,color:'#8a7a55',letterSpacing:1,lineHeight:1.8,textAlign:'right',minWidth:96}}>
-                🏆 YOUR BEST<br/><span style={{fontSize:9,color:best[String(selBoss)]?'#E8E6E0':'#605848'}}>{best[String(selBoss)] ? fmtKillTime(best[String(selBoss)]) : '—'}</span>
+                🏆 {signedIn ? 'YOUR BEST' : 'DEVICE BEST'}<br/><span style={{fontSize:9,color:shownBest[String(selBoss)]?'#E8E6E0':'#605848'}}>{shownBest[String(selBoss)] ? fmtKillTime(shownBest[String(selBoss)]) : '—'}</span>
               </div>
             )}
             <button onClick={()=>setScreen('menu')} className="bh-back" style={{background:'#14141e',border:'1px solid #2a2820',color:'#A09880',padding:'12px 26px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit',transition:'all 0.14s ease'}}>‹ BACK</button>
@@ -6159,9 +6210,11 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             </div>
           )}
           <div style={{marginBottom:16}}>
+            {online && <div style={{marginBottom:10}}><LocalBest boss={victoryBoss} best={shownBest} highlight={newBest} /></div>}
             {online
-              ? <BossLeaderboard boss={victoryBoss} highlightRank={victoryRank} refreshKey={victoryRank ?? 0} apiBase={apiBase} />
-              : <LocalBest boss={victoryBoss} best={best} highlight={newBest} />}
+              ? <BossLeaderboard boss={victoryBoss} highlightRank={victoryRank} refreshKey={victoryRank ?? 0} apiBase={apiBase} authToken={authToken} />
+              : <LocalBest boss={victoryBoss} best={shownBest} highlight={newBest} />}
+            {online && !signedIn && <div style={{fontSize:6,color:'#7a6f58',lineHeight:1.8,marginTop:8}}>Playing as guest — your times stay on this device.<br/>Sign in to post them on the board.</div>}
           </div>
           <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
             <button onClick={beginHunt} style={{background:'#1a1a28',border:'1px solid #2a2820',color:'#A09880',padding:'10px 20px',borderRadius:6,fontSize:8,cursor:'pointer',fontFamily:'inherit'}}>REMATCH</button>
