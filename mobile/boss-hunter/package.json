@@ -1,0 +1,11 @@
+{
+  "name": "boss-hunter-mobile",
+  "private": true,
+  "description": "Standalone Boss Hunter bundle for the Android app. Reuses src/components/boss-hunter from the website; React comes from the website's node_modules.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

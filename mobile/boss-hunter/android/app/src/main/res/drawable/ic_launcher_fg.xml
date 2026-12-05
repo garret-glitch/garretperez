@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- skull-ish boss head -->
+    <path android:fillColor="#C89B3C" android:pathData="M54,30c-13,0 -22,9 -22,21c0,7 3,12 8,15v8h28v-8c5,-3 8,-8 8,-15c0,-12 -9,-21 -22,-21z"/>
+    <!-- angry eyes -->
+    <path android:fillColor="#0D0B14" android:pathData="M41,49l11,4l-1,6l-10,-2z"/>
+    <path android:fillColor="#0D0B14" android:pathData="M67,49l-11,4l1,6l10,-2z"/>
+    <!-- teeth -->
+    <path android:fillColor="#0D0B14" android:pathData="M47,66h3v8h-3zM53,66h3v8h-3zM59,66h3v8h-3z"/>
+    <!-- horns -->
+    <path android:fillColor="#E2B44C" android:pathData="M35,40l-6,-12l11,7z"/>
+    <path android:fillColor="#E2B44C" android:pathData="M73,40l6,-12l-11,7z"/>
+</vector>
