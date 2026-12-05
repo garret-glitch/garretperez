@@ -500,25 +500,25 @@ const BOSS_DEFS: BossDef[] = [
   {
     id: 0, name: 'Spider Queen', color: '#8E44AD', icon: '🕷️', element: 'poison',
     lore: 'Ancient arachnid empress of the deep caverns. Her venom melts armor. Her webs trap the bravest hunters.',
-    hp: 4300, size: 90, enrageAt: 0.40,
+    hp: 5160, size: 90, enrageAt: 0.40,
     rewards: ['spider_fang', 'venom_bow', 'web_amulet'], arenaType: 'spider',
   },
   {
     id: 1, name: 'Lava Drake', color: '#E67E22', icon: '🐉', element: 'fire',
     lore: 'Born in the molten core. Ancient and enormous. Her fire melts stone. Her claws split mountains.',
-    hp: 8400, size: 115, enrageAt: 0.38,
+    hp: 10080, size: 115, enrageAt: 0.38,
     rewards: ['drake_sword', 'fire_staff', 'ember_armor'], arenaType: 'drake',
   },
   {
     id: 2, name: 'Storm Griffin', color: '#F1C40F', icon: '🦅', element: 'lightning',
     lore: 'Skyborn predator. Commands the storms. Every wingbeat calls lightning from dark thunderheads.',
-    hp: 10200, size: 100, enrageAt: 0.30,
+    hp: 12240, size: 100, enrageAt: 0.30,
     rewards: ['thunder_blade', 'storm_bow', 'feather_boots'], arenaType: 'griffin',
   },
   {
     id: 3, name: 'Frost Wyrm', color: '#7fd4ff', icon: '🐲', element: 'ice',
     lore: 'An eternal frost-dragon of the frozen peaks. Grounded, its scales turn every arrow; aloft, no blade can reach it. Strike when it shows its weakness.',
-    hp: 5200, size: 150, enrageAt: 0.42,
+    hp: 6240, size: 150, enrageAt: 0.42,
     rewards: ['wyrm_scale'], arenaType: 'wyrm',
   },
 ]
