@@ -314,6 +314,22 @@ const Sfx = (() => {
         { steps: harm, type: 'sine', vol: 0.07, dur: 1.8 },
         { steps: lead, type: 'sine', vol: 0.12, dur: 1.2 },
       ], kick: new Array(len).fill(0), hat: new Array(len).fill(0) } }
+    // LAMENT — "The Hero's Rest": the title theme, slow and bare, for the Hunter who didn't come home
+    { const roots = [A2, F2, C3, G2, A2, F2, E2, A2]
+      const melo: (number | null)[][] = [
+        [A4, null, null, null, C5, null, B4, null], [A4, null, null, null, G4, null, null, null],
+        [C5, null, null, null, E5, null, D5, null], [B4, null, null, null, G4, null, null, null],
+        [A4, null, null, null, C5, null, B4, null], [A4, null, G4, null, F4, null, null, null],
+        [E4, null, null, null, G4, null, B4, null], [A4, null, null, null, null, null, null, null]]
+      const len = 64
+      const pad: (number | null)[] = [], bass: (number | null)[] = [], lead: (number | null)[] = []
+      for (let s = 0; s < len; s++) { const sec = Math.floor(s / 8), b = s % 8
+        pad.push(b === 0 ? roots[sec] * 2 : null); bass.push(b === 0 ? roots[sec] : null); lead.push(melo[sec][b]) }
+      T.lament = { stepDur: 60 / 56 / 2, len, voices: [
+        { steps: pad, type: 'sawtooth', vol: 0.04, dur: 4.2 },
+        { steps: bass, type: 'triangle', vol: 0.16, dur: 4.0 },
+        { steps: lead, type: 'sine', vol: 0.13, dur: 1.6 },
+      ], kick: new Array(len).fill(0), hat: new Array(len).fill(0) } }
     return T
   })()
   function playStep(tr: Trk, s: number, time: number) {
@@ -1668,7 +1684,7 @@ function killKin(g: GS, kn: Kin) {
   if (kn.hp <= 0) return
   kn.hp = 0
   spawnParticles(g, kn.pos, 18, '#ffcf6b', 160, 0.8); spawnParticles(g, kn.pos, 8, '#3a3048', 100, 1.0)
-  if (g.mirror) { g.mirror.lost++; if (Math.random() < 0.5) mirrorSay(g, ['Got one.', 'Easy loot.', 'Next!'][rndI(0, 2)]) }
+  if (g.mirror) { g.mirror.lost++; if (Math.random() < 0.5) mirrorSay(g, ['I\u2019m sorry.', 'It has to be done.', 'For the villages.'][rndI(0, 2)]) }
   g.damageNums.push({ id: ++g.nextDmgId, pos: { x: kn.pos.x, y: kn.pos.y - 26 }, val: 0, life: 1.2, maxLife: 1.2, isPlayer: true, vx: 0, text: 'LOST' })
   Sfx.minionDeath()
 }
@@ -1686,7 +1702,7 @@ function startMirror(g: GS) {
     survivors: 0, lost: 0, spawned: 0, toSpawn: 10, spawnT: 1.2,
     prey: -1, preyT: 4, farT: 0, hits: 0, poisonP: 0,
     kingTime: c.kingTime, retries: 0, stuckT: 0, lastPos: v(WW / 2, 800), lastP: v(WW / 2, 1330), wp: null,
-    speech: { text: 'More loot behind the gate...', t: 3.0 },
+    speech: { text: 'It has to end here. All of it.', t: 3.0 },
     pl: body, swingT: 0, tf: mirrorTier(c.gear),
   }
   g.cut = null
@@ -1771,7 +1787,7 @@ function mirrorTick(g: GS, dt: number) {
     m.preyT = rnd(4.5, 7)
     const runners = g.kin.filter(k => k.state === 'run').sort((a, c) => dist(a.pos, b.pos) - dist(c.pos, b.pos))
     m.prey = runners.length && m.farT <= 0 && Math.random() < 0.6 && dist(runners[0].pos, b.pos) < 900 ? runners[0].id : -1
-    if (m.prey >= 0) mirrorSay(g, ['There\u2019s one!', 'Where are you going?', 'Loot runs on little legs.'][rndI(0, 2)])
+    if (m.prey >= 0) mirrorSay(g, ['Don\u2019t run. Please.', 'I can\u2019t let you go.', 'There\u2019s one.'][rndI(0, 2)])
   }
   let prey = m.prey >= 0 ? g.kin.find(k => k.id === m.prey && k.state === 'run') : undefined
   if (!prey) m.prey = -1
@@ -1860,7 +1876,7 @@ function mirrorTraps(g: GS) {
     g.slowTraps.push({ id: ++g.nextTrapId, pos, life: 16, fromPlayer: false, col: th.main, zone: null, dmg: mirrorDmg(g, 14) })
     spawnParticles(g, pos, 6, th.main, 90)
   }
-  mirrorSay(g, 'Watch your step.'); Sfx.trapSet()
+  mirrorSay(g, 'Forgive me.'); Sfx.trapSet()
 }
 
 /* ═══ BOSS AI ═══ */
@@ -7246,7 +7262,7 @@ function renderCutscene(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   // dialogue (typed out)
   const lines = [
     { a: 3.6, b: 8.4, who: 'THE HOLLOW KING', col: '#ffd98a', text: 'You know the way out. Get them there.' },
-    { a: 11.2, b: 15.6, who: 'THE HUNTER', col: '#e8dcc0', text: 'There\u2019s more loot behind the gate.' },
+    { a: 11.2, b: 15.6, who: 'THE HUNTER', col: '#e8dcc0', text: 'I\u2019m sorry. His army can\u2019t grow back.' },
   ]
   for (const ln of lines) {
     if (T < ln.a || T > ln.b) continue
@@ -7264,7 +7280,7 @@ function renderCutscene(ctx: CanvasRenderingContext2D, g: GS, t: number) {
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, CH * 0.34, CW, 84)
     ctx.font = 'bold 24px "Press Start 2P", monospace'; ctx.fillStyle = '#ff7a6a'; ctx.shadowColor = '#ff3a2a'; ctx.shadowBlur = 20
     ctx.fillText('THE HUNTER', CW / 2, CH * 0.34 + 40); ctx.shadowBlur = 0
-    ctx.font = '8px "Press Start 2P", monospace'; ctx.fillStyle = '#e8dcc0'; ctx.fillText('He turns toward you. Run, little one.', CW / 2, CH * 0.34 + 66)
+    ctx.font = '8px "Press Start 2P", monospace'; ctx.fillStyle = '#e8dcc0'; ctx.fillText('The hero turns toward you. Run, little one.', CW / 2, CH * 0.34 + 66)
     ctx.globalAlpha = 1
   }
   if (T > CUT_END - 0.7) { ctx.fillStyle = 'rgba(0,0,0,' + clamp((T - (CUT_END - 0.7)) / 0.7, 0, 1) + ')'; ctx.fillRect(0, 0, CW, CH) }
@@ -7566,13 +7582,13 @@ function TouchStick({ size, onVec }: { size: number; onVec: (x: number, y: numbe
 /* ═══ STORY — seven chapters; the monsters were never the ones doing the taking ═══ */
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
 const STORY: { title: string; place: string; text: string[]; quote: string }[] = [
-  { title: 'THE WEB', place: 'Spider Lair', text: ['The guild posts a bounty: the Spider Queen, dead, for a sack of gold.', 'Her lair is thick with silk and rows of pale white eggs.'], quote: 'Silk, fangs, eggs. Everything sells.' },
-  { title: 'EMBERS', place: 'Lava Cavern', text: ['Miners say the Lava Drake hasn’t left its cavern in a hundred years.', 'Not to hunt. Not to feed. It only keeps watch.'], quote: 'A beast that guards something has something worth taking.' },
-  { title: 'THE STORM', place: 'Storm Peak', text: ['The Storm Griffin screams at anyone who climbs her peak.', 'Up top, tucked into the rocks, there is a nest. The feathers in it are small.'], quote: 'Storm feathers fetch a fortune in the capital.' },
-  { title: 'WHITE SILENCE', place: 'Frozen Peak', text: ['The Frost Wyrm sleeps coiled around the ice caves.', 'It only ever wakes when someone walks too close to them.'], quote: 'Wyrm scale. Finally, armour worth the name.' },
-  { title: 'THE SPLIT QUARRY', place: 'Split Quarry', text: ['Faultbreaker tore the quarry in half to keep the diggers out.', 'Behind the rubble, something small keeps knocking.'], quote: 'Stone that walks. I’ll need a bigger pick.' },
-  { title: 'THE BROKEN GATE', place: 'Broken Gate', text: ['The Hollow Warden holds an old gate with an army that shouldn’t exist.', 'They never march on the road. They only ever guard the gate.'], quote: 'What’s he hiding back there?' },
-  { title: 'THE SEALED GATE', place: 'Sealed Gate', text: ['Past the Warden waits the court of the Hollow King.', 'Every hunt has led here. The gate is sealed, so the loot must be behind it.'], quote: 'One more crown. Then I’m done.' },
+  { title: 'THE WEB', place: 'Spider Lair', text: ['The Spider Queen has been taking travellers off the old road.', 'The village has no one else to send. So the Hunter goes.'], quote: 'Stay inside tonight. I’ll be back by morning.' },
+  { title: 'EMBERS', place: 'Lava Cavern', text: ['The Lava Drake’s fire has reached the mining town.', 'The families wait at the gate while the Hunter walks into the heat.'], quote: 'Nobody else burns today.' },
+  { title: 'THE STORM', place: 'Storm Peak', text: ['The Storm Griffin’s lightning has kept every ship in the harbour for a month.', 'The Hunter climbs the peak alone, straight into the storm.'], quote: 'If I don’t come down, tell them I tried.' },
+  { title: 'WHITE SILENCE', place: 'Frozen Peak', text: ['The Frost Wyrm’s winter has lasted three years. The harvests have failed.', 'The Hunter carries the last torch in the village up the frozen peak.'], quote: 'Spring is coming. I’ll carry it up there myself.' },
+  { title: 'THE SPLIT QUARRY', place: 'Split Quarry', text: ['Faultbreaker has torn the quarry apart with forty workers trapped inside.', 'Everyone else runs out. The Hunter goes in.'], quote: 'Hold on. I’m coming through.' },
+  { title: 'THE BROKEN GATE', place: 'Broken Gate', text: ['Every night the Hollow Warden’s army marches out of the old gate.', 'The towns along the road are emptying. The Hunter stands in the road.'], quote: 'This ends at the gate.' },
+  { title: 'THE SEALED GATE', place: 'Sealed Gate', text: ['Behind the gate waits the Hollow King, who commands them all.', 'The whole realm is holding its breath. The Hunter goes in one last time.'], quote: 'One more. Then we all get to go home.' },
 ]
 /** the Hollowling, drawn live (prep card, loadout line) */
 function KinGlyph({ size, flag = false }: { size: number; flag?: boolean }) {
@@ -7636,8 +7652,25 @@ function drawEndingScene(ctx: CanvasRenderingContext2D, w: number, h: number, t:
     const x = w / 2 + (i % 2 ? 1 : -1) * (14 + (i * 23) % 60) * (1 - pr) * (w / 900)
     drawKin(ctx, x, y, sc, -Math.PI / 2, t + i, { walk: t * 7 + i, alpha: Math.min(1, (1 - pr) * 4) * Math.min(1, pr * 10 + 0.15) })
   }
-  // the little one, turning back to wave
-  drawKin(ctx, w / 2, h * 0.74, h / 115, Math.PI / 2, t, { flag: t * 3 })
+  // the Hunter's grave: their weapon planted in the earth at the gate, a scarf stirring in the wind
+  { const gx = w * 0.3, gy = h * 0.9, u = h / 430
+    ctx.fillStyle = '#1a1014'; ctx.beginPath(); ctx.ellipse(gx, gy, 46 * u, 11 * u, 0, 0, Math.PI * 2); ctx.fill()
+    const glow = ctx.createRadialGradient(gx, gy - 60 * u, 0, gx, gy - 60 * u, 110 * u)
+    glow.addColorStop(0, 'rgba(255,210,140,0.16)'); glow.addColorStop(1, 'rgba(255,210,140,0)'); ctx.fillStyle = glow; ctx.fillRect(gx - 120 * u, gy - 180 * u, 240 * u, 200 * u)
+    ctx.save(); ctx.translate(gx, gy - 4 * u); ctx.rotate(-0.06)
+    ctx.fillStyle = '#5e6670'; ctx.beginPath(); ctx.moveTo(-5 * u, 0); ctx.lineTo(-5 * u, -96 * u); ctx.lineTo(5 * u, -96 * u); ctx.lineTo(5 * u, 0); ctx.closePath(); ctx.fill()
+    ctx.fillStyle = '#9a7a34'; ctx.fillRect(-24 * u, -104 * u, 48 * u, 8 * u); ctx.fillRect(-4 * u, -134 * u, 8 * u, 30 * u)
+    ctx.beginPath(); ctx.arc(0, -138 * u, 7 * u, 0, Math.PI * 2); ctx.fill()
+    // the scarf
+    ctx.strokeStyle = '#6e2424'; ctx.lineWidth = 6 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-3 * u, -108 * u)
+    for (let k = 1; k <= 5; k++) ctx.lineTo(k * 6 * u, -108 * u + k * 5 * u + Math.sin(t * 2.2 + k * 0.8) * 4 * u)
+    ctx.stroke(); ctx.restore()
+    // a flower someone small left there
+    ctx.strokeStyle = '#4a6a3a'; ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.moveTo(gx + 22 * u, gy - 2 * u); ctx.lineTo(gx + 24 * u, gy - 20 * u); ctx.stroke()
+    ctx.fillStyle = '#f2e6c8'; for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; ctx.beginPath(); ctx.arc(gx + 24 * u + Math.cos(a) * 4 * u, gy - 22 * u + Math.sin(a) * 4 * u, 2.6 * u, 0, Math.PI * 2); ctx.fill() }
+    ctx.fillStyle = '#ffcf6b'; ctx.beginPath(); ctx.arc(gx + 24 * u, gy - 22 * u, 2 * u, 0, Math.PI * 2); ctx.fill() }
+  // the little one, turning back at the gate with its white flag
+  drawKin(ctx, w * 0.58, h * 0.77, h / 125, Math.PI / 2, t, { flag: t * 2 })
   const vg = ctx.createRadialGradient(w / 2, h * 0.5, h * 0.3, w / 2, h * 0.5, h * 0.95)
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)')
   ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h)
@@ -8141,7 +8174,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   useEffect(() => {
     const track = screen === 'playing' ? `battle_${BOSS_TRACK[selBoss]}`
       : screen === 'hunt_select' ? 'prep'
-      : screen === 'victory' ? 'victory' : screen === 'defeat' || screen === 'ending' ? 'defeat' : 'menu'
+      : screen === 'victory' ? 'victory' : screen === 'defeat' ? 'defeat' : screen === 'ending' ? 'lament' : 'menu'
     Sfx.playMusic(track)
   }, [screen, selBoss])
   useEffect(() => () => { Sfx.stopMusic() }, [])
@@ -8635,9 +8668,10 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     <div style={{position:'fixed',inset:0,zIndex:9999,background:'#05030a',fontFamily:'"Press Start 2P",monospace',overflow:'hidden'}}>
       <canvas ref={endCanvasRef} style={{position:'absolute',inset:0,width:'100%',height:'100%',display:'block'}}/>
       <style>{`@keyframes bh-e{0%{opacity:0;transform:translateY(14px)}100%{opacity:1;transform:none}} .bh-e{opacity:0;animation:bh-e 1s cubic-bezier(.2,.8,.2,1) both}`}</style>
-      <div style={{position:'relative',zIndex:1,textAlign:'center',padding:shortScreen?'8vh 16px 0':'9vh 16px 0'}}>
+      <div style={{position:'relative',zIndex:1,textAlign:'center',padding:shortScreen?'5vh 16px 0':'9vh 16px 0'}}>
         <div className="bh-e" style={{animationDelay:'0.3s',fontSize:shortScreen?26:40,color:'#c41a1a',letterSpacing:6,textShadow:'0 0 26px #c01515aa, 0 2px 10px #000'}}>YOU DIED</div>
         <div className="bh-e" style={{animationDelay:'1.3s',fontSize:8,color:'#c8b8a0',marginTop:12,textShadow:'0 2px 8px #000'}}>The Hunter fell at the Sealed Gate.</div>
+        <div className="bh-e" style={{animationDelay:'1.9s',fontSize:6,color:'#a89888',marginTop:10,lineHeight:2,textShadow:'0 2px 8px #000'}}>Seven hunts. Every village saved.<br/>No one back home will ever know how it ended.</div>
         <div className="bh-e" style={{animationDelay:'2.4s',fontSize:shortScreen?11:15,color:'#ffcf6b',marginTop:shortScreen?12:22,letterSpacing:2,textShadow:'0 0 18px #ffcf6b88, 0 2px 10px #000'}}>SURVIVORS ESCAPED: {endInfo.survivors}</div>
         {endInfo.lost > 0 && <div className="bh-e" style={{animationDelay:'2.8s',fontSize:6,color:'#a08a78',marginTop:8,textShadow:'0 2px 8px #000'}}>{endInfo.lost} did not make it</div>}
         <div className="bh-e" style={{animationDelay:'3.1s',fontSize:6,color:'#8a7a68',marginTop:8,textShadow:'0 2px 8px #000'}}>The Hollow King fell in {fmtKillTime(endInfo.kingMs)}</div>
