@@ -724,7 +724,7 @@ const BOSS_DEFS: BossDef[] = [
   {
     id: 8, name: 'The Elder Dragon', color: '#ff6a2a', icon: '🐉', element: 'dragon',
     lore: 'The oldest tale they tell: the Elder Dragon of the sky-fortress, and the Hunter who went up to meet it alone. The bow for its wings, the blade for its legs, the staff for its runes.',
-    hp: 60000, size: 130, enrageAt: 0,   // the Elder Dragon: four acts, ~10 minutes
+    hp: 60000, size: 200, enrageAt: 0,   // the Elder Dragon: four acts, ~10 minutes
     rewards: ['dragon_tooth', 'dragon_armor'], arenaType: 'dragon',
   },
 ]
@@ -917,7 +917,7 @@ function mkState(wpn: WeaponDef, boss: BossDef, gear: GearId[]): GS {
     comboQueue: [],
     dmgGate: boss.id === 3 ? 'melee' : 'both',   // Wyrm opens grounded (melee-only); others always take all damage
     wyrmFlying: false, wyrmPhaseTimer: 2.5, wyrmStagger: 0, wyrmStaggerMax: boss.id === 3 ? boss.hp * 0.15 : 0, wyrmWing: 0,
-    zoom: boss.id === 3 ? 0.78 : boss.id === 4 ? 0.82 : boss.id === 6 ? 0.86 : boss.id === 8 ? 0.56 : 1.0, playerScale: boss.id === 3 ? 0.82 : boss.id === 4 ? 0.86 : boss.id === 6 ? 0.92 : boss.id === 8 ? 1.25 : 1.0, immuneFxCd: 0,
+    zoom: boss.id === 3 ? 0.78 : boss.id === 4 ? 0.82 : boss.id === 6 ? 0.86 : boss.id === 8 ? 0.47 : 1.0, playerScale: boss.id === 3 ? 0.82 : boss.id === 4 ? 0.86 : boss.id === 6 ? 0.92 : boss.id === 8 ? 1.4 : 1.0, immuneFxCd: 0,
     activeSlot: 0, altWeapon: null,
     // the Broken Gate's fallen stones: permanent cover (block movement + all projectiles)
     boulders: boss.id === 5 ? [[0.3, 0.46], [0.7, 0.46], [0.42, 0.68], [0.58, 0.68]].map(([fx, fy], i) => ({ id: i + 1, pos: v(WW * fx, WH * fy), r: 50, life: 1e9, maxLife: 1e9, land: 0, seed: i * 3.7 + 1 }))
@@ -1957,7 +1957,9 @@ const DK_SLOT: Record<DKind, number> = { melee: 0, ranged: 1, magic: 2 }
 const DK_COL: Record<DKind, string> = { melee: '#ff7a52', ranged: '#5fe0ff', magic: '#c58bff' }
 const DK_NAME: Record<DKind, string> = { melee: 'SWORD', ranged: 'BOW', magic: 'STAFF' }
 const D_FLOOR = [0, 51000, 36000, 21000, 0]   // the HP each act ends at (index = act)
-const D_H = 340                                 // world px from the ground shadow up to the dragon at full height
+const D_H = 340                                 // world px from the ground shadow up to the dragon at full height (× DS)
+const DS = 1.55                                 // the Elder Dragon's scale: it should dwarf everything — body, reach and shadow all grow with it
+const D_BR = 920                                // its fire breath reaches this far
 const D_W = 3600, D_HT = 2400                   // the courtyard (the biggest arena in the game)
 const D_C = { x: 1800, y: 1200 }
 const D_ACTS = ['', 'ACT I — THE SHADOW', 'ACT II — THE GROUND WAR', 'ACT III — THE BURNING SKY', 'ACT IV — THE LAST STAND']
@@ -1987,14 +1989,14 @@ interface DragonState {
 function mkDragon(): DragonState {
   return {
     act: 1, actT: 0, set: null,
-    gp: v(D_C.x, D_C.y - 420), alt: 1, altT: 1, heading: 0,
-    mode: 'fly', modeT: 0, orbitA: -Math.PI / 2, orbitDir: 1,
+    gp: v(D_C.x - 1500, D_C.y + 200), alt: 1, altT: 1, heading: 0,
+    mode: 'fly', modeT: 0, orbitA: Math.PI * 0.85, orbitDir: -1,
     wing: [0, 0], stagger: 0, staggerMax: 1700, breaks: 0,
     ward: 0, wardMax: 0, shatter: 0, open: 0, openMax: 1,
     stance: 'melee', stanceI: 0, stanceT: 11,
     floorR: 1500, floorTo: 1500, floorT: 1e9,
     sector: null, sectorT: 1e9,
-    atk: null, atkCd: 4.2, bombs: [],
+    atk: null, atkCd: 9.6, bombs: [],   // the opening ~10s: it circles, roars and is named before the first attack
     flap: 0, walk: 0, stepT: 0, jaw: 0, dip: 0, neck: 0,
     memory: 1, whelpT: 1e9, hintT: 0, scorch: [], lastSide: 1,
   }
@@ -2003,14 +2005,14 @@ function mkDragon(): DragonState {
 function dragonTowers(): Boulder[] {
   const out: Boulder[] = []
   const spots = [[-0.62, -0.5], [0.62, -0.5], [-0.86, 0.18], [0.86, 0.18], [-0.38, 0.62], [0.38, 0.62], [0, -0.78]]
-  spots.forEach(([fx, fy], i) => out.push({ id: 900 + i, pos: v(D_C.x + fx * 1150, D_C.y + fy * 900), r: 62, life: 1e9, maxLife: 1e9, land: 0, seed: i * 2.7 + 1 }))
+  spots.forEach(([fx, fy], i) => out.push({ id: 900 + i, pos: v(D_C.x + fx * 1150, D_C.y + fy * 900), r: 80, life: 1e9, maxLife: 1e9, land: 0, seed: i * 2.7 + 1 }))
   return out
 }
 
 /* ── where its parts are, in the world ── */
 function dragonPts(g: GS) {
   const dr = g.dragon!, h = dr.heading, f = v(Math.cos(h), Math.sin(h)), r = v(-Math.sin(h), Math.cos(h))
-  const S = 1 + dr.alt * 0.16, lift = dr.alt * D_H
+  const S = DS * (1 + dr.alt * 0.16), lift = dr.alt * D_H * DS
   const at = (x: number, y: number, up = true) => v(dr.gp.x + (f.x * x + r.x * y) * S, dr.gp.y + (f.y * x + r.y * y) * S - (up ? lift : 0))
   const hx = 330 - dr.dip * 20
   return { f, r, S, lift, at, chest: at(40, 0), head: at(hx, dr.neck * 40), headG: at(hx, dr.neck * 40, false), wingL: at(-60, -330), wingR: at(-60, 330), hips: at(-150, 0, false), legFL: at(110, -120, false), legFR: at(110, 120, false) }
@@ -2187,7 +2189,7 @@ function dragonSetTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     dr.heading += Math.sin(s.t * 5) * dt * 1.6
     dr.flap += dt * 9
     if (Math.random() < 0.6) spawnParticles(g, dragonPts(g).chest, 2, '#ff6a1a', 120, 0.6)
-    if (!s.hit && s.t >= 2.1) { s.hit = true; dragonShock(g, dr.gp, 620, 38, 720, wpn, gear); dr.jaw = 1.6 }
+    if (!s.hit && s.t >= 2.1) { s.hit = true; dragonShock(g, dr.gp, 620 * 1.25, 38, 720, wpn, gear); dr.jaw = 1.6 }
     if (s.t > 2.4) dr.jaw = Math.max(dr.jaw, 1)
     if (s.t >= s.dur) {
       dr.set = null; dr.act = 2; dr.actT = 0; dr.mode = 'walk'; dr.alt = 0; dr.atkCd = 1.6; dr.stagger = 0
@@ -2195,7 +2197,7 @@ function dragonSetTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     }
   } else if (s.kind === 'rise') {
     if (s.t < 0.9) dr.jaw = 1
-    if (!s.hit && s.t >= 0.9) { s.hit = true; dragonShock(g, dr.gp, 520, 30, 620, wpn, gear) }
+    if (!s.hit && s.t >= 0.9) { s.hit = true; dragonShock(g, dr.gp, 520 * 1.25, 30, 620, wpn, gear) }
     const u = clamp((s.t - 0.9) / 1.9, 0, 1)
     dr.alt = 0.6 * (u * u * (3 - 2 * u)); dr.flap += dt * 8
     if (s.t >= s.dur) {
@@ -2210,7 +2212,7 @@ function dragonSetTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     dr.gp = v(s.from.x + (s.to.x - s.from.x) * e, s.from.y + (s.to.y - s.from.y) * e)
     dr.alt = s.a0 * (1 - u * u); dr.flap += dt * 7
     dr.heading += (Math.atan2(p.pos.y - dr.gp.y, p.pos.x - dr.gp.x) - dr.heading) * 0
-    if (!s.hit && s.t >= 2.0) { s.hit = true; dragonShock(g, dr.gp, 600, 40, 700, wpn, gear); dr.jaw = 1.4 }
+    if (!s.hit && s.t >= 2.0) { s.hit = true; dragonShock(g, dr.gp, 600 * 1.25, 40, 700, wpn, gear); dr.jaw = 1.4 }
     if (s.t >= s.dur) {
       dr.set = null; dr.act = 4; dr.actT = 0; dr.mode = 'walk'; dr.alt = 0; dr.altT = 0; dr.atkCd = 1.2
       dr.stanceI = 0; dr.stance = 'melee'; dr.stanceT = 11; dr.floorR = 1500; dr.floorTo = 1500; dr.floorT = 12; dr.whelpT = 14
@@ -2263,9 +2265,9 @@ function dragonPick(g: GS): string {
   while (rel > Math.PI) rel -= Math.PI * 2; while (rel < -Math.PI) rel += Math.PI * 2
   const behind = Math.abs(rel) > Math.PI * 0.62, front = Math.abs(rel) < 0.8
   if (dr.act === 4 && dr.stance === 'ranged') return w([['volley', 2], ['gust', 1.5], ['breath', 2]])
-  if (behind && d < 520) return w([['tail', 4], ['stomp', 1.4], ['roar', 0.6]])
-  if (front && dist(p.pos, pt.headG) < 300) return w([['claw', 3], ['bite', 2.5], ['stomp', 1]])
-  if (d < 360) return w([['stomp', 3], ['claw', 1.5], ['roar', 1]])
+  if (behind && d < 520 * DS) return w([['tail', 4], ['stomp', 1.4], ['roar', 0.6]])
+  if (front && dist(p.pos, pt.headG) < 300 * DS) return w([['claw', 3], ['bite', 2.5], ['stomp', 1]])
+  if (d < 360 * DS) return w([['stomp', 3], ['claw', 1.5], ['roar', 1]])
   return w([['breath', 3], ['roar', 1.1], ['bite', 1.2], ...(dr.act === 4 ? [['volley', 1.4] as [string, number]] : [])])
 }
 function dragonHitCone(p: V2, o: V2, a: number, half: number, range: number) {
@@ -2299,7 +2301,7 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
           spawnZone(g, v(np.x + rnd(-30, 30), np.y + rnd(-30, 30)), 'fire', 72, 20, 5.5)
           spawnParticles(g, np, 10, ['#ff6a1a', '#ffd24a', '#ff3000'][rndI(0, 2)], 200, 0.6)
         }
-        if (!a.hit && dist(p.pos, np) < 120) { a.hit = true; hurt(34, np, 360) }
+        if (!a.hit && dist(p.pos, np) < 120 * DS) { a.hit = true; hurt(34, np, 360) }
         if (Math.random() < 0.3) Sfx.fireCast()
         if (u >= 1) { dr.altT = 1; done() }
       }
@@ -2339,20 +2341,20 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       if (live && !a.hit) {
         a.hit = true
         const o = pt.at(120, 0, false)
-        if (dragonHitCone(p.pos, o, a.a, 0.8, 330)) hurt(36, o, 420)
-        spawnFx(g, 'shock', o, '#ff8a5a', 300, 0.35); g.screenShake = Math.max(g.screenShake, 0.6); Sfx.slam()
-        for (let k = 0; k < 3; k++) spawnParticles(g, v(o.x + Math.cos(a.a + (k - 1) * 0.4) * 240, o.y + Math.sin(a.a + (k - 1) * 0.4) * 240), 6, '#ffd0a0', 160, 0.4)
+        if (dragonHitCone(p.pos, o, a.a, 0.8, 330 * DS)) hurt(36, o, 420)
+        spawnFx(g, 'shock', o, '#ff8a5a', 300 * DS, 0.35); g.screenShake = Math.max(g.screenShake, 0.6); Sfx.slam()
+        for (let k = 0; k < 3; k++) spawnParticles(g, v(o.x + Math.cos(a.a + (k - 1) * 0.4) * 240 * DS, o.y + Math.sin(a.a + (k - 1) * 0.4) * 240 * DS), 6, '#ffd0a0', 160, 0.4)
       }
       if (a.t >= a.tele + 0.25) { done(); if (dr.act === 4 && Math.random() < 0.45) dr.atkCd = 0.2 }
       break
     }
     case 'bite': {
       if (live) {
-        const st = Math.min(1, u) * 210, prev = a.trav
+        const st = Math.min(1, u) * 210 * DS, prev = a.trav
         a.trav = st
         dr.gp.x += Math.cos(a.a) * (st - prev); dr.gp.y += Math.sin(a.a) * (st - prev)
         dr.jaw = 1.2
-        if (!a.hit && dist(p.pos, dragonPts(g).headG) < 130) { a.hit = true; hurt(44, dragonPts(g).headG, 300) }
+        if (!a.hit && dist(p.pos, dragonPts(g).headG) < 130 * DS) { a.hit = true; hurt(44, dragonPts(g).headG, 300) }
         if (u >= 1) { spawnFx(g, 'nova', dragonPts(g).headG, '#ffffff', 70, 0.25); Sfx.chargeHit(); done() }
       }
       break
@@ -2361,8 +2363,8 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       if (live && !a.hit) {
         a.hit = true
         const o = pt.hips
-        if (dragonHitCone(p.pos, o, a.a, 1.35, 520)) hurt(30, o, 560)
-        spawnFx(g, 'shock', o, '#e8b070', 480, 0.4); g.screenShake = Math.max(g.screenShake, 0.7); Sfx.gust()
+        if (dragonHitCone(p.pos, o, a.a, 1.35, 520 * DS)) hurt(30, o, 560)
+        spawnFx(g, 'shock', o, '#e8b070', 480 * DS, 0.4); g.screenShake = Math.max(g.screenShake, 0.7); Sfx.gust()
       }
       if (a.t >= a.tele + 0.35) done()
       break
@@ -2372,7 +2374,7 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       if (live) {
         a.a += a.sweep * (dr.act === 4 ? 1.9 : 1.5) / a.dur * dt * (dr.act === 4 ? 1 : 1)
         dr.heading = turnTo(dr.heading, a.a, dt * 4)
-        const o = dragonPts(g).headG, rng = 760
+        const o = dragonPts(g).headG, rng = D_BR
         if (dragonHitCone(p.pos, o, a.a, 0.2, rng) && !stoneBlocks(g, o, p.pos)) hurt(22, o, 0)   // a tower is cover
         for (let k = 0; k < 5; k++) { const fd = rnd(20, rng), fa = a.a + rnd(-0.18, 0.18); spawnParticles(g, v(o.x + Math.cos(fa) * fd, o.y + Math.sin(fa) * fd), 1, ['#ff6600', '#ffaa00', '#ff3000', '#ffd24a'][rndI(0, 3)], 70, 0.5) }
         a.n += dt
@@ -2400,8 +2402,8 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     case 'stomp': {
       if (live && !a.hit) {
         a.hit = true
-        if (dist(p.pos, dr.gp) < 360) hurt(30, dr.gp, 520)
-        spawnFx(g, 'shock', { ...dr.gp }, '#ffb347', 360, 0.5); spawnParticles(g, dr.gp, 30, '#8a6a50', 360, 0.8)
+        if (dist(p.pos, dr.gp) < 360 * DS) hurt(30, dr.gp, 520)
+        spawnFx(g, 'shock', { ...dr.gp }, '#ffb347', 360 * DS, 0.5); spawnParticles(g, dr.gp, 30, '#8a6a50', 360, 0.8)
         g.screenShake = Math.max(g.screenShake, 1.0); Sfx.slam(); Sfx.stomp()
       }
       if (a.t >= a.tele + 0.3) done()
@@ -2416,8 +2418,8 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
         dr.heading = turnTo(dr.heading, Math.atan2(a.to.y - a.from.y, a.to.x - a.from.x), dt * 3)
       } else {
         dr.gp = { ...a.to }; dr.alt = 0; dr.altT = 0
-        dragonShock(g, a.to, 250, 52, 640, wpn, gear)
-        for (let i = 0; i < 8; i++) { const an = i / 8 * Math.PI * 2; spawnZone(g, v(a.to.x + Math.cos(an) * 300, a.to.y + Math.sin(an) * 300), 'fire', 66, 16, 5) }
+        dragonShock(g, a.to, 250 * DS, 52, 640, wpn, gear)
+        for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; spawnZone(g, v(a.to.x + Math.cos(an) * 300 * DS, a.to.y + Math.sin(an) * 300 * DS), 'fire', 66, 16, 5) }
         dr.mode = 'stuck'; dr.modeT = 4.6
         g.phaseBanner = { text: 'IT IS PINNED', sub: 'Its claws are stuck in the stone — SWORD!', timer: 2.0 }
         dr.atk = null; dr.atkCd = 5.6
@@ -2443,7 +2445,15 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
   dr.actT += dt; dr.memory = Math.max(0, dr.memory - dt * 0.16)
   dr.hintT = Math.max(0, dr.hintT - dt); dr.shatter = Math.max(0, dr.shatter - dt)
   dr.jaw = Math.max(0, dr.jaw - dt * 1.2)
+  const beat0 = Math.floor(dr.flap / (Math.PI * 2))
   dr.flap += dt * (dr.alt > 0.05 ? 3.0 : 0.6)
+  // every downbeat of those wings is felt across the courtyard
+  if (dr.alt > 0.2 && !dr.set && Math.floor(dr.flap / (Math.PI * 2)) !== beat0) {
+    g.screenShake = Math.max(g.screenShake, 0.22 + 0.25 * (1 - dr.alt)); Sfx.wingFlap()
+    for (let i = 0; i < 10; i++) { const an = rnd(0, Math.PI * 2), rr = rnd(300, 900); spawnParticles(g, v(dr.gp.x + Math.cos(an) * rr, dr.gp.y + Math.sin(an) * rr), 1, '#8a7a60', 260, 0.7) }
+  }
+  // the legend's name, once the old tale has been set: a roar that shakes the court
+  if (dr.act === 1 && dr.actT >= 5.6 && dr.actT - dt < 5.6) { g.screenShake = Math.max(g.screenShake, 1.8); Sfx.dragonRoar(); dr.jaw = 1.6 }
   // bombs from the sky
   dr.bombs = dr.bombs.filter(bo => {
     bo.t -= dt
@@ -2465,11 +2475,11 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       if (dr.act === 1) {
         dr.orbitA += 0.2 * dr.orbitDir * dt
         if (Math.random() < dt * 0.05) dr.orbitDir *= -1
-        tgt = v(D_C.x + Math.cos(dr.orbitA) * 1000, D_C.y + Math.sin(dr.orbitA) * 700)
+        tgt = v(D_C.x + Math.cos(dr.orbitA) * 1000, D_C.y + 260 + Math.sin(dr.orbitA) * 560)   // centred low: at full height it is drawn ~530px up, and must stay in the sky over the court
       } else {
         dr.orbitA += 0.32 * dr.orbitDir * dt
         if (Math.random() < dt * 0.06) dr.orbitDir *= -1
-        tgt = v(clamp(p.pos.x + Math.cos(dr.orbitA) * 600, 200, D_W - 200), clamp(p.pos.y + Math.sin(dr.orbitA) * 430, 260, D_HT - 160))
+        tgt = v(clamp(p.pos.x + Math.cos(dr.orbitA) * 700, 300, D_W - 300), clamp(p.pos.y + 120 + Math.sin(dr.orbitA) * 460, 560, D_HT - 160))
       }
       const d = v(tgt.x - dr.gp.x, tgt.y - dr.gp.y), dl = Math.hypot(d.x, d.y), sp = dr.act === 1 ? 430 : 380
       if (dl > 2) { const st = Math.min(dl, sp * dt); dr.gp.x += d.x / dl * st; dr.gp.y += d.y / dl * st; dr.heading = turnTo(dr.heading, Math.atan2(d.y, d.x), dt * 1.8) }
@@ -2481,7 +2491,7 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     if (!busy || dr.atk?.type === 'volley') dr.heading = turnTo(dr.heading, want, dt * (dr.act === 4 ? 1.35 : 1.05))
     const pt = dragonPts(g), dHead = dist(p.pos, pt.headG)
     let df = want - dr.heading; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2
-    if (!dr.atk && dHead > 260 && Math.abs(df) < 0.7) {
+    if (!dr.atk && dHead > 260 * DS && Math.abs(df) < 0.7) {
       const sp = dr.act === 4 ? 150 : 115
       dr.gp.x += Math.cos(dr.heading) * sp * dt; dr.gp.y += Math.sin(dr.heading) * sp * dt
       dr.walk += dt * 3.2; dr.stepT -= dt
@@ -2534,7 +2544,7 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     const dp = dist(p.pos, D_C)
     if (dp > dr.floorR - 24) { const n = norm(v(p.pos.x - D_C.x, p.pos.y - D_C.y)); p.pos.x = D_C.x + n.x * (dr.floorR - 24); p.pos.y = D_C.y + n.y * (dr.floorR - 24) }
     const dg = dist(dr.gp, D_C)
-    if (dg > dr.floorR - 220) { const n = norm(v(dr.gp.x - D_C.x, dr.gp.y - D_C.y)); dr.gp.x = D_C.x + n.x * (dr.floorR - 220); dr.gp.y = D_C.y + n.y * (dr.floorR - 220) }
+    if (dg > dr.floorR - 300) { const n = norm(v(dr.gp.x - D_C.x, dr.gp.y - D_C.y)); dr.gp.x = D_C.x + n.x * (dr.floorR - 300); dr.gp.y = D_C.y + n.y * (dr.floorR - 300) }
   }
   // act III: a quarter of the courtyard bursts into flame
   if (dr.act === 3) {
@@ -2582,12 +2592,12 @@ function dragonBody(g: GS, dt: number) {
   void dt
   const dr = g.dragon!, p = g.player
   if (dr.mode !== 'fly' || dr.act === 4) {
-    dr.gp.x = clamp(dr.gp.x, 260, D_W - 260); dr.gp.y = clamp(dr.gp.y, 260, D_HT - 200)
+    dr.gp.x = clamp(dr.gp.x, 340, D_W - 340); dr.gp.y = clamp(dr.gp.y, 320, D_HT - 260)
   }
   if (dr.alt < 0.22 && !g.burrow) {
     const pt = dragonPts(g)
-    const circles: [V2, number][] = [[pt.at(40, 0, false), 112], [pt.hips, 98]]
-    if (dr.mode === 'down') circles.push([pt.headG, 56])
+    const circles: [V2, number][] = [[pt.at(40, 0, false), 112 * DS], [pt.hips, 98 * DS]]
+    if (dr.mode === 'down') circles.push([pt.headG, 56 * DS])
     for (const [c, r] of circles) {
       const d = dist(p.pos, c), m = r + 14
       if (d < m) { const n = d > 0.01 ? norm(v(p.pos.x - c.x, p.pos.y - c.y)) : v(1, 0); p.pos.x = c.x + n.x * m; p.pos.y = c.y + n.y * m }
@@ -2839,7 +2849,7 @@ function renderDragon(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   const dr = g.dragon; if (!dr) return
   const pt = dragonPts(g), pose = dragonPose(g, t)
   // the shadow on the ground — in the air it is all you can see of where it will land
-  ctx.save(); ctx.translate(dr.gp.x, dr.gp.y); ctx.rotate(dr.heading); ctx.scale(1 + dr.alt * 0.12, 1 + dr.alt * 0.12)
+  ctx.save(); ctx.translate(dr.gp.x, dr.gp.y); ctx.rotate(dr.heading); ctx.scale(DS * (1 + dr.alt * 0.12), DS * (1 + dr.alt * 0.12))
   ctx.fillStyle = `rgba(0,0,0,${(0.42 - dr.alt * 0.18).toFixed(3)})`
   ctx.beginPath(); ctx.ellipse(-40, 0, 300, 110, 0, 0, Math.PI * 2); ctx.fill()
   ctx.beginPath(); ctx.ellipse(-470, 0, 260, 40, 0, 0, Math.PI * 2); ctx.fill()
@@ -2946,44 +2956,44 @@ function renderDragonFx(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   if (a.type === 'strafe') {
     const L = dist(a.from, a.to), ang = Math.atan2(a.to.y - a.from.y, a.to.x - a.from.x)
     ctx.translate(a.from.x, a.from.y); ctx.rotate(ang)
-    ctx.fillStyle = tele ? warnFill(1) : 'rgba(255,120,40,0.16)'; ctx.fillRect(0, -120, L, 240)
-    ctx.strokeStyle = warnLine; ctx.lineWidth = 6; ctx.setLineDash([34, 20]); ctx.strokeRect(0, -120, L, 240); ctx.setLineDash([])
+    ctx.fillStyle = tele ? warnFill(1) : 'rgba(255,120,40,0.16)'; ctx.fillRect(0, -120 * DS, L, 240 * DS)
+    ctx.strokeStyle = warnLine; ctx.lineWidth = 6; ctx.setLineDash([34, 20]); ctx.strokeRect(0, -120 * DS, L, 240 * DS); ctx.setLineDash([])
     ctx.fillStyle = `rgba(255,200,120,${0.5 + 0.4 * pu})`
     for (let x = 200; x < L; x += 260) { ctx.beginPath(); ctx.moveTo(x, -40); ctx.lineTo(x + 60, 0); ctx.lineTo(x, 40); ctx.closePath(); ctx.fill() }
   } else if (a.type === 'claw' && tele) {
-    const o = pt.at(120, 0, false); cone(o, a.a, 0.8, 330); ctx.fillStyle = warnFill(1); ctx.fill(); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.stroke()
+    const o = pt.at(120, 0, false); cone(o, a.a, 0.8, 330 * DS); ctx.fillStyle = warnFill(1); ctx.fill(); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.stroke()
   } else if (a.type === 'tail' && tele) {
-    const o = pt.hips; cone(o, a.a, 1.35, 520); ctx.fillStyle = warnFill(1); ctx.fill(); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.stroke()
+    const o = pt.hips; cone(o, a.a, 1.35, 520 * DS); ctx.fillStyle = warnFill(1); ctx.fill(); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.stroke()
   } else if (a.type === 'bite' && tele) {
     const o = pt.headG; ctx.translate(o.x, o.y); ctx.rotate(a.a)
-    ctx.fillStyle = warnFill(1); ctx.fillRect(-40, -110, 380, 220); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.strokeRect(-40, -110, 380, 220)
+    ctx.fillStyle = warnFill(1); ctx.fillRect(-40, -130 * DS, 380 * DS, 260 * DS); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.strokeRect(-40, -130 * DS, 380 * DS, 260 * DS)
   } else if (a.type === 'breath') {
     const o = pt.headG
     if (tele) {
       const a0 = a.a, a1 = a.a + a.sweep * (dr.act === 4 ? 1.9 : 1.5)
-      ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.arc(o.x, o.y, 760, Math.min(a0, a1) - 0.2, Math.max(a0, a1) + 0.2); ctx.closePath()
+      ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.arc(o.x, o.y, D_BR, Math.min(a0, a1) - 0.2, Math.max(a0, a1) + 0.2); ctx.closePath()
       ctx.fillStyle = warnFill(0.8); ctx.fill(); ctx.strokeStyle = warnLine; ctx.lineWidth = 4; ctx.setLineDash([24, 14]); ctx.stroke(); ctx.setLineDash([])
     } else {
       ctx.globalCompositeOperation = 'lighter'
-      const fg = ctx.createRadialGradient(o.x, o.y, 30, o.x, o.y, 760)
+      const fg = ctx.createRadialGradient(o.x, o.y, 30, o.x, o.y, D_BR)
       fg.addColorStop(0, 'rgba(255,240,180,0.85)'); fg.addColorStop(0.35, 'rgba(255,140,40,0.55)'); fg.addColorStop(1, 'rgba(255,40,0,0)')
-      ctx.fillStyle = fg; cone(o, a.a, 0.2 + 0.03 * Math.sin(t * 30), 760); ctx.fill()
+      ctx.fillStyle = fg; cone(o, a.a, 0.2 + 0.03 * Math.sin(t * 30), D_BR); ctx.fill()
     }
   } else if (a.type === 'roar' && tele) {
     const o = pt.headG
     ctx.strokeStyle = warnLine; ctx.lineWidth = 6; ctx.setLineDash([30, 20])
     ctx.beginPath(); ctx.arc(o.x, o.y, 980 * (0.3 + 0.7 * k), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
-    ctx.fillStyle = `rgba(255,220,140,${0.85 * pu})`; ctx.font = 'bold 26px "Press Start 2P", monospace'; ctx.textAlign = 'center'; ctx.fillText('DODGE!', o.x, o.y - 140)
+    ctx.fillStyle = `rgba(255,220,140,${0.85 * pu})`; ctx.font = 'bold 26px "Press Start 2P", monospace'; ctx.textAlign = 'center'; ctx.fillText('DODGE!', o.x, o.y - 200)
   } else if (a.type === 'stomp' && tele) {
-    ctx.beginPath(); ctx.arc(dr.gp.x, dr.gp.y, 360, 0, Math.PI * 2); ctx.fillStyle = warnFill(1); ctx.fill(); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.stroke()
+    ctx.beginPath(); ctx.arc(dr.gp.x, dr.gp.y, 360 * DS, 0, Math.PI * 2); ctx.fillStyle = warnFill(1); ctx.fill(); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.stroke()
   } else if (a.type === 'gust' && tele) {
     ctx.strokeStyle = 'rgba(230,210,170,0.55)'; ctx.lineWidth = 5; ctx.setLineDash([22, 16])
     ctx.beginPath(); ctx.arc(dr.gp.x, dr.gp.y, 860, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
     ctx.fillStyle = `rgba(230,210,170,${0.06 + 0.1 * k})`; ctx.fill()
   } else if (a.type === 'dive' && tele) {
-    ctx.beginPath(); ctx.arc(a.to.x, a.to.y, 250, 0, Math.PI * 2); ctx.fillStyle = warnFill(1.2); ctx.fill()
+    ctx.beginPath(); ctx.arc(a.to.x, a.to.y, 250 * DS, 0, Math.PI * 2); ctx.fillStyle = warnFill(1.2); ctx.fill()
     ctx.strokeStyle = warnLine; ctx.lineWidth = 7; ctx.stroke()
-    ctx.beginPath(); ctx.arc(a.to.x, a.to.y, 250 * (1 - k), 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,230,180,0.8)'; ctx.lineWidth = 4; ctx.stroke()
+    ctx.beginPath(); ctx.arc(a.to.x, a.to.y, 250 * DS * (1 - k), 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,230,180,0.8)'; ctx.lineWidth = 4; ctx.stroke()
   }
   ctx.restore()
 }
@@ -3063,6 +3073,19 @@ function renderDragonHud(ctx: CanvasRenderingContext2D, g: GS, t: number) {
       ctx.font = '12px "Press Start 2P", monospace'; ctx.fillText('DID ANYONE EVER TELL YOU...', CW / 2, CH * 0.36)
       ctx.font = '7px "Press Start 2P", monospace'; ctx.fillStyle = '#d8c49a'; ctx.fillText('how you became a legend?', CW / 2, CH * 0.36 + 24)
     }
+    ctx.restore()
+  }
+  if (dr.act === 1 && dr.actT > 5.6 && dr.actT < 10.5) {
+    // THE ELDER DRAGON — slammed in with the roar
+    const k = dr.actT - 5.6, a = clamp(Math.min(k / 0.25, (4.9 - k) / 1.0), 0, 1), sc = 1 + Math.max(0, 0.35 - k) * 1.6
+    ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'
+    const bg = ctx.createLinearGradient(0, CH * 0.32, 0, CH * 0.6); bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(0.5, 'rgba(10,2,0,0.62)'); bg.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = bg; ctx.fillRect(0, CH * 0.32, CW, CH * 0.28)
+    ctx.translate(CW / 2, CH * 0.45); ctx.scale(sc, sc)
+    ctx.shadowColor = '#ff5a1a'; ctx.shadowBlur = 26
+    ctx.font = '30px "Press Start 2P", monospace'; ctx.fillStyle = '#ffd890'; ctx.fillText('THE ELDER DRAGON', 0, 0)
+    ctx.shadowBlur = 0; ctx.fillStyle = '#ff9a4a'; ctx.fillRect(-CW * 0.28, 16, CW * 0.56, 2)
+    ctx.font = '9px "Press Start 2P", monospace'; ctx.fillStyle = '#e8c890'; ctx.fillText('THE OLDEST FIRE  ·  BANE OF ARMIES  ·  LORD OF THE SKY-FORTRESS', 0, 40)
     ctx.restore()
   }
 }
@@ -3746,11 +3769,11 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   // Camera smooth follow
   if (g.dragon) {
     // the Dragon: the camera pulls wide while it flies, and leans toward it so you see what is coming
-    const dr = g.dragon, zt = dr.set ? 0.5 : dr.mode === 'fly' ? 0.52 : 0.64
+    const dr = g.dragon, zt = dr.set ? 0.44 : dr.mode === 'fly' ? 0.47 : 0.55
     g.zoom += (zt - g.zoom) * Math.min(1, dt * 0.9)
   }
   const viewW = CW / g.zoom, viewH = CH / g.zoom   // zoom < 1 shows more of the arena
-  const lean = !g.dragon ? 0 : g.dragon.set ? 0.5 : g.dragon.mode === 'fly' ? 0.4 : 0.26
+  const lean = !g.dragon ? 0 : g.dragon.act === 1 && g.dragon.actT < 10 ? 0.85 : g.dragon.set ? 0.55 : g.dragon.mode === 'fly' ? 0.42 : 0.34   // the opening: the camera turns to look at it
   const fcx = g.dragon ? p.pos.x + clamp(g.dragon.gp.x - p.pos.x, -1100, 1100) * lean : p.pos.x
   const fcy = g.dragon ? p.pos.y + clamp(g.dragon.gp.y - g.dragon.alt * D_H - p.pos.y, -900, 900) * lean : p.pos.y
   const tcx = clamp(fcx - viewW / 2, 0, Math.max(0, WW - viewW)), tcy = clamp(fcy - viewH / 2, 0, Math.max(0, WH - viewH))
