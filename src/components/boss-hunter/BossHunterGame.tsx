@@ -452,7 +452,7 @@ const HUNT_COUNT = 7
 const BOSS_TRACK = ['spider', 'drake', 'griffin', 'wyrm', 'golem', 'warden', 'king', 'hunter', 'dragon'] as const
 // the carousel of quarries (7 = the Hunter is never picked; 8 = the Dragon, the Prologue)
 const PICK: BossId[] = [0, 1, 2, 3, 4, 5, 6, 8]
-type GearId = 'spider_fang' | 'venom_bow' | 'web_amulet' | 'drake_sword' | 'fire_staff' | 'ember_armor' | 'thunder_blade' | 'storm_bow' | 'feather_boots' | 'wyrm_scale' | 'stone_heart' | 'warden_aegis' | 'dragon_tooth' | 'dragon_armor'
+type GearId = 'spider_fang' | 'venom_bow' | 'web_amulet' | 'drake_sword' | 'fire_staff' | 'ember_armor' | 'thunder_blade' | 'storm_bow' | 'feather_boots' | 'wyrm_scale' | 'stone_heart' | 'warden_aegis' | 'dragon_tooth' | 'dragon_armor' | 'quarry_stalker' | 'warden_staff' | 'warden_robes' | 'king_mace' | 'hollow_crown' | 'ninja_katana'
 
 interface WeaponDef {
   id: WeaponId; name: string; icon: string; color: string
@@ -714,19 +714,19 @@ const BOSS_DEFS: BossDef[] = [
     id: 4, name: 'Faultbreaker', color: '#d9a05a', icon: '🗿', element: 'earth',
     lore: 'The Rock Golem of the Split Quarry. Arrows chip his stone hide; blades crack it. At his heart burns a core that only opens when he braces to break the world.',
     hp: 14400, size: 120, enrageAt: 0.60,
-    rewards: ['stone_heart'], arenaType: 'golem',
+    rewards: ['stone_heart', 'quarry_stalker', 'ninja_katana'], arenaType: 'golem',
   },
   {
     id: 5, name: 'The Hollow Warden', color: '#a58bff', icon: '🛡️', element: 'spirit',
     lore: 'An empty suit of gate-armour that still keeps the Broken Gate. When he forms his ward he splits off an echo of himself — blades pass through it, only bows and spells can bring it down. Break the ward and he kneels, open to the axe.',
     hp: 9000, size: 92, enrageAt: 0.60,
-    rewards: ['warden_aegis'], arenaType: 'warden',
+    rewards: ['warden_aegis', 'warden_staff', 'warden_robes'], arenaType: 'warden',
   },
   {
     id: 6, name: 'The Hollow King', color: '#e0b860', icon: '👑', element: 'royal',
     lore: 'He guards the last sealed gate. Every minion you have cut down came from behind it. He knocks hunters across his court, breaks their cover, and calls his own back home.',
     hp: 15600, size: 104, enrageAt: 0.55,
-    rewards: [], arenaType: 'king',
+    rewards: ['king_mace', 'hollow_crown'], arenaType: 'king',
   },
   {
     id: 7, name: 'The Hunter', color: '#e8dcc0', icon: '🗡️', element: 'royal',
@@ -754,7 +754,13 @@ const GEAR_DEFS: Record<GearId, GearDef> = {
   storm_bow:     { id: 'storm_bow',     name: 'Storm Bow',           icon: '🌩️', desc: '+34% damage; arrows are lightning bolts — 50 dmg AOE on impact (Griffin-tier upgrade)' },
   feather_boots: { id: 'feather_boots', name: 'Feather Armour',      icon: '🪶', desc: 'Feather-light — +22% move speed. No damage reduction.' },
   warden_aegis:  { id: 'warden_aegis',  name: "Warden's Aegis",     icon: '🛡️', desc: 'Gate-warden plate — reduces all incoming damage by 50%, grants +50 max HP and makes you immune to knockback and slows (Warden-tier upgrade)' },
-  stone_heart:   { id: 'stone_heart',   name: 'Stoneheart Plate',    icon: '🗿', desc: 'Golem-forged plate — reduces all incoming damage by 45%, grants +40 max HP and makes you immune to knockback (Golem-tier upgrade)' },
+  stone_heart:   { id: 'stone_heart',   name: 'Stoneheart Plate',    icon: '🗿', desc: 'Golem-forged HEAVY plate — reduces all incoming damage by 50%, grants +50 max HP and makes you immune to knockback. It is heavy: you move 20% slower (Golem-tier upgrade)' },
+  ninja_katana:  { id: 'ninja_katana',  name: 'Shadow Katana',       icon: '🗡️', desc: 'A long ninja blade from the quarry — enormous reach, +50% damage and a swift draw (Golem-tier upgrade)' },
+  quarry_stalker:{ id: 'quarry_stalker',name: 'Quarry Stalker Leathers', icon: '🥾', desc: 'Light ranged armour cut from the quarry — +30% damage with bows and spells, 25% less damage taken, +10% move speed (Golem-tier upgrade)' },
+  warden_staff:  { id: 'warden_staff',  name: "Warden's Staff",      icon: '🔱', desc: 'The gate-keeper\'s own staff — spirit bolts hit +55% harder, splash on impact, and the staff channels 15% faster (Warden-tier upgrade)' },
+  warden_robes:  { id: 'warden_robes',  name: "Warden's Spirit Robes", icon: '🧙', desc: 'Mage robes woven from gate-light — abilities recharge 35% faster, +20% damage with bows and spells, 15% less damage taken, +20 max HP (Warden-tier upgrade)' },
+  king_mace:     { id: 'king_mace',     name: "The King's Mace",     icon: '🔨', desc: 'The Hollow King\'s mace — slow, crushing blows for +110% damage in a wide arc, 12% chance to stagger the boss (King-tier upgrade)' },
+  hollow_crown:  { id: 'hollow_crown',  name: 'Hollow Crown',        icon: '👑', desc: '"I thought you and the king died." Wearing it makes you a GHOST — you take no damage and can fight any boss, but nothing you do while ghostly sets a high score, best time or leaderboard rank.' },
   dragon_tooth:  { id: 'dragon_tooth',  name: 'Dragon Tooth Dagger', icon: '🦷', desc: 'A fang of the Elder Dragon — fast, +60% damage, and every 4th hit bursts in dragonfire (+120 dmg) (Dragon-tier upgrade)' },
   dragon_armor:  { id: 'dragon_armor',  name: 'Dragonscale Armour',  icon: '🐉', desc: 'Obsidian dragon scale with a living ember heart — reduces incoming damage by 30%, +25 max HP, and burning ground cannot touch you' },
   wyrm_scale:    { id: 'wyrm_scale',    name: 'Wyrm Scale Armour',   icon: '❄️', desc: 'Frost-forged dragon plate — reduces all incoming damage by 40% and makes you immune to slows (Wyrm-tier upgrade)' },
@@ -765,6 +771,7 @@ const GEAR_CATEGORY: Record<GearId, 'attack' | 'defense'> = {
   thunder_blade: 'attack', storm_bow: 'attack', feather_boots: 'defense',
   wyrm_scale: 'defense', stone_heart: 'defense', warden_aegis: 'defense',
   dragon_tooth: 'attack', dragon_armor: 'defense',
+  quarry_stalker: 'defense', warden_staff: 'attack', warden_robes: 'defense', king_mace: 'attack', hollow_crown: 'defense', ninja_katana: 'attack',
 }
 
 /* ═══ WEAPON SELECT (base weapons + unlocked weapon rewards) ═══ */
@@ -779,6 +786,9 @@ const LOADOUT_WEAPONS: LoadoutWeapon[] = [
   { id: 'fire_staff',    base: 'staff', gear: 'fire_staff',    unlock: 'fire_staff',    name: 'Fire Staff',          icon: '🔥', color: '#E67E22', sub: 'Ranged • splash firebolts + fireball Q' },
   { id: 'thunder_blade', base: 'sword', gear: 'thunder_blade', unlock: 'thunder_blade', name: 'Thunder Blade',       icon: '⚡', color: '#F1C40F', sub: 'Melee • lightning every 3rd hit' },
   { id: 'dragon_tooth',  base: 'sword', gear: 'dragon_tooth',  unlock: 'dragon_tooth',  name: 'Dragon Tooth Dagger', icon: '🦷', color: '#ff6a2a', sub: 'Melee • fast, dragonfire every 4th hit' },
+  { id: 'ninja_katana',  base: 'sword', gear: 'ninja_katana',  unlock: 'ninja_katana',  name: 'Shadow Katana',       icon: '🗡️', color: '#c7d0e0', sub: 'Melee • very long reach, swift' },
+  { id: 'warden_staff',  base: 'staff', gear: 'warden_staff',  unlock: 'warden_staff',  name: "Warden's Staff",      icon: '🔱', color: '#7fe8ff', sub: 'Ranged • spirit bolts, splash' },
+  { id: 'king_mace',     base: 'sword', gear: 'king_mace',     unlock: 'king_mace',     name: "The King's Mace",     icon: '🔨', color: '#e0b860', sub: 'Melee • slow, crushing, staggers' },
   { id: 'storm_bow',     base: 'bow',   gear: 'storm_bow',     unlock: 'storm_bow',     name: 'Storm Bow',           icon: '🌩️', color: '#F1C40F', sub: 'Ranged • AOE lightning bolts' },
 ]
 // PIECE_2_START
@@ -870,7 +880,8 @@ function mkState(wpn: WeaponDef, boss: BossDef, gear: GearId[]): GS {
   // weapon-path durability: melee tankiest, bow balanced, magic glass cannon
   let baseHp = wpn.id === 'sword' ? 180 : wpn.id === 'staff' ? 150 : 150
   if (gear.includes('ember_armor')) baseHp += 30   // ember plate also grants bonus HP (buff)
-  if (gear.includes('stone_heart')) baseHp += 40   // stoneheart plate
+  if (gear.includes('stone_heart')) baseHp += 50   // stoneheart plate
+  if (gear.includes('warden_robes')) baseHp += 20  // spirit robes
   if (gear.includes('warden_aegis')) baseHp += 50  // warden's aegis — the toughest armour
   if (gear.includes('dragon_armor')) baseHp += 25  // dragonscale
   if (wpn.id === 'hollow') baseHp = 170            // the hollowling: small, quick, no armour
@@ -976,7 +987,9 @@ function dealDmgToPlayer(g: GS, dmg: number, wpn: WeaponDef, gear: GearId[], kno
   else if (wpn.id === 'staff') fd = Math.round(fd * 1.05)
   if (gear.includes('ember_armor')) fd = Math.round(fd * 0.55)       // heavy ember plate — best mitigation (buffed)
   else if (gear.includes('warden_aegis')) fd = Math.round(fd * 0.50) // warden plate — the heaviest mitigation
-  else if (gear.includes('stone_heart')) fd = Math.round(fd * 0.55)  // golem plate — heavy mitigation (+HP, no knockback)
+  else if (gear.includes('stone_heart')) fd = Math.round(fd * 0.50)  // golem plate — heavy mitigation (+HP, no knockback, but slow)
+  else if (gear.includes('quarry_stalker')) fd = Math.round(fd * 0.75) // quarry leathers — light and quick
+  else if (gear.includes('warden_robes')) fd = Math.round(fd * 0.85)   // spirit robes
   else if (gear.includes('wyrm_scale')) fd = Math.round(fd * 0.60)   // frost dragon plate — heavy mitigation
   else if (gear.includes('dragon_armor')) fd = Math.round(fd * 0.70) // dragonscale — it was never about the defence
   else if (gear.includes('web_amulet')) fd = Math.round(fd * 0.78)   // webbing — light mitigation
@@ -1063,6 +1076,8 @@ function dealDmgToBoss(g: GS, baseDmg: number, gear: GearId[], src: 'melee' | 'r
   let dmg = baseDmg
   let crit = false
   if (g.bigKing > 0) dmg *= 1.8            // Hollowling: Little Big King
+  if (src === 'ranged') { if (gear.includes('quarry_stalker')) dmg *= 1.3; if (gear.includes('warden_robes')) dmg *= 1.2 }
+  if (gear.includes('king_mace') && Math.random() < 0.12) b.stunTimer = Math.max(b.stunTimer, 1.2)
   if (g.mirror) g.mirror.farT = 3.2         // you hurt him: the Hunter turns on you
   // drake_sword's damage bonus lives in the basic-hit multiplier now; here it only stuns
   if (gear.includes('drake_sword') && Math.random() < 0.15) b.stunTimer = Math.max(b.stunTimer, 1.5)
@@ -4297,7 +4312,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   if (g.webProcAnim) { g.webProcAnim.timer -= dt; if (g.webProcAnim.timer <= 0) g.webProcAnim = null }
   for (let i = 0; i < p.abilityCds.length; i++) {
     const was = p.abilityCds[i]
-    p.abilityCds[i] = Math.max(0, was - dt)
+    p.abilityCds[i] = Math.max(0, was - dt * (gear.includes('warden_robes') ? 1.35 : 1))
     if (was > 0 && p.abilityCds[i] <= 0) { p.abilityReadyFlash[i] = 0.55; Sfx.uiClick() }   // ability ready feedback
     p.abilityReadyFlash[i] = Math.max(0, p.abilityReadyFlash[i] - dt)
   }
@@ -4401,7 +4416,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   }
 
   // Player movement
-  const speedMult = (p.slowTimer > 0 ? 0.45 : 1) * (wpn.id === 'staff' ? 1.15 : 1) * (gear.includes('feather_boots') ? 1.22 : 1) * (wpn.id === 'hollow' ? (g.bigKing > 0 ? 1.05 : 1.24) : 1)   // mages kite a bit; feather armour = pure speed
+  const speedMult = (p.slowTimer > 0 ? 0.45 : 1) * (wpn.id === 'staff' ? 1.15 : 1) * (gear.includes('feather_boots') ? 1.22 : 1) * (gear.includes('stone_heart') ? 0.8 : 1) * (gear.includes('quarry_stalker') ? 1.1 : 1) * (wpn.id === 'hollow' ? (g.bigKing > 0 ? 1.05 : 1.24) : 1)   // mages kite a bit; feather armour = pure speed
   const speed = 170 * speedMult
   p.moving = false
   if (!p.dodgeTimer && !g.bullChargeDash.active && !g.whirlwindActive && !g.burrow && p.targetPos) {
@@ -4442,8 +4457,8 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   let isRangedAtk = wpn.id !== 'sword' && wpn.id !== 'hollow' && !gear.includes('spider_fang')
   const hollow = wpn.id === 'hollow'
   // melee reach per weapon: dagger short, sword balanced, greatsword long+wide, thunder mid
-  const meleeReach = hollow ? (g.bigKing > 0 ? 110 : 74) : wid === 'dagger' ? 70 : wid === 'dragon_tooth' ? 84 : wid === 'greatsword' ? 160 : wid === 'thunder_sword' ? 108 : 100
-  const meleeArc = hollow ? 1.9 : wid === 'greatsword' ? 2.0 : wid === 'dagger' ? 1.2 : wid === 'dragon_tooth' ? 1.5 : 1.6   // swing cone half-width *2
+  const meleeReach = hollow ? (g.bigKing > 0 ? 110 : 74) : wid === 'dagger' ? 70 : wid === 'dragon_tooth' ? 84 : wid === 'mace' ? 112 : wid === 'katana' ? 158 : wid === 'greatsword' ? 160 : wid === 'thunder_sword' ? 108 : 100
+  const meleeArc = hollow ? 1.9 : wid === 'greatsword' ? 2.0 : wid === 'dagger' ? 1.2 : wid === 'dragon_tooth' ? 1.5 : wid === 'mace' ? 1.9 : wid === 'katana' ? 1.25 : 1.6   // swing cone half-width *2
   let weaponReach = isRangedAtk ? wpn.range : meleeReach
   // target the nearest threat: boss by default, or a closer spiderling if one is swarming
   let tgtMinion: Minion | null = null, tgtDist = g.warden?.shield ? Infinity : dToBoss
@@ -4458,10 +4473,15 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   if (gear.includes('spider_fang')) atkCd *= 0.66   // Spider Fang — fast dual daggers
   if (gear.includes('dragon_tooth')) atkCd *= 0.62  // Dragon Tooth — a fang, quick as a bite
   if (gear.includes('fire_staff')) atkCd *= 0.80    // Fire Staff channels flame faster than the arcane staff
+  if (gear.includes('warden_staff')) atkCd *= 0.85
+  if (gear.includes('ninja_katana')) atkCd *= 0.8
+  if (gear.includes('king_mace')) atkCd *= 1.5      // the King's Mace: slow and crushing
   // ── weapon-tier basic-damage multiplier (the backbone of progression: Starter < Spider < Drake < Griffin) ──
   // Starter = base weapon dmg (1.0). Each upgrade weapon scales its basic hit by its tier multiplier.
   // (fire_staff scales via its firebolt boltDmg below; spider_fang scales via attack speed above.)
-  const gearDmgMult = gear.includes('dragon_tooth') ? 1.6
+  const gearDmgMult = gear.includes('king_mace') ? 2.1
+    : gear.includes('ninja_katana') ? 1.5
+    : gear.includes('dragon_tooth') ? 1.6
     : gear.includes('drake_sword') ? 1.88
     : gear.includes('thunder_blade') ? 1.34
     : gear.includes('storm_bow') ? 1.34
@@ -4476,8 +4496,8 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     } else if (tgtDist <= atkRange && tgtDist >= minRange) {
       p.atkTimer = atkCd
       const atkAngle = Math.atan2(tgtPos.y - p.pos.y, tgtPos.x - p.pos.x)
-      const flashType = hollow ? (isRangedAtk ? 'shot' : 'slash') : wid === 'greatsword' ? 'greatslash' : (wid === 'dagger' || wid === 'dragon_tooth' || wid === 'sword' || wid === 'thunder_sword') ? 'slash' : isRangedAtk ? 'shot' : 'slam'
-      const flashDur = wid === 'greatsword' ? 0.34 : wid === 'sword' ? 0.28 : wid === 'thunder_sword' ? 0.24 : 0.22
+      const flashType = hollow ? (isRangedAtk ? 'shot' : 'slash') : wid === 'greatsword' ? 'greatslash' : (wid === 'dagger' || wid === 'dragon_tooth' || wid === 'sword' || wid === 'thunder_sword' || wid === 'mace' || wid === 'katana') ? 'slash' : isRangedAtk ? 'shot' : 'slam'
+      const flashDur = wid === 'greatsword' ? 0.34 : wid === 'sword' ? 0.28 : wid === 'mace' ? 0.36 : wid === 'thunder_sword' ? 0.24 : 0.22
       g.attackFlash = { angle: atkAngle, timer: flashDur, maxTimer: flashDur, type: flashType, color: flashColor }
       if (gear.includes('venom_bow') && g.poisonTimer <= 0) g.poisonTimer = 5.0
       if (isRangedAtk && hollow) {
@@ -4492,12 +4512,12 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         const isFireStaff = gear.includes('fire_staff')
         const isFirebolt = isFireStaff
         const isArcane = wpn.id === 'staff' && !isFireStaff
-        const projColor = isFireStaff ? '#FF6A1A' : wpn.id === 'staff' ? '#9B59B6' : isVenom ? '#9B59B6' : isStorm ? '#7DFFB0' : '#27AE60'
+        const projColor = isFireStaff ? '#FF6A1A' : gear.includes('warden_staff') ? '#7fe8ff' : wpn.id === 'staff' ? '#9B59B6' : isVenom ? '#9B59B6' : isStorm ? '#7DFFB0' : '#27AE60'
         const isArrow = wpn.id === 'bow' && !isStorm && !isVenom
         const projSpeed = wpn.id === 'staff' ? (isFireStaff ? 500 : 420) : 440
         // Fire Staff bolts hit harder, fly faster and burst with a splash (vs the plain arcane bolt)
-        const boltDmg = isFirebolt ? Math.round(basicDmg * 1.75) : basicDmg
-        g.projectiles.push({ id: ++g.nextProjId, pos: { ...p.pos }, vel: v(dir.x * projSpeed, dir.y * projSpeed), dmg: boltDmg, radius: isFirebolt ? 8.5 : isArcane ? 8 : 6, fromBoss: false, life: 4.0, color: projColor, aoe: isStorm ? 40 : isFirebolt ? 52 : undefined, isLightning: isStorm, isVenom, isArrow, isArcane, isFirebolt, trail: [] })
+        const boltDmg = isFirebolt ? Math.round(basicDmg * 1.75) : gear.includes('warden_staff') ? Math.round(basicDmg * 1.55) : basicDmg
+        g.projectiles.push({ id: ++g.nextProjId, pos: { ...p.pos }, vel: v(dir.x * projSpeed, dir.y * projSpeed), dmg: boltDmg, radius: isFirebolt ? 8.5 : isArcane ? 8 : 6, fromBoss: false, life: 4.0, color: projColor, aoe: isStorm ? 40 : isFirebolt ? 52 : gear.includes('warden_staff') ? 36 : undefined, isLightning: isStorm, isVenom, isArrow, isArcane, isFirebolt, trail: [] })
         if (wpn.id === 'staff') g.mageCircle = Math.max(g.mageCircle, 0.4)
         if (isFireStaff) Sfx.firebolt(); else if (wpn.id === 'staff') Sfx.cast(); else Sfx.shot()
       } else {
@@ -7136,6 +7156,9 @@ function renderBoss(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t: num
 }
 
 function getWeaponId(wpn: WeaponDef, gear: GearId[]): string {
+  if (gear.includes('king_mace')) return 'mace'
+  if (gear.includes('ninja_katana')) return 'katana'
+  if (gear.includes('warden_staff')) return 'warden_staff'
   if (gear.includes('dragon_tooth')) return 'dragon_tooth'
   if (gear.includes('spider_fang')) return 'dagger'
   if (gear.includes('fire_staff')) return 'fire_staff'
@@ -7245,9 +7268,16 @@ function renderPlayer(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, gear
 
   ctx.save(); ctx.translate(p.pos.x, p.pos.y)
   if (g.playerScale !== 1) ctx.scale(g.playerScale, g.playerScale)   // a smaller hunter vs a colossal boss
+  if (gear.includes('hollow_crown')) {   // the Hollow Crown: a ghost — see-through, drifting, crowned in cold light
+    ctx.globalAlpha = 0.5 + 0.12 * Math.sin(t * 3)
+    ctx.save(); ctx.shadowColor = '#bfefff'; ctx.shadowBlur = 16; ctx.fillStyle = '#ffe9a0'
+    const cy = -24 + Math.sin(t * 2.4) * 2
+    ctx.beginPath(); ctx.moveTo(-8, cy + 6); ctx.lineTo(-9, cy - 3); ctx.lineTo(-4, cy + 1); ctx.lineTo(0, cy - 6); ctx.lineTo(4, cy + 1); ctx.lineTo(9, cy - 3); ctx.lineTo(8, cy + 6); ctx.closePath(); ctx.fill(); ctx.restore()
+  }
   // the character's whole look is driven by armour (4 looks: basic + 3)
-  const armour = gear.includes('ember_armor')?'ember':gear.includes('web_amulet')?'web':gear.includes('feather_boots')?'feather':gear.includes('wyrm_scale')?'frost':gear.includes('stone_heart')?'stone':gear.includes('warden_aegis')?'aegis':gear.includes('dragon_armor')?'dragon':'basic'
-  const armGlow = armour==='ember'?'#FF6A1A':armour==='web'?'#9B59B6':armour==='feather'?'#9fc0ff':armour==='frost'?'#7fd4ff':armour==='stone'?'#ffb347':armour==='aegis'?'#b9a6ff':armour==='dragon'?'#ff5a1a':'#caa84a'
+  const armourId = gear.includes('hollow_crown') ? 'crown' : gear.includes('warden_robes') ? 'robes' : gear.includes('quarry_stalker') ? 'quarry' : ''
+  const armour = armourId==='robes'?'web':armourId==='quarry'?'feather':armourId==='crown'?'basic':gear.includes('ember_armor')?'ember':gear.includes('web_amulet')?'web':gear.includes('feather_boots')?'feather':gear.includes('wyrm_scale')?'frost':gear.includes('stone_heart')?'stone':gear.includes('warden_aegis')?'aegis':gear.includes('dragon_armor')?'dragon':'basic'
+  const armGlow = armourId==='robes'?'#8fe8ff':armourId==='quarry'?'#9fd36b':armourId==='crown'?'#d8f4ff':armour==='ember'?'#FF6A1A':armour==='web'?'#9B59B6':armour==='feather'?'#9fc0ff':armour==='frost'?'#7fd4ff':armour==='stone'?'#ffb347':armour==='aegis'?'#b9a6ff':armour==='dragon'?'#ff5a1a':'#caa84a'
   // ground shadow under the character
   ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(0, 13, 13, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore()
   if (p.hitFlash>0) { ctx.shadowColor='#FF0000'; ctx.shadowBlur=24 } else { ctx.shadowColor=armGlow; ctx.shadowBlur=14 }
@@ -7290,7 +7320,10 @@ function renderPlayer(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, gear
   ctx.save(); ctx.rotate(facing)
   // ── CHARACTER — appearance driven entirely by armour (basic / ember / web / feather) ──
   {
-    const L = armour==='ember'   ? { rl:'#cf5740', rm:'#a93226', rd:'#5a1a10', cl:'#7a1d12', pl:'#c0392b', plt:'#e8714e', tr:'#FF8A1A', gl:'#FF6A1A' }
+    const L = armourId==='robes' ? { rl:'#6f6fd8', rm:'#3f3a9a', rd:'#1c1a52', cl:'#2a2478', pl:'#4b46b8', plt:'#8fe8ff', tr:'#bff4ff', gl:'#8fe8ff' }
+            : armourId==='quarry' ? { rl:'#b8a06a', rm:'#7d6a3e', rd:'#3d3320', cl:'#5b6e3a', pl:'#8a9a58', plt:'#c9d68e', tr:'#d8e8a0', gl:'#9fd36b' }
+            : armourId==='crown' ? { rl:'#e4f4ff', rm:'#a9c6dc', rd:'#6f8aa0', cl:'#8fb0c8', pl:'#c4dcee', plt:'#f4fbff', tr:'#e8f8ff', gl:'#d8f4ff' }
+            : armour==='ember'   ? { rl:'#cf5740', rm:'#a93226', rd:'#5a1a10', cl:'#7a1d12', pl:'#c0392b', plt:'#e8714e', tr:'#FF8A1A', gl:'#FF6A1A' }
             : armour==='web'     ? { rl:'#5D2E86', rm:'#4A235A', rd:'#2c1240', cl:'#3b1560', pl:'#5D2E86', plt:'#7D3C98', tr:'#C39BD3', gl:'#9B59B6' }
             : armour==='feather' ? { rl:'#f2f6fb', rm:'#cfd8e6', rd:'#9aa6bc', cl:'#c2ccdd', pl:'#e8eef6', plt:'#ffffff', tr:'#aaccff', gl:'#9fc0ff' }
             : armour==='frost'   ? { rl:'#9fd8ef', rm:'#4a87a8', rd:'#234a5e', cl:'#1f4254', pl:'#356f8a', plt:'#bfe9f7', tr:'#cfeeff', gl:'#7fd4ff' }
@@ -7501,7 +7534,85 @@ function renderPlayer(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, gear
     }
   }
 
-  if (wid === 'dragon_tooth') {
+  if (wid === 'katana') {
+    // ── SHADOW KATANA — a long, slightly curved blade; a wide, whip-fast draw cut ──
+    const drawKat = (rot: number, alpha: number, glow: number) => {
+      ctx.save(); ctx.rotate(rot); ctx.globalAlpha = alpha; ctx.shadowColor = '#9fb4ff'; ctx.shadowBlur = glow
+      ctx.fillStyle = hw ? '#FFF' : '#1c1c28'; ctx.fillRect(-6, -2.6, 16, 5.2)
+      ctx.strokeStyle = hw ? '#FFF' : '#6a2a3a'; ctx.lineWidth = 1; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-4 + i * 4, -2.6); ctx.lineTo(-2 + i * 4, 2.6); ctx.stroke() }
+      ctx.fillStyle = hw ? '#FFF' : '#c9a24a'; ctx.beginPath(); ctx.ellipse(12, 0, 2.6, 7, 0, 0, Math.PI * 2); ctx.fill()
+      const gr = ctx.createLinearGradient(14, 0, 96, 0); gr.addColorStop(0, hw ? '#FFF' : '#aab4c6'); gr.addColorStop(1, hw ? '#FFF' : '#f4f8ff')
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(14, -2.6); ctx.quadraticCurveTo(60, -7, 98, -3); ctx.lineTo(102, -1); ctx.quadraticCurveTo(60, 3, 14, 2.4); ctx.closePath(); ctx.fill()
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(16, -0.6); ctx.quadraticCurveTo(60, -3, 98, -2); ctx.stroke()
+      ctx.restore()
+    }
+    const sl = g.attackFlash && g.attackFlash.type === 'slash' && g.attackFlash.timer > 0 ? g.attackFlash : null
+    if (sl) {
+      const pr = 1 - sl.timer / sl.maxTimer, e = 1 - Math.pow(1 - pr, 3)
+      const a0 = -0.95, a1 = 0.95, rot = a0 + (a1 - a0) * e
+      ctx.save(); ctx.globalAlpha = (1 - pr) * 0.8; ctx.fillStyle = 'rgba(190,205,255,0.5)'; ctx.shadowColor = '#9fb4ff'; ctx.shadowBlur = 18
+      ctx.beginPath(); ctx.arc(0, 0, 108, a0, rot); ctx.arc(0, 0, 40, rot, a0, true); ctx.closePath(); ctx.fill()
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(0, 0, 106, rot - 0.3, rot); ctx.stroke(); ctx.restore()
+      for (let i = 3; i >= 1; i--) drawKat(a0 + (a1 - a0) * Math.max(0, e - i * 0.1), 0.1 * (4 - i), 5)
+      drawKat(rot, 1, 14)
+    } else drawKat(0.42 + Math.sin(t * 3) * 0.04, 1, 10)
+  } else if (wid === 'mace') {
+    // ── THE KING'S MACE — a flanged royal head on a long haft; a slow, crushing overhead swing ──
+    const drawMace = (rot: number, alpha: number, glow: number) => {
+      ctx.save(); ctx.rotate(rot); ctx.globalAlpha = alpha
+      ctx.shadowColor = '#e0b860'; ctx.shadowBlur = glow
+      ctx.strokeStyle = hw ? '#FFF' : '#4a3418'; ctx.lineWidth = 5; ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(46, 0); ctx.stroke()
+      ctx.strokeStyle = hw ? '#EEE' : '#8a6a30'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, -1.2); ctx.lineTo(44, -1.2); ctx.stroke()
+      ctx.fillStyle = hw ? '#FFF' : '#e0b860'; ctx.beginPath(); ctx.arc(-5, 0, 3.6, 0, Math.PI * 2); ctx.fill()
+      // the head: a heavy ring of flanges round a hollow crown-gold core
+      ctx.fillStyle = hw ? '#FFF' : '#6d6a7a'
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(56 + Math.cos(a - 0.3) * 9, Math.sin(a - 0.3) * 9); ctx.lineTo(56 + Math.cos(a) * 20, Math.sin(a) * 20); ctx.lineTo(56 + Math.cos(a + 0.3) * 9, Math.sin(a + 0.3) * 9); ctx.closePath(); ctx.fill() }
+      ctx.fillStyle = hw ? '#FFF' : '#9a96aa'; ctx.beginPath(); ctx.arc(56, 0, 11, 0, Math.PI * 2); ctx.fill()
+      ctx.strokeStyle = hw ? '#FFF' : '#e0b860'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(56, 0, 11, 0, Math.PI * 2); ctx.stroke()
+      ctx.fillStyle = hw ? '#FFF' : '#fff0b0'; ctx.beginPath(); ctx.arc(56, 0, 3.6, 0, Math.PI * 2); ctx.fill()
+      ctx.lineCap = 'butt'; ctx.restore()
+    }
+    const sl = g.attackFlash && g.attackFlash.type === 'slash' && g.attackFlash.timer > 0 ? g.attackFlash : null
+    if (sl) {
+      const pr = 1 - sl.timer / sl.maxTimer
+      const e = pr < 0.4 ? 0 : Math.min(1, (pr - 0.4) / 0.6), eo = 1 - Math.pow(1 - e, 3)
+      const back = -1.5, rot = pr < 0.4 ? -0.2 + (back + 0.2) * (pr / 0.4) : back + eo * 2.9
+      if (e > 0.05) {
+        ctx.save(); ctx.globalAlpha = (1 - e * 0.6) * 0.5; ctx.fillStyle = 'rgba(255,225,150,0.55)'; ctx.shadowColor = '#e0b860'; ctx.shadowBlur = 20
+        ctx.beginPath(); ctx.arc(0, 0, 82, back, rot); ctx.arc(0, 0, 30, rot, back, true); ctx.closePath(); ctx.fill(); ctx.restore()
+      }
+      drawMace(rot, 1, 18)
+      if (e > 0.78) { const sv = (e - 0.78) / 0.22; ctx.save(); ctx.globalAlpha = 1 - sv; ctx.strokeStyle = '#ffe9a0'; ctx.lineWidth = 3; ctx.shadowColor = '#e0b860'; ctx.shadowBlur = 18; ctx.beginPath(); ctx.arc(Math.cos(rot) * 60, Math.sin(rot) * 60, 10 + sv * 30, 0, Math.PI * 2); ctx.stroke(); ctx.restore() }
+    } else drawMace(0.55 + Math.sin(t * 2.2) * 0.05, 1, 12)
+  } else if (wid === 'warden_staff') {
+    // ── WARDEN'S STAFF — a pale gate-key haft, a ring of spirit-light and a floating cyan flame ──
+    const ap = 0.6 + 0.4 * Math.sin(t * 6)
+    const cd = wpn.atkCd * 0.85 || 0.55
+    const draw = clamp(1 - p.atkTimer / cd, 0, 1)
+    const release = clamp((p.atkTimer - (cd - 0.16)) / 0.16, 0, 1)
+    ctx.save()
+    const fl = Math.cos(facing) < 0 ? -1 : 1
+    ctx.rotate(-facing); ctx.scale(fl, 1); ctx.translate(-22, 8)
+    ctx.strokeStyle = hw ? '#FFF' : '#d9d2c0'; ctx.lineWidth = 4; ctx.lineCap = 'round'
+    ctx.beginPath(); ctx.moveTo(22, -8); ctx.lineTo(10, 1); ctx.stroke(); ctx.beginPath(); ctx.moveTo(22, -8); ctx.lineTo(30, 1); ctx.stroke()
+    ctx.shadowColor = '#7fe8ff'; ctx.shadowBlur = 10
+    ctx.strokeStyle = hw ? '#FFF' : '#cfc6ae'; ctx.lineWidth = 4.6; ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(46, 0); ctx.stroke()
+    ctx.strokeStyle = hw ? '#EEE' : '#7a6fa8'; ctx.lineWidth = 1.5; for (let i = 0; i < 5; i++) { const gx = 4 + i * 8; ctx.beginPath(); ctx.moveTo(gx, -2.6); ctx.lineTo(gx + 3, 2.6); ctx.stroke() }
+    ctx.fillStyle = hw ? '#FFF' : '#a58bff'; ctx.beginPath(); ctx.arc(-5, 0, 3.2, 0, Math.PI * 2); ctx.fill()
+    // gate-key head: a ring with two teeth
+    ctx.strokeStyle = hw ? '#FFF' : '#e8e0ff'; ctx.lineWidth = 2.6
+    ctx.beginPath(); ctx.arc(54, 0, 9.5, 0, Math.PI * 2); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(46, 0); ctx.lineTo(44, 0); ctx.moveTo(60, 9); ctx.lineTo(60, 15); ctx.moveTo(54, 10); ctx.lineTo(54, 16); ctx.stroke()
+    const orbR = 3.2 + draw * 4 + release * 3
+    const og = ctx.createRadialGradient(54, 0, 0, 54, 0, orbR + 5)
+    og.addColorStop(0, '#f2fdff'); og.addColorStop(0.45, '#7fe8ff'); og.addColorStop(1, 'rgba(90,160,255,0)')
+    ctx.fillStyle = og; ctx.beginPath(); ctx.arc(54, Math.sin(t * 3) * 1.2, (orbR + 5) * (0.85 + ap * 0.15), 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = `rgba(190,245,255,${0.5 + draw * 0.4})`
+    for (let i = 0; i < 3; i++) { const a = t * 3.2 + i * 2.09, rr = 11 + Math.sin(t * 5 + i) * 1.5; ctx.beginPath(); ctx.arc(54 + Math.cos(a) * rr, Math.sin(a) * rr, 1.5, 0, Math.PI * 2); ctx.fill() }
+    if (release > 0) { ctx.save(); ctx.globalAlpha = release; ctx.fillStyle = '#e0fbff'; ctx.shadowColor = '#7fe8ff'; ctx.shadowBlur = 18; ctx.beginPath(); ctx.arc(58, 0, 4 + (1 - release) * 8, 0, Math.PI * 2); ctx.fill(); ctx.restore() }
+    ctx.lineCap = 'butt'; ctx.restore()
+  } else if (wid === 'dragon_tooth') {
     // ── DRAGON TOOTH DAGGER — a curved ivory fang, ember-hot along its edge ──
     const drawTooth = (rot: number, alpha: number, glow: number) => {
       ctx.save(); ctx.rotate(rot); ctx.globalAlpha = alpha; ctx.translate(9, 5)
@@ -9462,6 +9573,24 @@ function bossSvg(bossId: number, color: string, size: number): JSX.Element {
 }
 function weaponSvg(id: string, color: string, size: number): JSX.Element {
   const steel = '#d6deea', steelMid = '#9aa3b2'
+  if (id === 'ninja_katana') return prepIcon(size, color, <g strokeLinejoin="round" strokeLinecap="round">
+    <path d="M70 8 Q56 40 30 70" fill="none" stroke="#e8eef8" strokeWidth="6" />
+    <path d="M70 8 Q58 38 32 68" fill="none" stroke="#fff" strokeWidth="1.6" />
+    <ellipse cx="27" cy="72" rx="9" ry="4" transform="rotate(-45 27 72)" fill="#c9a24a" />
+    <path d="M24 76 L12 90" stroke="#1c1c28" strokeWidth="6" />
+  </g>)
+  if (id === 'king_mace') return prepIcon(size, color, <g strokeLinejoin="round">
+    <rect x="47" y="40" width="6" height="46" rx="2" fill="#4a3418" stroke={color} strokeWidth="1.4" />
+    <circle cx="50" cy="26" r="16" fill="#9a96aa" stroke={color} strokeWidth="2.4" />
+    {[0, 1, 2, 3, 4, 5].map(i => { const a = i * Math.PI / 3 - Math.PI / 2; return <path key={i} d={`M${50 + Math.cos(a - 0.28) * 14} ${26 + Math.sin(a - 0.28) * 14} L${50 + Math.cos(a) * 25} ${26 + Math.sin(a) * 25} L${50 + Math.cos(a + 0.28) * 14} ${26 + Math.sin(a + 0.28) * 14} Z`} fill="#6d6a7a" stroke={color} strokeWidth="1.2" /> })}
+    <circle cx="50" cy="26" r="5" fill="#fff0b0" />
+  </g>)
+  if (id === 'warden_staff') return prepIcon(size, color, <g strokeLinejoin="round" strokeLinecap="round">
+    <path d="M50 38 L50 90" stroke="#cfc6ae" strokeWidth="5" fill="none" />
+    <circle cx="50" cy="24" r="14" fill="none" stroke="#e8e0ff" strokeWidth="3.4" />
+    <path d="M50 38 L50 46 M42 36 L38 44" stroke="#e8e0ff" strokeWidth="3" fill="none" />
+    <circle cx="50" cy="24" r="6.5" fill={color} /><circle cx="50" cy="24" r="2.6" fill="#f2fdff" />
+  </g>)
   if (id === 'dragon_tooth') return prepIcon(size, color, <g strokeLinejoin="round">
     <path d="M50 8 Q65 30 58 60 L43 60 Q47 33 50 8 Z" fill="#f2e8d2" stroke={color} strokeWidth="2" />
     <path d="M51 13 Q61 32 56 58" fill="none" stroke="#ff7a2a" strokeWidth="1.8" />
@@ -9537,7 +9666,24 @@ function weaponSvg(id: string, color: string, size: number): JSX.Element {
   </g>)
 }
 function armourSvg(id: GearId | null, size: number): JSX.Element {
-  const c = id === 'dragon_armor' ? '#ff6a2a' : id === 'web_amulet' ? '#9B59B6' : id === 'ember_armor' ? '#FF6A1A' : id === 'feather_boots' ? '#9fc0ff' : id === 'wyrm_scale' ? '#7fd4ff' : id === 'stone_heart' ? '#d9a05a' : id === 'warden_aegis' ? '#b9a6ff' : '#5a6470'
+  const c = id === 'dragon_armor' ? '#ff6a2a' : id === 'web_amulet' ? '#9B59B6' : id === 'ember_armor' ? '#FF6A1A' : id === 'feather_boots' ? '#9fc0ff' : id === 'wyrm_scale' ? '#7fd4ff' : id === 'stone_heart' ? '#d9a05a' : id === 'warden_aegis' ? '#b9a6ff' : id === 'quarry_stalker' ? '#9fd36b' : id === 'warden_robes' ? '#8fe8ff' : id === 'hollow_crown' ? '#d8f4ff' : '#5a6470'
+  if (id === 'hollow_crown') return prepIcon(size, c, <g strokeLinejoin="round">
+    <path d="M24 66 L20 34 L36 48 L50 26 L64 48 L80 34 L76 66 Z" fill={c} fillOpacity="0.2" stroke={c} strokeWidth="3" strokeDasharray="0" />
+    <path d="M24 66 L76 66" stroke={c} strokeWidth="3" />
+    <circle cx="50" cy="54" r="4" fill="#fff0b0" /><circle cx="20" cy="32" r="3" fill={c} /><circle cx="50" cy="24" r="3" fill={c} /><circle cx="80" cy="32" r="3" fill={c} />
+    <path d="M30 74 Q34 86 40 76 Q46 88 50 76 Q56 88 60 76 Q66 86 70 74" fill="none" stroke={c} strokeWidth="2" strokeOpacity="0.6" />
+  </g>)
+  if (id === 'warden_robes') return prepIcon(size, c, <g strokeLinejoin="round">
+    <path d="M50 16 L68 30 L84 84 L16 84 L32 30 Z" fill={c} fillOpacity="0.2" stroke={c} strokeWidth="3" />
+    <path d="M50 16 L50 84 M36 40 L64 40" stroke={c} strokeWidth="1.6" strokeOpacity="0.7" />
+    <path d="M38 22 Q50 34 62 22" fill="none" stroke="#e0fbff" strokeWidth="2.4" />
+    <circle cx="50" cy="52" r="5" fill="#e0fbff" stroke={c} strokeWidth="1.4" />
+  </g>)
+  if (id === 'quarry_stalker') return prepIcon(size, c, <g strokeLinejoin="round">
+    <path d="M30 30 L40 20 L60 20 L70 30 L66 66 L50 76 L34 66 Z" fill="#7d6a3e" fillOpacity="0.5" stroke={c} strokeWidth="3" />
+    <path d="M34 40 L66 40 M35 52 L65 52" stroke={c} strokeWidth="1.4" strokeOpacity="0.7" />
+    <path d="M50 22 L50 70" stroke="#c9d68e" strokeWidth="1.6" /><path d="M20 46 L34 40 M80 46 L66 40" stroke={c} strokeWidth="3" strokeLinecap="round" />
+  </g>)
   if (id === 'dragon_armor') return prepIcon(size, c, <g strokeLinejoin="round">
     <path d="M27 30 Q8 40 12 70 L26 56 Z M73 30 Q92 40 88 70 L74 56 Z" fill="#3a0c10" stroke={c} strokeWidth="2" />
     <path d="M28 30 L40 23 L60 23 L72 30 L69 60 Q50 82 31 60 Z" fill="#1a0a0e" stroke={c} strokeWidth="3" />
@@ -10012,13 +10158,13 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       // the Dragon: a blade, a bow and a staff, fixed HP. It dies for good; so can you — and then it all begins again
       const { meleeWpn, meleeGear } = loadoutPair()
       const g = mkState(meleeWpn, BOSS_DEFS[selBoss], meleeGear)
-      g.player.hp = g.player.maxHp = 175 + (selArmour === 'ember_armor' ? 30 : selArmour === 'stone_heart' ? 40 : selArmour === 'warden_aegis' ? 50 : selArmour === 'dragon_armor' ? 25 : 0)
+      g.player.hp = g.player.maxHp = 175 + (selArmour === 'ember_armor' ? 30 : selArmour === 'stone_heart' ? 50 : selArmour === 'warden_robes' ? 20 : selArmour === 'warden_aegis' ? 50 : selArmour === 'dragon_armor' ? 25 : 0)
       gsRef.current = g
     } else if (isDualBoss(selBoss)) {
       // Frost Wyrm / Faultbreaker: dual-wield (melee + ranged), fixed HP; defense varies by the active weapon path
       const { meleeWpn, meleeGear } = loadoutPair()
       const g = mkState(meleeWpn, BOSS_DEFS[selBoss], meleeGear)
-      g.player.hp = g.player.maxHp = 165 + (selArmour === 'ember_armor' ? 30 : selArmour === 'stone_heart' ? 40 : selArmour === 'warden_aegis' ? 50 : selArmour === 'dragon_armor' ? 25 : 0)
+      g.player.hp = g.player.maxHp = 165 + (selArmour === 'ember_armor' ? 30 : selArmour === 'stone_heart' ? 50 : selArmour === 'warden_robes' ? 20 : selArmour === 'warden_aegis' ? 50 : selArmour === 'dragon_armor' ? 25 : 0)
       gsRef.current = g
     } else {
       // all other bosses: a single equipped weapon, normal per-weapon HP
@@ -10521,7 +10667,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       TOUCH_HUD = isTouchRef.current
       if ((g.phase === 'cutscene') !== cutOnRef.current) {
         cutOnRef.current = !cutOnRef.current; setCutOn(cutOnRef.current)
-        if (cutOnRef.current) { Sfx.victory(); setKingSlain(true); targetRef.current = null; setTargetIdx(null); stickRef.current = { x: 0, y: 0, m: 0 } }
+        if (cutOnRef.current) { Sfx.victory(); setKingSlain(true); setUnlockedGear(prev => [...prev, ...BOSS_DEFS[6].rewards.filter(x => !prev.includes(x))]); targetRef.current = null; setTargetIdx(null); stickRef.current = { x: 0, y: 0, m: 0 } }
       }
       if (g.bid !== liveBidRef.current) { liveBidRef.current = g.bid; setLiveBid(g.bid); activeSlotRef.current = 0 }
 
@@ -10553,7 +10699,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       pendingAbilityRef.current = null
       pendingDodgeRef.current = false
 
-      g.god = godRef.current
+      g.god = godRef.current || a.gear.includes('hollow_crown')   // the Hollow Crown: a ghost — no damage, no records
       // left stick: steer toward a point just ahead of the hero; letting go stops the hero
       if (g.phase === 'playing') {
         const sv = stickRef.current
@@ -10599,8 +10745,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         setEndInfo({ survivors: m.survivors, lost: m.lost, kingMs, retries: m.retries, first: !minionUnlocked })
         setStoryProg(p => Math.max(p, 7)); setMinionUnlocked(true); setSurvBest(sb => Math.max(sb, m.survivors))
         const prevK = (signedIn ? acctBest : best)['6']
-        if (!godRef.current && !signedIn && (!prevK || kingMs < prevK)) setBest(b => ({ ...b, '6': kingMs }))
-        if (online && signedIn && !godRef.current && !submittedRunRef.current) {
+        if (!g.god && !signedIn && (!prevK || kingMs < prevK)) setBest(b => ({ ...b, '6': kingMs }))
+        if (online && signedIn && !g.god && !submittedRunRef.current) {
           submittedRunRef.current = true
           apiFetch('/api/boss-hunter/run', { method: 'POST', body: JSON.stringify({ boss: 6, timeMs: kingMs }) })
             .then(r => r.ok ? r.json() : null)
@@ -10620,7 +10766,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         {
           // a god-mode kill never counts as a best time; signed-in kills count for the account only
           const k = String(selBoss), prev = (signedIn ? acctBest : best)[k]
-          const isBest = !godRef.current && !asHollow && (!prev || killMs < prev)
+          const isBest = !g.god && !asHollow && (!prev || killMs < prev)
           setNewBest(isBest)
           if (isBest && !signedIn) setBest(b => ({ ...b, [k]: killMs }))
         }
@@ -10633,7 +10779,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         Sfx.victory(); if (toUnlock) Sfx.loot()
         setScreen('victory')
         // record fastest-kill run (logged-in players); a player may rank more than once
-        if (online && signedIn && !godRef.current && !asHollow && !submittedRunRef.current) {
+        if (online && signedIn && !g.god && !asHollow && !submittedRunRef.current) {
           submittedRunRef.current = true
           const k = String(selBoss)
           apiFetch('/api/boss-hunter/run', { method: 'POST', body: JSON.stringify({ boss: selBoss, timeMs: killMs }) })
