@@ -474,6 +474,7 @@ const isDualBoss = (id: number) => id === 3 || id === 4 || id === 5
 const isTriBoss = (id: number) => id === 8
 // which kind of weapon a hit came from (set around projectile / sky-arrow hits; else the active slot decides)
 let HIT_KIND: DKind | null = null
+let HIT_AT: V2 | null = null            // where on the Dragon's body the current hit landed
 interface GearDef { id: GearId; name: string; icon: string; desc: string }
 interface Projectile {
   id: number; pos: V2; vel: V2; dmg: number; radius: number
@@ -1043,6 +1044,7 @@ function dealDmgToBoss(g: GS, baseDmg: number, gear: GearId[], src: 'melee' | 'r
   if (g.dragon) {
     // the weapon decides: the blade, the bow or the staff (projectiles carry the kind they were loosed with)
     dkind = HIT_KIND ?? (['melee', 'ranged', 'magic'] as DKind[])[g.activeSlot] ?? dkind
+    if (HIT_AT) { g.dragon.hitAt = { ...HIT_AT }; g.dragon.hitT = 0.25 }
     const through = dragonGate(g, dkind, baseDmg)
     if (through <= 0) return
     baseDmg = through
@@ -1100,7 +1102,7 @@ function dealDmgToBoss(g: GS, baseDmg: number, gear: GearId[], src: 'melee' | 'r
   if (baseDmg >= 110) crit = true   // heavy ability strikes register as crits
   b.hp = Math.max(0, b.hp - dmg)
   if (g.king?.floorOn) b.hp = Math.max(b.hp, Math.round(b.maxHp * KING_FLOOR))
-  if (g.dragon) b.hp = Math.max(b.hp, D_FLOOR[g.dragon.act])   // each act ends at its own line
+  if (g.dragon) { b.hp = Math.max(b.hp, D_FLOOR[g.dragon.act]); p.hp = Math.min(p.maxHp, p.hp + D_LEECH) }   // each act ends at its own line; every blow that lands steals a little life back
   if (g.golem?.coreOpen) g.golem.coreDmg += dmg
   if (g.dmgGate !== 'both') g.wyrmStagger += dmg   // Wyrm: hurting it in this stance forces it to swap
   b.hitFlash = crit ? 0.18 : 0.12
@@ -2121,11 +2123,19 @@ const DS = 1.55                                 // the Elder Dragon's scale: it 
 const D_BR = 920                                // its fire breath reaches this far
 const D_W = 3600, D_HT = 2400                   // the courtyard (the biggest arena in the game)
 const D_C = { x: 1800, y: 1200 }
+const D_DMG = 1            // ONE knob for how hard every dragon attack hits (all damage below is already 'massive')
+const D_ACT_HEAL = 0.5     // the breather between acts restores this much of your health
+const D_TAKEN = 0.5        // how much of each blow its mountain of hide lets through — keeps the fight long now that every hit on its body counts
+const D_LEECH = 0.35       // health regained per landed hit — long fight, no potions
+const dd = (n: number) => Math.round(n * D_DMG)
+const ssm = (x: number) => x * x * (3 - 2 * x)
 const D_ACTS = ['', 'ACT I — THE SHADOW', 'ACT II — THE GROUND WAR', 'ACT III — THE BURNING SKY', 'ACT IV — THE LAST STAND']
 const D_STANCES: DKind[] = ['melee', 'magic', 'ranged']
 interface DBomb { pos: V2; t: number; max: number; r: number; dmg: number }
-interface DAtk { type: string; t: number; tele: number; dur: number; a: number; from: V2; to: V2; hit: boolean; n: number; sweep: number; trav: number }
-interface DSet { kind: 'crash' | 'rise' | 'land'; t: number; dur: number; from: V2; to: V2; a0: number; hit: boolean }
+interface DAtk { type: string; t: number; tele: number; dur: number; a: number; from: V2; to: V2; hit: boolean; n: number; sweep: number; trav: number; sp: number }
+interface DSet { kind: 'crash' | 'rise' | 'land'; t: number; dur: number; from: V2; to: V2; a0: number; hit: boolean; fall: number }
+// a smooth flight path (a banked curve with a speed ramp): the dragon rides it, so it never lurches or jumps
+interface DPath { pts: V2[]; cum: number[]; len: number; t: number; T: number; v0: number; ve: number }
 interface DragonState {
   act: number; actT: number; set: DSet | null
   gp: V2; alt: number; altT: number; heading: number
@@ -2144,6 +2154,9 @@ interface DragonState {
   memory: number; whelpT: number; hintT: number
   scorch: { pos: V2; r: number }[]
   lastSide: number
+  spd: number; path: DPath | null; air: boolean; orbitT: number
+  punish: number                   // after a big attack it is open: hits count more
+  hitAt: V2 | null; hitT: number   // where the last hit visibly landed
 }
 function mkDragon(): DragonState {
   return {
@@ -2158,6 +2171,7 @@ function mkDragon(): DragonState {
     atk: null, atkCd: 9.6, bombs: [],   // the opening ~10s: it circles, roars and is named before the first attack
     flap: 0, walk: 0, stepT: 0, jaw: 0, dip: 0, neck: 0,
     memory: 1, whelpT: 1e9, hintT: 0, scorch: [], lastSide: 1,
+    spd: 380, path: null, air: true, orbitT: 14, punish: 0, hitAt: null, hitT: 0,
   }
 }
 // the ruined towers of the courtyard: cover from the fire (they never fall — except into the abyss)
@@ -2168,13 +2182,109 @@ function dragonTowers(): Boulder[] {
   return out
 }
 
+/* ── smooth flight: paths, cruising, and a body made of many circles ── */
+// plan a flight the way a real flyer would have to fly it: it can only turn so tight (radius R), so every path is a banked arc, never a kink.
+// hEnd = the heading it must arrive with (null = don't care). The speed ramps v0 → whatever the length demands, within tMin..tMax seconds.
+function dragonPathMake(from: V2, h0: number, to: V2, hEnd: number | null, v0: number, vRun: number, tMin: number, tMax: number, R = 450, trim = 0, via: V2 | null = null): DPath {
+  const step = 14, lead = R * 2.0     // (it lines up with the lane this far before it starts — enough room to straighten out of any turn)
+  const pts: V2[] = [{ ...from }], cum: number[] = [0]
+  let pos = { ...from }, h = h0
+  const goals: V2[] = []
+  if (hEnd !== null) goals.push(v(to.x - Math.cos(hEnd) * lead, to.y - Math.sin(hEnd) * lead))
+  goals.push(to)
+  if (via) goals.unshift(via)
+  // a goal inside our own turning circle can't be reached head-on: fly straight a while first
+  const trapped = (q: V2) => { for (const sd of [-1, 1]) { const c = v(pos.x + Math.cos(h + sd * Math.PI / 2) * R, pos.y + Math.sin(h + sd * Math.PI / 2) * R); if (dist(q, c) < R * 0.98) return true } return false }
+  let gi = 0, stageN = 0, fixes = 0
+  const untrap = () => { if (fixes < 3 && trapped(goals[gi])) { fixes++; goals.splice(gi, 0, v(pos.x + Math.cos(h) * R * 2.3, pos.y + Math.sin(h) * R * 2.3)) } }
+  untrap()
+  for (let i = 0; i < 900 && gi < goals.length; i++) {
+    const tg = goals[gi], last = gi === goals.length - 1
+    stageN++
+    // (a waypoint it keeps missing is accepted from further and further out, so it can never orbit one forever)
+    if (dist(pos, tg) < (last ? step * 1.2 + stageN * 0.35 : 70 + stageN * 0.9)) { gi++; stageN = 0; if (gi < goals.length) untrap(); continue }
+    let df = Math.atan2(tg.y - pos.y, tg.x - pos.x) - h; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2
+    h += clamp(df, -step / R, step / R)
+    pos = v(pos.x + Math.cos(h) * step, pos.y + Math.sin(h) * step)
+    pts.push({ ...pos }); cum.push(cum[cum.length - 1] + step)
+  }
+  if (dist(pts[pts.length - 1], to) > 0.5) { pts.push({ ...to }); cum.push(cum[cum.length - 1] + dist(pts[pts.length - 2], to)) }
+  if (trim > 0) {   // stop short of the goal: the last stretch is flown by the caller, dead straight
+    const keep = Math.max(150, cum[cum.length - 1] - trim)
+    let k = 1; while (k < cum.length - 1 && cum[k] < keep) k++
+    pts.length = k + 1; cum.length = k + 1
+  }
+  const len = cum[cum.length - 1]
+  let T = clamp(2 * len / (v0 + vRun), tMin, tMax)
+  const ve = clamp(2 * len / T - v0, 380, 1500)
+  T = Math.max(0.4, 2 * len / (v0 + ve))
+  return { pts, cum, len, t: 0, T, v0, ve }
+}
+// ride the path: speed ramps from where it was to where it must be, heading follows the curve
+function dragonPathStep(dr: DragonState, dt: number): boolean {
+  const P = dr.path!; P.t = Math.min(P.T, P.t + dt)
+  const s = clamp(P.v0 * P.t + (P.ve - P.v0) * P.t * P.t / (2 * P.T), 0, P.len)
+  let i = 1; while (i < P.cum.length - 1 && P.cum[i] < s) i++
+  const a = P.pts[i - 1], b = P.pts[i], seg = P.cum[i] - P.cum[i - 1], f = seg > 0.001 ? (s - P.cum[i - 1]) / seg : 0
+  dr.gp = v(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+  if (dist(a, b) > 0.01) dr.heading = Math.atan2(b.y - a.y, b.x - a.x)
+  dr.spd = P.v0 + (P.ve - P.v0) * P.t / P.T
+  return P.t >= P.T
+}
+// free flight: it has a heading and a speed like a real flyer — it turns in wide banked arcs (out past the walls and back), and never slides sideways
+function dragonCruise(dr: DragonState, dt: number, tgt: V2, speed: number, turn: number) {
+  const want = Math.atan2(tgt.y - dr.gp.y, tgt.x - dr.gp.x)
+  let df = want - dr.heading; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2
+  const far = Math.max(0, -dr.gp.x, dr.gp.x - D_W, -dr.gp.y, dr.gp.y - D_HT)
+  dr.heading = turnTo(dr.heading, want, turn * (1 + clamp((far - 500) / 800, 0, 0.5)) * dt)
+  const sp = speed * (Math.abs(df) > 1.2 ? 0.78 : 1)
+  const dv = sp - dr.spd
+  dr.spd += dv > 0 ? Math.min(dv, 240 * dt) : Math.max(dv, -(dr.spd > sp + 200 ? 1500 : 280) * dt)
+  dr.gp.x += Math.cos(dr.heading) * dr.spd * dt; dr.gp.y += Math.sin(dr.heading) * dr.spd * dt
+}
+interface DCirc { pos: V2; r: number }
+// its whole body as circles — head, neck, barrel, wings, legs and every length of tail. A hit that visibly touches ANY of it counts.
+function dragonCircles(g: GS): DCirc[] {
+  const dr = g.dragon!, pt = dragonPts(g), S = pt.S, flying = dr.alt > 0.12
+  const hx = 330 - dr.dip * 20, hy = dr.neck * 40, out: DCirc[] = []
+  const C = (x: number, y: number, r: number) => { out.push({ pos: pt.at(x, y), r: r * S }) }
+  C(60, 0, 112); C(-70, 0, 118); C(-185, 0, 96)                 // the great barrel of the body
+  C(185, hy * 0.2, 54); C(255, hy * 0.5, 50)                     // the neck
+  C(hx, hy, 74); C(hx + 88, hy, 48)                              // skull and snout
+  for (const [x, r] of [[-245, 48], [-340, 43], [-435, 37], [-530, 32], [-625, 28], [-715, 30]]) C(x, 0, r)   // the tail, down to its spade
+  const sp = flying ? 1 : 0.3
+  for (const sd of [-1, 1]) {
+    C(-60, sd * 230 * sp, 110 * (0.45 + 0.55 * sp))
+    if (sp > 0.5) { C(-140, sd * 370, 118); C(-210, sd * 480, 92); C(-60, sd * 420, 66); C(-260, sd * 540, 84); C(-330, sd * 400, 96); C(-110, sd * 540, 56) }   // the spread wing
+    if (!flying) { C(150, sd * 150, 46); C(-112, sd * 168, 48) }                            // the legs
+  }
+  return out
+}
+function dragonSurf(g: GS, pos: V2): { d: number; c: DCirc } {
+  const cs = dragonCircles(g); let best = cs[0], bd = Infinity
+  for (const c of cs) { const d = dist(pos, c.pos) - c.r; if (d < bd) { bd = d; best = c } }
+  return { d: bd, c: best }
+}
+// the spot on a body circle that faces the attacker (where the hit shows)
+function dragonImpact(c: DCirc, from: V2): V2 {
+  const n = norm(v(from.x - c.pos.x, from.y - c.pos.y))
+  return v(c.pos.x + n.x * c.r * 0.85, c.pos.y + n.y * c.r * 0.85)
+}
+function dragonHeal(g: GS, frac: number) {
+  const p = g.player, got = Math.round(Math.min(p.maxHp - p.hp, p.maxHp * frac))
+  if (got <= 0) return
+  p.hp += got
+  g.damageNums.push({ id: ++g.nextDmgId, pos: { x: p.pos.x, y: p.pos.y - 40 }, val: 0, life: 1.6, maxLife: 1.6, isPlayer: false, vx: 0, text: `+${got} HP` })
+  spawnParticles(g, p.pos, 18, '#7dff9a', 160, 0.8)
+}
+
 /* ── where its parts are, in the world ── */
 function dragonPts(g: GS) {
   const dr = g.dragon!, h = dr.heading, f = v(Math.cos(h), Math.sin(h)), r = v(-Math.sin(h), Math.cos(h))
   const S = DS * (1 + dr.alt * 0.16), lift = dr.alt * D_H * DS
   const at = (x: number, y: number, up = true) => v(dr.gp.x + (f.x * x + r.x * y) * S, dr.gp.y + (f.y * x + r.y * y) * S - (up ? lift : 0))
   const hx = 330 - dr.dip * 20
-  return { f, r, S, lift, at, chest: at(40, 0), head: at(hx, dr.neck * 40), headG: at(hx, dr.neck * 40, false), wingL: at(-60, -330), wingR: at(-60, 330), hips: at(-150, 0, false), legFL: at(110, -120, false), legFR: at(110, 120, false) }
+  return { f, r, S, lift, at, chest: at(40, 0), head: at(hx, dr.neck * 40), headG: at(hx, dr.neck * 40, false), mouth: at(hx + 118, dr.neck * 40), mouthG: at(hx + 118, dr.neck * 40, false), wingL: at(-60, -330), wingR: at(-60, 330), hips: at(-150, 0, false), legFL: at(110, -120, false), legFR: at(110, 120, false) }
 }
 // the point the hunter aims at (and the hit circle): the chest in the air, the head when it is down, the body on the ground
 function dragonFocus(g: GS) {
@@ -2184,6 +2294,7 @@ function dragonFocus(g: GS) {
 }
 function dragonHitPos(g: GS, kind: DKind): V2 {
   const dr = g.dragon!, p = g.player, pt = dragonPts(g)
+  if (dr.hitAt && dr.hitT > 0) return dr.hitAt     // wherever the blow visibly landed
   if (dr.act === 1 && kind === 'ranged') return dist(p.pos, pt.wingL) < dist(p.pos, pt.wingR) ? pt.wingL : pt.wingR
   if (dr.ward > 0 && kind === 'magic') return dr.act === 2 ? pt.headG : pt.chest
   if (kind === 'melee' && dr.alt < 0.2) {
@@ -2207,18 +2318,20 @@ function dragonNeed(g: GS): DKind | null {
 function dragonMult(g: GS, kind: DKind): number {
   const dr = g.dragon!
   if (dr.set) return 0
-  if (dr.act === 1) return kind === 'ranged' ? 1 : 0
+  if (kind === 'melee' && dr.alt > 0.2) return 0      // a blade can only touch what is on the ground
+  // anything that visibly lands does something; the right weapon for the moment does far more
+  if (dr.act === 1) return kind === 'ranged' ? 1 : kind === 'magic' ? 0.85 : 0
   if (dr.act === 2) {
-    if (dr.mode === 'down') return dr.ward > 0 ? (kind === 'magic' ? 1 : 0) : kind === 'melee' ? 3.0 : kind === 'magic' ? 1.3 : 1.0
-    return kind === 'melee' ? 0.6 : 0
+    if (dr.mode === 'down') return dr.ward > 0 ? (kind === 'magic' ? 1 : 0.3) : kind === 'melee' ? 3.0 : kind === 'magic' ? 1.3 : 1.0
+    return kind === 'melee' ? 1.0 : 0.5
   }
   if (dr.act === 3) {
-    if (dr.mode === 'stuck') return kind === 'melee' ? 1.6 : 0.5
-    if (dr.open > 0) return kind === 'ranged' ? 2.2 : kind === 'magic' ? 0.8 : 0
-    return kind === 'magic' ? 1 : 0
+    if (dr.mode === 'stuck') return kind === 'melee' ? 1.6 : 0.7
+    if (dr.open > 0) return kind === 'ranged' ? 2.2 : kind === 'magic' ? 1.0 : 0
+    return kind === 'magic' ? 1 : 0.45
   }
-  if (dr.stance === 'magic') return dr.ward > 0 ? (kind === 'magic' ? 1 : 0) : 1.5
-  return kind === dr.stance ? 1.3 : 0
+  if (dr.stance === 'magic') return dr.ward > 0 ? (kind === 'magic' ? 1 : 0.3) : 1.5
+  return kind === dr.stance ? 1.3 : 0.5
 }
 function dragonBlockText(g: GS, kind: DKind): string {
   const dr = g.dragon!, need = dragonNeed(g)
@@ -2247,12 +2360,12 @@ function dragonGate(g: GS, kind: DKind, dmg: number): number {
   const wardFight = dr.ward > 0 && kind === 'magic'
   if (wardFight) { dragonWardHit(g, dmg); return dmg * 0.35 }
   if (dr.act === 1) {
-    const pt = dragonPts(g), side = dist(g.player.pos, pt.wingL) < dist(g.player.pos, pt.wingR) ? 0 : 1
+    const pt = dragonPts(g), ref = HIT_AT ?? g.player.pos, side = dist(ref, pt.wingL) < dist(ref, pt.wingR) ? 0 : 1
     const s = dr.wing[side] >= 4500 ? 1 - side : side
     dr.wing[s] = Math.min(4500, dr.wing[s] + dmg)
   }
   if (dr.act === 2 && dr.mode !== 'down' && kind === 'melee') { dr.stagger += dmg; if (dr.stagger >= dr.staggerMax) dragonDown(g) }
-  return dmg * m
+  return dmg * m * (dr.punish > 0 ? 1.5 : 1) * D_TAKEN      // right after a big attack it is open: hit it now
 }
 // damage-over-time paths (poison, whirlwind) go through the same rules
 function dragonDot(g: GS, kind: DKind, amt: number) {
@@ -2260,7 +2373,7 @@ function dragonDot(g: GS, kind: DKind, amt: number) {
   if (m <= 0) return
   if (dr.ward > 0 && kind === 'magic') { dragonWardHit(g, amt); return }
   if (dr.act === 2 && dr.mode !== 'down' && kind === 'melee') { dr.stagger += amt; if (dr.stagger >= dr.staggerMax) dragonDown(g) }
-  b.hp = Math.max(D_FLOOR[dr.act], b.hp - amt * m)
+  b.hp = Math.max(D_FLOOR[dr.act], b.hp - amt * m * D_TAKEN)
   b.hitFlash = Math.max(b.hitFlash, 0.05)
 }
 function dragonWardHit(g: GS, dmg: number) {
@@ -2304,7 +2417,7 @@ function dragonDown(g: GS) {
 /* ── the three set pieces: the crash (I→II), the rise (II→III), the last landing (III→IV) ── */
 function startDragonSet(g: GS) {
   const dr = g.dragon!, p = g.player
-  dr.atk = null; dr.bombs = []; dr.open = 0; dr.ward = 0
+  dr.atk = null; dr.bombs = []; dr.open = 0; dr.ward = 0; dr.path = null; dr.punish = 0
   g.minions = g.minions.filter(m => !m.drake)
   if (dr.act === 1) {
     // its wings tear: it falls out of the sky
@@ -2312,15 +2425,17 @@ function startDragonSet(g: GS) {
     let to = v(D_C.x + away.x * 120, D_C.y + away.y * 120)
     if (dist(to, p.pos) < 520) to = v(p.pos.x + away.x * 520, p.pos.y + away.y * 520)
     to.x = clamp(to.x, 500, D_W - 500); to.y = clamp(to.y, 450, D_HT - 450)
-    dr.set = { kind: 'crash', t: 0, dur: 3.8, from: { ...dr.gp }, to, a0: dr.alt, hit: false }
+    const P = dragonPathMake(dr.gp, dr.heading, to, null, dr.spd, 760, 1.9, 3.2, 380); dr.path = P
+    dr.set = { kind: 'crash', t: 0, dur: P.T + 1.7, fall: P.T, from: { ...dr.gp }, to, a0: dr.alt, hit: false }
     g.phaseBanner = { text: 'ITS WINGS TEAR', sub: 'It is falling!', timer: 2.0 }
     Sfx.dragonRoar()
   } else if (dr.act === 2) {
     dr.mode = 'walk'
-    dr.set = { kind: 'rise', t: 0, dur: 3.2, from: { ...dr.gp }, to: { ...dr.gp }, a0: 0, hit: false }
+    dr.set = { kind: 'rise', t: 0, dur: 3.2, fall: 0.9, from: { ...dr.gp }, to: { ...dr.gp }, a0: 0, hit: false }
     Sfx.dragonRoar()
   } else {
-    dr.set = { kind: 'land', t: 0, dur: 3.6, from: { ...dr.gp }, to: v(D_C.x, D_C.y - 60), a0: dr.alt, hit: false }
+    const lt = v(D_C.x, D_C.y - 60), P = dragonPathMake(dr.gp, dr.heading, lt, null, dr.spd, 700, 1.9, 3.0, 380); dr.path = P
+    dr.set = { kind: 'land', t: 0, dur: P.T + 1.6, fall: P.T, from: { ...dr.gp }, to: lt, a0: dr.alt, hit: false }
     g.phaseBanner = { text: 'IT CANNOT STAY UP', sub: 'The heart is failing — it comes down for good', timer: 2.2 }
     Sfx.dragonRoar()
   }
@@ -2342,40 +2457,41 @@ function dragonSetTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
   const dr = g.dragon!, s = dr.set!, p = g.player
   s.t += dt
   if (s.kind === 'crash') {
-    const u = clamp(s.t / 2.1, 0, 1), e = u * u
-    dr.gp = v(s.from.x + (s.to.x - s.from.x) * (1 - (1 - u) * (1 - u)), s.from.y + (s.to.y - s.from.y) * (1 - (1 - u) * (1 - u)))
-    dr.alt = s.a0 * (1 - e)
-    dr.heading += Math.sin(s.t * 5) * dt * 1.6
+    if (dr.path && !s.hit) { dragonPathStep(dr, dt); dr.heading += Math.sin(s.t * 5) * 0.22 }
+    const u = clamp(s.t / s.fall, 0, 1)
+    dr.alt = s.a0 * (1 - u * u)
     dr.flap += dt * 9
     if (Math.random() < 0.6) spawnParticles(g, dragonPts(g).chest, 2, '#ff6a1a', 120, 0.6)
-    if (!s.hit && s.t >= 2.1) { s.hit = true; dragonShock(g, dr.gp, 620 * 1.25, 38, 720, wpn, gear); dr.jaw = 1.6 }
-    if (s.t > 2.4) dr.jaw = Math.max(dr.jaw, 1)
+    if (!s.hit && s.t >= s.fall) { s.hit = true; dr.path = null; dragonShock(g, dr.gp, 775, dd(85), 720, wpn, gear); dr.jaw = 1.6 }
+    if (s.t > s.fall + 0.3) dr.jaw = Math.max(dr.jaw, 1)
     if (s.t >= s.dur) {
-      dr.set = null; dr.act = 2; dr.actT = 0; dr.mode = 'walk'; dr.alt = 0; dr.atkCd = 1.6; dr.stagger = 0
-      g.phaseBanner = { text: D_ACTS[2], sub: 'Its wings are torn. Break its legs with the SWORD', timer: 3.2 }
+      dr.set = null; dr.act = 2; dr.actT = 0; dr.mode = 'walk'; dr.alt = 0; dr.air = false; dr.atkCd = 1.6; dr.stagger = 0
+      dragonHeal(g, D_ACT_HEAL)
+      g.phaseBanner = { text: D_ACTS[2], sub: 'Its wings are torn — it fights on the ground. The SWORD hits hardest', timer: 3.2 }
     }
   } else if (s.kind === 'rise') {
     if (s.t < 0.9) dr.jaw = 1
-    if (!s.hit && s.t >= 0.9) { s.hit = true; dragonShock(g, dr.gp, 520 * 1.25, 30, 620, wpn, gear) }
+    if (!s.hit && s.t >= 0.9) { s.hit = true; dragonShock(g, dr.gp, 650, dd(70), 620, wpn, gear) }
     const u = clamp((s.t - 0.9) / 1.9, 0, 1)
     dr.alt = 0.6 * (u * u * (3 - 2 * u)); dr.flap += dt * 8
     if (s.t >= s.dur) {
-      dr.set = null; dr.act = 3; dr.actT = 0; dr.mode = 'fly'; dr.altT = 0.6; dr.atkCd = 2.4
+      dr.set = null; dr.act = 3; dr.actT = 0; dr.mode = 'fly'; dr.altT = 0.6; dr.atkCd = 2.4; dr.air = true; dr.spd = 160
       dr.ward = dr.wardMax = 1350; dr.open = 0; dr.sectorT = 9; dr.whelpT = 7
       dr.orbitA = Math.atan2(dr.gp.y - p.pos.y, dr.gp.x - p.pos.x)
       g.bossEnraged = true
-      g.phaseBanner = { text: D_ACTS[3], sub: 'Break the runes on its heart with the STAFF — then shoot the heart with the BOW', timer: 3.6 }
+      dragonHeal(g, D_ACT_HEAL)
+      g.phaseBanner = { text: D_ACTS[3], sub: 'It is airborne again. Break the runes on its heart with the STAFF — then shoot the heart', timer: 3.6 }
     }
   } else {
-    const u = clamp(s.t / 2.0, 0, 1), e = 1 - (1 - u) * (1 - u)
-    dr.gp = v(s.from.x + (s.to.x - s.from.x) * e, s.from.y + (s.to.y - s.from.y) * e)
+    if (dr.path && !s.hit) dragonPathStep(dr, dt)
+    const u = clamp(s.t / s.fall, 0, 1)
     dr.alt = s.a0 * (1 - u * u); dr.flap += dt * 7
-    dr.heading += (Math.atan2(p.pos.y - dr.gp.y, p.pos.x - dr.gp.x) - dr.heading) * 0
-    if (!s.hit && s.t >= 2.0) { s.hit = true; dragonShock(g, dr.gp, 600 * 1.25, 40, 700, wpn, gear); dr.jaw = 1.4 }
+    if (!s.hit && s.t >= s.fall) { s.hit = true; dr.path = null; dragonShock(g, dr.gp, 750, dd(90), 700, wpn, gear); dr.jaw = 1.4 }
     if (s.t >= s.dur) {
-      dr.set = null; dr.act = 4; dr.actT = 0; dr.mode = 'walk'; dr.alt = 0; dr.altT = 0; dr.atkCd = 1.2
+      dr.set = null; dr.act = 4; dr.actT = 0; dr.mode = 'walk'; dr.alt = 0; dr.altT = 0; dr.air = false; dr.atkCd = 1.2
       dr.stanceI = 0; dr.stance = 'melee'; dr.stanceT = 11; dr.floorR = 1500; dr.floorTo = 1500; dr.floorT = 12; dr.whelpT = 14
       g.bossDesperate = true
+      dragonHeal(g, D_ACT_HEAL)
       g.phaseBanner = { text: D_ACTS[4], sub: 'It will never fly again. Answer every stance — SWORD, STAFF, BOW', timer: 3.6 }
     }
   }
@@ -2385,14 +2501,22 @@ function dragonSetTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
 function dragonStartAtk(g: GS, type: string) {
   const dr = g.dragon!, p = g.player
   const toP = Math.atan2(p.pos.y - dr.gp.y, p.pos.x - dr.gp.x)
-  const a: DAtk = { type, t: 0, tele: 1, dur: 0, a: dr.heading, from: { ...dr.gp }, to: { ...p.pos }, hit: false, n: 0, sweep: 1, trav: 0 }
+  const a: DAtk = { type, t: 0, tele: 1, dur: 0, a: dr.heading, from: { ...dr.gp }, to: { ...p.pos }, hit: false, n: 0, sweep: 1, trav: 0, sp: 0 }
   switch (type) {
     case 'strafe': {
-      const dir = rnd(0, Math.PI * 2), d = v(Math.cos(dir), Math.sin(dir)), len = dr.act === 3 ? 1300 : 1500
-      a.from = v(clamp(p.pos.x - d.x * len, -260, D_W + 260), clamp(p.pos.y - d.y * len, -260, D_HT + 260))
-      a.to = v(clamp(p.pos.x + d.x * len, -260, D_W + 260), clamp(p.pos.y + d.y * len, -260, D_HT + 260))
-      a.a = Math.atan2(a.to.y - a.from.y, a.to.x - a.from.x)
-      a.tele = dr.act === 3 ? 1.35 : 1.6; a.dur = dist(a.from, a.to) / (dr.act === 3 ? 1250 : 1050)
+      // the approach is a turn-limited pursuit to where you stand now — so it is always something the dragon can really fly — and its last
+      // stretch, dead straight through that spot, is the lane. Lock it: move, and it misses.
+      const vRun = dr.act === 3 ? 1250 : 1050, tMin = dr.act === 3 ? 1.7 : 2.0
+      let P = dragonPathMake(dr.gp, dr.heading, p.pos, null, dr.spd, vRun, tMin, 3.4, 450, 520)
+      // too close to build up speed? swing away first, then come back at you
+      if (P.len < 1300) { const sd = Math.random() < 0.5 ? -1 : 1, vh = dr.heading + sd * 0.7; P = dragonPathMake(dr.gp, dr.heading, p.pos, null, dr.spd, vRun, tMin, 3.4, 450, 520, v(dr.gp.x + Math.cos(vh) * 1000, dr.gp.y + Math.sin(vh) * 1000)) }
+      const f0 = P.pts[P.pts.length - 1]
+      let d0 = norm(v(p.pos.x - f0.x, p.pos.y - f0.y)); if (dist(p.pos, f0) < 1) d0 = v(Math.cos(dr.heading), Math.sin(dr.heading))
+      const inside = (q: V2) => q.x > -350 && q.x < D_W + 350 && q.y > -350 && q.y < D_HT + 350
+      let len2 = 1000
+      while (len2 > 300 && !inside(v(p.pos.x + d0.x * len2, p.pos.y + d0.y * len2))) len2 -= 40
+      a.from = { ...f0 }; a.to = v(p.pos.x + d0.x * len2, p.pos.y + d0.y * len2); a.a = Math.atan2(d0.y, d0.x)
+      dr.path = P; a.tele = P.T; a.sp = P.ve; a.dur = dist(a.from, a.to) / a.sp
       Sfx.warnBig(); break
     }
     case 'volley': a.tele = 0.8; a.n = dr.act === 3 ? 8 : dr.act === 4 ? 5 : 6; a.dur = 1.2; Sfx.warn(); break
@@ -2401,15 +2525,20 @@ function dragonStartAtk(g: GS, type: string) {
     case 'bite': a.tele = dr.act === 4 ? 0.8 : 0.95; a.a = dr.heading; a.dur = 0.32; Sfx.warn(); break
     case 'tail': a.tele = 0.95; a.a = dr.heading + Math.PI; Sfx.warn(); break
     case 'breath': {
-      a.tele = 1.05; a.dur = dr.act === 4 ? 2.8 : 2.3
-      let dd = toP - dr.heading; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2
-      a.sweep = dd >= 0 ? 1 : -1
+      a.tele = 1.15; a.dur = dr.act === 4 ? 2.8 : 2.3
+      let dd2 = toP - dr.heading; while (dd2 > Math.PI) dd2 -= Math.PI * 2; while (dd2 < -Math.PI) dd2 += Math.PI * 2
+      a.sweep = dd2 >= 0 ? 1 : -1
       a.a = toP - a.sweep * (dr.act === 4 ? 0.95 : 0.75)
       Sfx.warnBig(); break
     }
     case 'roar': a.tele = 0.95; Sfx.warnBig(); break
     case 'stomp': a.tele = 0.8; Sfx.warn(); break
-    case 'dive': a.tele = 1.75; a.to = { ...p.pos }; Sfx.warnBig(); break
+    case 'dive': {
+      // it climbs, banks, and plunges onto the spot it marked
+      a.to = { ...p.pos }; a.n = dr.alt
+      const P = dragonPathMake(dr.gp, dr.heading, a.to, null, dr.spd, 820, 1.8, 2.6, 400); dr.path = P
+      a.tele = P.T; Sfx.warnBig(); break
+    }
   }
   dr.atk = a
 }
@@ -2439,28 +2568,31 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
   const dr = g.dragon!, a = dr.atk!, p = g.player
   a.t += dt
   const pt = dragonPts(g), live = a.t >= a.tele, u = a.dur > 0 ? clamp((a.t - a.tele) / a.dur, 0, 1) : 1
-  const hurt = (dmg: number, from: V2, push: number) => {
+  // every blow: big damage. knock = the blow shoves you (only deliberate, telegraphed attacks do)
+  const hurt = (dmg: number, from: V2, push: number, knock = true) => {
     if (p.iframeTimer > 0) return
     const d = norm(v(p.pos.x - from.x, p.pos.y - from.y))
-    dealDmgToPlayer(g, dmg, wpn, gear, d)
+    dealDmgToPlayer(g, dd(dmg), wpn, gear, knock ? d : undefined)
     if (push > 0 && !gear.includes('stone_heart') && !gear.includes('warden_aegis')) p.knockbackVel = v(d.x * push, d.y * push)
   }
-  const done = () => { dr.atk = null; dr.atkCd = dr.act === 4 ? rnd(0.8, 1.4) : dr.act === 2 ? rnd(1.1, 1.9) : rnd(1.4, 2.2) }
+  // when an attack ends it is OPEN for a moment — your chance to hit back — and the next one follows quickly
+  const done = (open = true) => { dr.atk = null; if (open) dr.punish = Math.max(dr.punish, 1.7); dr.atkCd = dr.act === 4 ? rnd(0.55, 1.1) : dr.act === 2 ? rnd(0.8, 1.4) : rnd(1.0, 1.7) }
   switch (a.type) {
     case 'strafe': {
       if (!live) {
-        // bank round to the start of the run
-        dr.gp.x += (a.from.x - dr.gp.x) * Math.min(1, dt * 2.8); dr.gp.y += (a.from.y - dr.gp.y) * Math.min(1, dt * 2.8)
-        dr.heading = turnTo(dr.heading, a.a, dt * 3.2); dr.altT = 0.72
+        if (dr.path) dragonPathStep(dr, dt)
+        dr.altT = 0.72
       } else {
+        dr.path = null
         const before = a.trav
         const np = v(a.from.x + (a.to.x - a.from.x) * u, a.from.y + (a.to.y - a.from.y) * u)
-        a.trav = dist(a.from, np); dr.gp = np; dr.heading = a.a; dr.jaw = 1
+        a.trav = dist(a.from, np); dr.gp = np; dr.heading = turnTo(dr.heading, a.a, 4 * dt); dr.spd = a.sp; dr.jaw = 1
         if (Math.floor(a.trav / 75) > Math.floor(before / 75) && np.x > 40 && np.x < D_W - 40 && np.y > 40 && np.y < D_HT - 40) {
-          spawnZone(g, v(np.x + rnd(-30, 30), np.y + rnd(-30, 30)), 'fire', 72, 20, 5.5)
+          spawnZone(g, v(np.x + rnd(-30, 30), np.y + rnd(-30, 30)), 'fire', 72, 26, 5.5)
           spawnParticles(g, np, 10, ['#ff6a1a', '#ffd24a', '#ff3000'][rndI(0, 2)], 200, 0.6)
         }
-        if (!a.hit && dist(p.pos, np) < 120 * DS) { a.hit = true; hurt(34, np, 360) }
+        // flying over you does not shove you — but the lane it burns down is deadly
+        if (!a.hit && dist(p.pos, np) < 120 * DS) { a.hit = true; hurt(dr.act === 3 ? 78 : 70, np, 0, false) }
         if (Math.random() < 0.3) Sfx.fireCast()
         if (u >= 1) { dr.altT = 1; done() }
       }
@@ -2470,10 +2602,10 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       dr.jaw = live ? 1 : a.t / a.tele
       if (live) {
         const want = Math.floor(u * a.n + 0.001)
-        while (a.hit === false && dr.bombs.length < 40 && (a as DAtk).trav < want) {
+        while (a.hit === false && dr.bombs.length < 40 && a.trav < want) {
           const i = a.trav, tgt = i === 0 ? { ...p.pos } : v(clamp(p.pos.x + rnd(-300, 300), 60, D_W - 60), clamp(p.pos.y + rnd(-260, 260), 60, D_HT - 60))
-          dr.bombs.push({ pos: tgt, t: 1.35, max: 1.35, r: 95, dmg: dr.act === 1 ? 24 : 28 })
-          spawnParticles(g, pt.head, 8, '#ffb347', 200, 0.5); Sfx.fireball()
+          dr.bombs.push({ pos: tgt, t: 1.35, max: 1.35, r: 105, dmg: dd(dr.act === 1 ? 54 : 60) })
+          spawnParticles(g, pt.mouth, 8, '#ffb347', 200, 0.5); Sfx.fireball()
           a.trav++
         }
         if (u >= 1) done()
@@ -2487,24 +2619,24 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
         const o = dr.gp, d = dist(p.pos, o)
         if (d < 860 && !stoneBlocks(g, o, p.pos) && p.iframeTimer <= 0) {
           const dir = norm(v(p.pos.x - o.x, p.pos.y - o.y))
-          dealDmgToPlayer(g, 12, wpn, gear, dir)
+          dealDmgToPlayer(g, dd(26), wpn, gear, dir)
           if (!gear.includes('stone_heart') && !gear.includes('warden_aegis')) p.knockbackVel = v(dir.x * 760, dir.y * 760)
         }
         for (let i = 0; i < 40; i++) { const an = rnd(0, Math.PI * 2), rr = rnd(100, 700); spawnParticles(g, v(o.x + Math.cos(an) * rr, o.y + Math.sin(an) * rr), 1, '#a89878', 420, 0.8) }
         spawnFx(g, 'shock', { ...o }, '#d8c8a8', 860, 0.6); g.screenShake = Math.max(g.screenShake, 0.9)
         Sfx.gust(); Sfx.wingFlap()
-      } else if (u >= 1) { dr.altT = dr.act === 4 ? (dr.stance === 'ranged' ? 0.3 : 0) : 1; done() }
+      } else if (u >= 1) { dr.altT = dr.act === 4 ? (dr.stance === 'ranged' ? 0.5 : 0) : 1; done() }
       break
     }
     case 'claw': {
       if (live && !a.hit) {
         a.hit = true
         const o = pt.at(120, 0, false)
-        if (dragonHitCone(p.pos, o, a.a, 0.8, 330 * DS)) hurt(36, o, 420)
+        if (dragonHitCone(p.pos, o, a.a, 0.8, 330 * DS)) hurt(78, o, 420)
         spawnFx(g, 'shock', o, '#ff8a5a', 300 * DS, 0.35); g.screenShake = Math.max(g.screenShake, 0.6); Sfx.slam()
         for (let k = 0; k < 3; k++) spawnParticles(g, v(o.x + Math.cos(a.a + (k - 1) * 0.4) * 240 * DS, o.y + Math.sin(a.a + (k - 1) * 0.4) * 240 * DS), 6, '#ffd0a0', 160, 0.4)
       }
-      if (a.t >= a.tele + 0.25) { done(); if (dr.act === 4 && Math.random() < 0.45) dr.atkCd = 0.2 }
+      if (a.t >= a.tele + 0.25) { done(); if (dr.act === 4 && Math.random() < 0.45) { dr.atkCd = 0.2; dr.punish = 0 } }
       break
     }
     case 'bite': {
@@ -2513,7 +2645,7 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
         a.trav = st
         dr.gp.x += Math.cos(a.a) * (st - prev); dr.gp.y += Math.sin(a.a) * (st - prev)
         dr.jaw = 1.2
-        if (!a.hit && dist(p.pos, dragonPts(g).headG) < 130 * DS) { a.hit = true; hurt(44, dragonPts(g).headG, 300) }
+        if (!a.hit && dist(p.pos, dragonPts(g).headG) < 130 * DS) { a.hit = true; hurt(92, dragonPts(g).headG, 300) }
         if (u >= 1) { spawnFx(g, 'nova', dragonPts(g).headG, '#ffffff', 70, 0.25); Sfx.chargeHit(); done() }
       }
       break
@@ -2522,22 +2654,24 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       if (live && !a.hit) {
         a.hit = true
         const o = pt.hips
-        if (dragonHitCone(p.pos, o, a.a, 1.35, 520 * DS)) hurt(30, o, 560)
+        if (dragonHitCone(p.pos, o, a.a, 1.35, 520 * DS)) hurt(66, o, 560)
         spawnFx(g, 'shock', o, '#e8b070', 480 * DS, 0.4); g.screenShake = Math.max(g.screenShake, 0.7); Sfx.gust()
       }
       if (a.t >= a.tele + 0.35) done()
       break
     }
     case 'breath': {
-      dr.jaw = live ? 1.3 : a.t / a.tele
-      if (live) {
-        a.a += a.sweep * (dr.act === 4 ? 1.9 : 1.5) / a.dur * dt * (dr.act === 4 ? 1 : 1)
+      dr.jaw = live ? 1.3 : clamp(a.t / a.tele, 0, 1)
+      if (!live) { dr.heading = turnTo(dr.heading, a.a, dt * 2.4) }   // the head swings round to where the fire will start
+      else {
+        // the jet leaves the MOUTH along the head's own heading, and the head sweeps — so the flame is exactly where it is aimed
+        a.a += a.sweep * (dr.act === 4 ? 1.9 : 1.5) / a.dur * dt
         dr.heading = turnTo(dr.heading, a.a, dt * 4)
-        const o = dragonPts(g).headG, rng = D_BR
-        if (dragonHitCone(p.pos, o, a.a, 0.2, rng) && !stoneBlocks(g, o, p.pos)) hurt(22, o, 0)   // a tower is cover
-        for (let k = 0; k < 5; k++) { const fd = rnd(20, rng), fa = a.a + rnd(-0.18, 0.18); spawnParticles(g, v(o.x + Math.cos(fa) * fd, o.y + Math.sin(fa) * fd), 1, ['#ff6600', '#ffaa00', '#ff3000', '#ffd24a'][rndI(0, 3)], 70, 0.5) }
+        const o = dragonPts(g).mouth, rng = D_BR, ang = dr.heading
+        if (dragonHitCone(p.pos, o, ang, 0.17, rng) && !stoneBlocks(g, o, p.pos)) hurt(40, o, 0)   // a tower is cover
+        for (let k = 0; k < 4; k++) { const fd = rnd(60, rng), fa = ang + rnd(-0.16, 0.16); spawnParticles(g, v(o.x + Math.cos(fa) * fd, o.y + Math.sin(fa) * fd), 1, ['#ff6600', '#ffaa00', '#ff3000', '#ffd24a'][rndI(0, 3)], 70, 0.5) }
         a.n += dt
-        if (a.n > 0.22) { a.n = 0; const fd = rnd(160, rng - 40); spawnZone(g, v(o.x + Math.cos(a.a) * fd, o.y + Math.sin(a.a) * fd), 'fire', 64, 16, 4.5) }
+        if (a.n > 0.22) { a.n = 0; const fd = rnd(160, rng - 40); spawnZone(g, v(o.x + Math.cos(ang) * fd, o.y + Math.sin(ang) * fd), 'fire', 64, 22, 4.5) }
         if (Math.random() < 0.15) Sfx.fireCast()
         if (u >= 1) done()
       }
@@ -2549,7 +2683,7 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
         a.hit = true
         const o = dragonPts(g).headG
         if (dist(p.pos, o) < 980 && p.iframeTimer <= 0 && !g.god && g.manaShieldTimer <= 0) {
-          dealDmgToPlayer(g, 10, wpn, gear)
+          dealDmgToPlayer(g, dd(24), wpn, gear)
           if (!gear.includes('wyrm_scale') && !gear.includes('warden_aegis')) p.slowTimer = Math.max(p.slowTimer, 2.6)
         }
         spawnFx(g, 'shock', o, '#ffe0a0', 980, 0.8); spawnFx(g, 'shock', o, '#ff8a3a', 620, 0.6)
@@ -2561,7 +2695,7 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     case 'stomp': {
       if (live && !a.hit) {
         a.hit = true
-        if (dist(p.pos, dr.gp) < 360 * DS) hurt(30, dr.gp, 520)
+        if (dist(p.pos, dr.gp) < 360 * DS) hurt(68, dr.gp, 520)
         spawnFx(g, 'shock', { ...dr.gp }, '#ffb347', 360 * DS, 0.5); spawnParticles(g, dr.gp, 30, '#8a6a50', 360, 0.8)
         g.screenShake = Math.max(g.screenShake, 1.0); Sfx.slam(); Sfx.stomp()
       }
@@ -2570,15 +2704,15 @@ function dragonAtkTick(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     }
     case 'dive': {
       if (!live) {
-        const k = a.t / a.tele
-        dr.altT = k < 0.45 ? 1.05 : 0.0
-        dr.alt += ((k < 0.45 ? 1.05 : Math.max(0, 1 - (k - 0.45) / 0.55)) - dr.alt) * Math.min(1, dt * 6)
-        dr.gp.x += (a.to.x - dr.gp.x) * Math.min(1, dt * (k < 0.45 ? 1.2 : 4.5)); dr.gp.y += (a.to.y - dr.gp.y) * Math.min(1, dt * (k < 0.45 ? 1.2 : 4.5))
-        dr.heading = turnTo(dr.heading, Math.atan2(a.to.y - a.from.y, a.to.x - a.from.x), dt * 3)
+        const k = clamp(a.t / a.tele, 0, 1)
+        if (dr.path) dragonPathStep(dr, dt)
+        // up to the top of the sky, then down — one smooth arc, no jumps
+        dr.alt = k < 0.5 ? a.n + (1.1 - a.n) * ssm(k / 0.5) : 1.1 * (1 - ssm((k - 0.5) / 0.5))
+        dr.altT = dr.alt
       } else {
-        dr.gp = { ...a.to }; dr.alt = 0; dr.altT = 0
-        dragonShock(g, a.to, 250 * DS, 52, 640, wpn, gear)
-        for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; spawnZone(g, v(a.to.x + Math.cos(an) * 300 * DS, a.to.y + Math.sin(an) * 300 * DS), 'fire', 66, 16, 5) }
+        dr.path = null; dr.gp = { ...a.to }; dr.alt = 0; dr.altT = 0
+        dragonShock(g, a.to, 250 * DS, dd(105), 640, wpn, gear)
+        for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; spawnZone(g, v(a.to.x + Math.cos(an) * 300 * DS, a.to.y + Math.sin(an) * 300 * DS), 'fire', 66, 22, 5) }
         dr.mode = 'stuck'; dr.modeT = 4.6
         g.phaseBanner = { text: 'IT IS PINNED', sub: 'Its claws are stuck in the stone — SWORD!', timer: 2.0 }
         dr.atk = null; dr.atkCd = 5.6
@@ -2602,6 +2736,7 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
   pushOutOfStones(g, p.pos, 14)             // the towers are solid
   for (const m of g.minions) if (m.drake) pushOutOfStones(g, m.pos, 16)
   dr.actT += dt; dr.memory = Math.max(0, dr.memory - dt * 0.16)
+  dr.neck = Math.sin(g.gtime * 0.7) * 0.4; dr.punish = Math.max(0, dr.punish - dt); dr.hitT = Math.max(0, dr.hitT - dt)
   dr.hintT = Math.max(0, dr.hintT - dt); dr.shatter = Math.max(0, dr.shatter - dt)
   dr.jaw = Math.max(0, dr.jaw - dt * 1.2)
   const beat0 = Math.floor(dr.flap / (Math.PI * 2))
@@ -2630,24 +2765,25 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
   // ── movement ──
   if (dr.mode === 'fly') {
     if (!dr.atk || (dr.atk.type !== 'strafe' && dr.atk.type !== 'dive')) {
-      let tgt: V2
+      // it flies like a flyer: a heading, a speed, and wide banked turns — it chases a point ahead on its orbit
+      dr.orbitT -= dt; if (dr.orbitT <= 0) { dr.orbitDir *= -1; dr.orbitT = rnd(12, 19) }
+      let tgt: V2, sp: number, turn: number
       if (dr.act === 1) {
-        dr.orbitA += 0.2 * dr.orbitDir * dt
-        if (Math.random() < dt * 0.05) dr.orbitDir *= -1
-        tgt = v(D_C.x + Math.cos(dr.orbitA) * 1000, D_C.y + 260 + Math.sin(dr.orbitA) * 560)   // centred low: at full height it is drawn ~530px up, and must stay in the sky over the court
+        const C = v(D_C.x + (p.pos.x - D_C.x) * 0.4, D_C.y + 260 + (p.pos.y - D_C.y - 260) * 0.3), rx = 1000, ry = 560
+        const th = Math.atan2((dr.gp.y - C.y) / ry, (dr.gp.x - C.x) / rx) + dr.orbitDir * 0.7
+        tgt = v(C.x + Math.cos(th) * rx, C.y + Math.sin(th) * ry); sp = 430; turn = 1.0
       } else {
-        dr.orbitA += 0.32 * dr.orbitDir * dt
-        if (Math.random() < dt * 0.06) dr.orbitDir *= -1
-        tgt = v(clamp(p.pos.x + Math.cos(dr.orbitA) * 700, 300, D_W - 300), clamp(p.pos.y + 120 + Math.sin(dr.orbitA) * 460, 560, D_HT - 160))
+        const A = v(clamp(p.pos.x, 300, D_W - 300), clamp(p.pos.y + 100, 400, D_HT - 200)), R = 820
+        const th = Math.atan2(dr.gp.y - A.y, dr.gp.x - A.x) + dr.orbitDir * 0.6
+        tgt = v(A.x + Math.cos(th) * R, A.y + Math.sin(th) * R * 0.75); sp = 400; turn = 1.15
       }
-      const d = v(tgt.x - dr.gp.x, tgt.y - dr.gp.y), dl = Math.hypot(d.x, d.y), sp = dr.act === 1 ? 430 : 380
-      if (dl > 2) { const st = Math.min(dl, sp * dt); dr.gp.x += d.x / dl * st; dr.gp.y += d.y / dl * st; dr.heading = turnTo(dr.heading, Math.atan2(d.y, d.x), dt * 1.8) }
+      dragonCruise(dr, dt, tgt, sp, turn)
     }
     if (!dr.atk || (dr.atk.type !== 'dive')) dr.alt += ((dr.atk ? dr.altT : dr.act === 1 ? 1 : 0.6) - dr.alt) * Math.min(1, dt * 1.6)
   } else if (dr.mode === 'walk') {
     const want = Math.atan2(p.pos.y - dr.gp.y, p.pos.x - dr.gp.x)
     const busy = !!dr.atk && dr.atk.t < dr.atk.tele + 0.2 && dr.atk.type !== 'breath'
-    if (!busy || dr.atk?.type === 'volley') dr.heading = turnTo(dr.heading, want, dt * (dr.act === 4 ? 1.35 : 1.05))
+    if (dr.atk?.type !== 'breath' && (!busy || dr.atk?.type === 'volley')) dr.heading = turnTo(dr.heading, want, dt * (dr.act === 4 ? 1.35 : 1.05))
     const pt = dragonPts(g), dHead = dist(p.pos, pt.headG)
     let df = want - dr.heading; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2
     if (!dr.atk && dHead > 260 * DS && Math.abs(df) < 0.7) {
@@ -2661,7 +2797,7 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
         spawnParticles(g, ft, 8, '#6a5a48', 140, 0.6); Sfx.stomp()
       }
     }
-    if (dr.act === 4) dr.alt += ((dr.stance === 'ranged' ? 0.3 : 0) - dr.alt) * Math.min(1, dt * 1.5)
+    if (dr.act === 4) dr.alt += ((dr.stance === 'ranged' ? 0.5 : 0) - dr.alt) * Math.min(1, dt * 1.5)
     else dr.alt = Math.max(0, dr.alt - dt)
   } else if (dr.mode === 'down') {
     dr.modeT -= dt; dr.alt = 0
@@ -2671,7 +2807,7 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
   } else if (dr.mode === 'stuck') {
     dr.modeT -= dt; dr.alt = 0
     if (Math.random() < dt * 8) spawnParticles(g, dr.gp, 1, '#8a6a50', 90, 0.6)
-    if (dr.modeT <= 0) { dr.mode = 'fly'; dr.atkCd = 1.6; Sfx.wingFlap(); g.screenShake = Math.max(g.screenShake, 0.6) }
+    if (dr.modeT <= 0) { dr.mode = 'fly'; dr.spd = 160; dr.atkCd = 1.6; Sfx.wingFlap(); g.screenShake = Math.max(g.screenShake, 0.6) }
   }
   dr.dip += ((dr.mode === 'down' ? 1 : 0) - dr.dip) * Math.min(1, dt * 3)
   // act III: the heart window and the ward that grows back
@@ -2702,8 +2838,8 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     }
     const dp = dist(p.pos, D_C)
     if (dp > dr.floorR - 24) { const n = norm(v(p.pos.x - D_C.x, p.pos.y - D_C.y)); p.pos.x = D_C.x + n.x * (dr.floorR - 24); p.pos.y = D_C.y + n.y * (dr.floorR - 24) }
-    const dg = dist(dr.gp, D_C)
-    if (dg > dr.floorR - 300) { const n = norm(v(dr.gp.x - D_C.x, dr.gp.y - D_C.y)); dr.gp.x = D_C.x + n.x * (dr.floorR - 300); dr.gp.y = D_C.y + n.y * (dr.floorR - 300) }
+    const dg = dist(dr.gp, D_C), lim = dr.floorR - 300
+    if (dg > lim) { const n = norm(v(dr.gp.x - D_C.x, dr.gp.y - D_C.y)), pull = Math.min(dg - lim, 320 * dt); dr.gp.x -= n.x * pull; dr.gp.y -= n.y * pull }
   }
   // act III: a quarter of the courtyard bursts into flame
   if (dr.act === 3) {
@@ -2715,7 +2851,7 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       else {
         sc.burn -= dt
         if (dragonHitCone(p.pos, D_C, sc.a, Math.PI / 4, 2400) && dist(p.pos, D_C) > 140 && !stoneBlocks(g, D_C, p.pos) && p.iframeTimer <= 0 && !g.god && g.manaShieldTimer <= 0 && !gear.includes('dragon_armor')) {
-          p.hp = Math.max(0, p.hp - 26 * dt); p.hitFlash = Math.max(p.hitFlash, 0.06)
+          p.hp = Math.max(0, p.hp - dd(34) * dt); p.hitFlash = Math.max(p.hitFlash, 0.06)
           if (Math.random() < dt * 3) g.damageNums.push({ id: ++g.nextDmgId, pos: { x: p.pos.x + rnd(-14, 14), y: p.pos.y - 18 }, val: 9, life: 0.7, maxLife: 0.7, isPlayer: true, vx: 0 })
           if (p.hp <= 0) killPlayer(g)
         }
@@ -2737,6 +2873,17 @@ function dragonWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
       Sfx.summon()
     }
   }
+  // in the air or on the ground? say so, loudly, the moment it changes
+  {
+    const nowAir = dr.alt > (dr.air ? 0.2 : 0.4)
+    if (nowAir !== dr.air) {
+      dr.air = nowAir
+      if (dr.actT > 6 && !(g.phaseBanner && g.phaseBanner.timer > 0)) {
+        g.phaseBanner = nowAir ? { text: 'IT TAKES TO THE SKY', sub: 'Airborne — blades cannot reach it. BOW or STAFF!', timer: 1.6 } : { text: 'IT LANDS', sub: 'On the ground — now the SWORD can reach it', timer: 1.6 }
+        Sfx.wingFlap()
+      }
+    }
+  }
   // ── attacks ──
   if (dr.atk) dragonAtkTick(g, dt, wpn, gear)
   else if (dr.mode === 'fly' || dr.mode === 'walk') {
@@ -2752,6 +2899,8 @@ function dragonBody(g: GS, dt: number) {
   const dr = g.dragon!, p = g.player
   if (dr.mode !== 'fly' || dr.act === 4) {
     dr.gp.x = clamp(dr.gp.x, 340, D_W - 340); dr.gp.y = clamp(dr.gp.y, 320, D_HT - 260)
+  } else {
+    dr.gp.x = clamp(dr.gp.x, -1700, D_W + 1700); dr.gp.y = clamp(dr.gp.y, -1500, D_HT + 1500)   // it may wheel far out past the walls, but not forever
   }
   if (dr.alt < 0.22 && !g.burrow) {
     const pt = dragonPts(g)
@@ -2759,7 +2908,7 @@ function dragonBody(g: GS, dt: number) {
     if (dr.mode === 'down') circles.push([pt.headG, 56 * DS])
     for (const [c, r] of circles) {
       const d = dist(p.pos, c), m = r + 14
-      if (d < m) { const n = d > 0.01 ? norm(v(p.pos.x - c.x, p.pos.y - c.y)) : v(1, 0); p.pos.x = c.x + n.x * m; p.pos.y = c.y + n.y * m }
+      if (d < m) { const n = d > 0.01 ? norm(v(p.pos.x - c.x, p.pos.y - c.y)) : v(1, 0); p.pos.x = clamp(c.x + n.x * m, 20, WW - 20); p.pos.y = clamp(c.y + n.y * m, 20, WH - 20) }
     }
   }
 }
@@ -2998,7 +3147,7 @@ function dragonPose(g: GS, t: number): DragonPose {
   const spread = act1 || dr.act === 3 || (dr.set && dr.set.kind !== 'land') ? (flying ? 1 : 0.35) : dr.act === 4 && dr.stance === 'ranged' ? 0.6 : 0.24
   const dying = g.phase === 'dying' ? clamp(1 - g.bossDeathAnim / 5.5, 0, 1) : 0
   return {
-    t, flap: dr.flap, spread, torn, walk: dr.walk, jaw: dying > 0 ? 0.5 * (1 - dying) : dr.jaw, dip: Math.max(dr.dip, dying), neck: Math.sin(t * 0.7) * 0.4,
+    t, flap: dr.flap, spread, torn, walk: dr.walk, jaw: dying > 0 ? 0.5 * (1 - dying) : dr.jaw, dip: Math.max(dr.dip, dying), neck: dr.neck,
     hit: b.hitFlash > 0 && Math.sin(b.hitFlash * 80) > 0, heart: dr.act === 3 ? (dr.open > 0 ? 1 : 0.3) : 0,
     runes: dr.ward > 0 ? Math.ceil(dr.ward / dr.wardMax * 3) : 0, runeAt: dr.act === 2 ? 'head' : dr.act === 3 ? 'chest' : 'body',
     shatter: dr.shatter, dead: dying, flying,
@@ -3018,6 +3167,52 @@ function renderDragon(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   ctx.save(); ctx.translate(dr.gp.x, dr.gp.y - pt.lift); ctx.rotate(dr.heading); ctx.scale(pt.S, pt.S)
   drawElderDragon(ctx, pose)
   ctx.restore()
+  renderDragonFlame(ctx, g, t)
+}
+
+// a jet of dragonfire: it leaves the lips and billows wider as it travels, a white-hot core inside a roaring orange body
+function drawDragonFlame(ctx: CanvasRenderingContext2D, o: V2, ang: number, reach: number, half: number, t: number, power: number) {
+  if (power <= 0.01) return
+  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(ang); ctx.globalCompositeOperation = 'lighter'
+  const tn = Math.tan(half)
+  const hz = ctx.createLinearGradient(0, 0, reach, 0)
+  hz.addColorStop(0, `rgba(255,200,90,${(0.30 * power).toFixed(3)})`); hz.addColorStop(0.5, `rgba(255,90,20,${(0.15 * power).toFixed(3)})`); hz.addColorStop(1, 'rgba(255,40,0,0)')
+  ctx.fillStyle = hz; ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(reach, -reach * tn * 1.2); ctx.lineTo(reach, reach * tn * 1.2); ctx.lineTo(0, 10); ctx.closePath(); ctx.fill()
+  const N = 46
+  for (let i = 0; i < N; i++) {
+    const f = ((i / N) + t * 1.7) % 1
+    const d = 18 + f * reach, w = Math.sin(i * 7.31 + t * 6) * d * tn * 0.55
+    const r = (20 + f * 112) * (0.8 + 0.4 * Math.sin(i * 3.7 + t * 11)) * (0.5 + 0.5 * power)
+    const al = (f < 0.08 ? f / 0.08 : 1 - f) * power
+    const col = f < 0.18 ? '255,248,205' : f < 0.5 ? '255,176,60' : f < 0.8 ? '255,92,24' : '120,30,10'
+    const gr = ctx.createRadialGradient(d, w, 0, d, w, r)
+    gr.addColorStop(0, `rgba(${col},${(0.85 * al).toFixed(3)})`); gr.addColorStop(1, `rgba(${col},0)`)
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(d, w, r, 0, Math.PI * 2); ctx.fill()
+  }
+  const cl = reach * 0.6
+  const cg = ctx.createLinearGradient(0, 0, cl, 0); cg.addColorStop(0, `rgba(255,255,235,${(0.95 * power).toFixed(3)})`); cg.addColorStop(1, 'rgba(255,190,70,0)')
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(0, -16); ctx.quadraticCurveTo(cl * 0.5, -22 - Math.sin(t * 30) * 4, cl, 0); ctx.quadraticCurveTo(cl * 0.5, 22 + Math.sin(t * 27) * 4, 0, 16); ctx.closePath(); ctx.fill()
+  ctx.restore()
+}
+// the dragon's fire, drawn over its body so it visibly pours from the mouth
+function renderDragonFlame(ctx: CanvasRenderingContext2D, g: GS, t: number) {
+  const dr = g.dragon; if (!dr) return
+  const a = dr.atk; if (!a || dr.set) return
+  const mo = dragonPts(g).mouth
+  const glow = (r: number, al: number) => {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'
+    const gr = ctx.createRadialGradient(mo.x, mo.y, 0, mo.x, mo.y, r)
+    gr.addColorStop(0, `rgba(255,245,200,${(0.9 * al).toFixed(3)})`); gr.addColorStop(0.45, `rgba(255,150,40,${(0.55 * al).toFixed(3)})`); gr.addColorStop(1, 'rgba(255,60,0,0)')
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(mo.x, mo.y, r, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+  }
+  if (a.type === 'breath') {
+    if (a.t < a.tele) { const k = clamp(a.t / a.tele, 0, 1); glow(26 + 70 * k, 0.3 + 0.7 * k) }   // the furnace builds behind its teeth
+    else {
+      const k = clamp((a.t - a.tele) / 0.3, 0, 1), rem = a.dur - (a.t - a.tele), fade = clamp(rem / 0.3, 0, 1), pw = Math.min(k, fade)
+      glow(90, pw); drawDragonFlame(ctx, mo, dr.heading, D_BR * (0.25 + 0.75 * k), 0.17, t, pw)
+    }
+  } else if (a.type === 'strafe' && a.t >= a.tele) { glow(70, 0.8); drawDragonFlame(ctx, mo, dr.heading, 560, 0.12, t, 0.85) }
+  else if (a.type === 'volley') { glow(40 + 40 * Math.sin(t * 20), a.t < a.tele ? clamp(a.t / a.tele, 0, 1) : 0.9) }
 }
 
 /* the courtyard of the old sky-fortress */
@@ -3106,6 +3301,13 @@ function renderDragonFx(ctx: CanvasRenderingContext2D, g: GS, t: number) {
     ctx.strokeStyle = 'rgba(255,120,30,0.5)'; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + 60, fy - 300); ctx.stroke()
     ctx.restore()
   }
+  // the big set pieces land hard: show where, before it does
+  if (dr.set && !dr.set.hit && (dr.set.kind !== 'rise' || dr.set.t < 0.9)) {
+    const st = dr.set, kk = clamp(st.t / Math.max(0.01, st.fall), 0, 1), c = st.kind === 'rise' ? dr.gp : st.to, R = st.kind === 'crash' ? 775 : st.kind === 'land' ? 750 : 650
+    ctx.save(); ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,60,40,${(0.08 + 0.2 * kk).toFixed(3)})`; ctx.fill()
+    ctx.strokeStyle = `rgba(255,90,60,${(0.55 + 0.4 * pu).toFixed(3)})`; ctx.lineWidth = 7; ctx.setLineDash([30, 18]); ctx.stroke(); ctx.setLineDash([])
+    ctx.beginPath(); ctx.arc(c.x, c.y, R * (1 - kk), 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,230,180,0.8)'; ctx.lineWidth = 4; ctx.stroke(); ctx.restore()
+  }
   const a = dr.atk; if (!a) return
   const pt = dragonPts(g), tele = a.t < a.tele, k = clamp(a.t / Math.max(0.01, a.tele), 0, 1)
   const warnFill = (al: number) => `rgba(255,60,40,${(al * (0.18 + 0.22 * k)).toFixed(3)})`
@@ -3127,16 +3329,11 @@ function renderDragonFx(ctx: CanvasRenderingContext2D, g: GS, t: number) {
     const o = pt.headG; ctx.translate(o.x, o.y); ctx.rotate(a.a)
     ctx.fillStyle = warnFill(1); ctx.fillRect(-40, -130 * DS, 380 * DS, 260 * DS); ctx.strokeStyle = warnLine; ctx.lineWidth = 5; ctx.strokeRect(-40, -130 * DS, 380 * DS, 260 * DS)
   } else if (a.type === 'breath') {
-    const o = pt.headG
+    const o = pt.mouth
     if (tele) {
       const a0 = a.a, a1 = a.a + a.sweep * (dr.act === 4 ? 1.9 : 1.5)
       ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.arc(o.x, o.y, D_BR, Math.min(a0, a1) - 0.2, Math.max(a0, a1) + 0.2); ctx.closePath()
       ctx.fillStyle = warnFill(0.8); ctx.fill(); ctx.strokeStyle = warnLine; ctx.lineWidth = 4; ctx.setLineDash([24, 14]); ctx.stroke(); ctx.setLineDash([])
-    } else {
-      ctx.globalCompositeOperation = 'lighter'
-      const fg = ctx.createRadialGradient(o.x, o.y, 30, o.x, o.y, D_BR)
-      fg.addColorStop(0, 'rgba(255,240,180,0.85)'); fg.addColorStop(0.35, 'rgba(255,140,40,0.55)'); fg.addColorStop(1, 'rgba(255,40,0,0)')
-      ctx.fillStyle = fg; cone(o, a.a, 0.2 + 0.03 * Math.sin(t * 30), D_BR); ctx.fill()
     }
   } else if (a.type === 'roar' && tele) {
     const o = pt.headG
@@ -3190,6 +3387,32 @@ function renderDragonHud(ctx: CanvasRenderingContext2D, g: GS, t: number) {
     ctx.fillStyle = isNeed ? DK_COL[k] : '#6a5e50'; ctx.font = '7px "Press Start 2P", monospace'
     ctx.fillText(`${TOUCH_HUD ? '' : (i + 1) + ' '}${DK_NAME[k]}`, x + pw / 2, py + 13)
   })
+  // is it flying or standing? — the one thing you must always know; and when it is open to a counter-blow
+  if (!dr.set) {
+    const airborne = dr.air, rowW = pw * 3 + gap * 2, pillW = 150
+    const pill = (x: number, label: string, col: string, rgb: string, glow: number, y = py) => {
+      ctx.fillStyle = `rgba(${rgb},${(0.16 + glow * 0.2).toFixed(3)})`; ctx.fillRect(x, y, pillW, 20)
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x, y, pillW, 20)
+      ctx.font = '7px "Press Start 2P", monospace'; ctx.fillStyle = col; ctx.fillText(label, x + pillW / 2, y + 13)
+    }
+    pill(cx - pillW / 2, airborne ? '▲ AIRBORNE' : dr.mode === 'down' ? '▼ IT IS DOWN' : '▼ ON THE GROUND', airborne ? '#7fe0ff' : '#ffa05a', airborne ? '80,200,255' : '255,150,80', pu * 0.5, py + 26)
+    if (dr.punish > 0) pill(cx - rowW / 2 - 10 - pillW, '! OPEN — HIT IT !', '#9cff9c', '100,255,140', pu)
+  }
+  // off-screen? an arrow to where it is
+  {
+    const ptc = dragonPts(g), sx = (ptc.chest.x - g.camX) * g.zoom, sy = (ptc.chest.y - g.camY) * g.zoom
+    if (sx < 30 || sx > CW - 30 || sy < 30 || sy > CH - 30) {
+      const ang = Math.atan2(sy - CH / 2, sx - CW / 2), m = 46
+      const k = Math.min((CW / 2 - m) / Math.max(0.001, Math.abs(Math.cos(ang))), (CH / 2 - m) / Math.max(0.001, Math.abs(Math.sin(ang))))
+      const ax = CW / 2 + Math.cos(ang) * k, ay = CH / 2 + Math.sin(ang) * k
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang)
+      ctx.shadowColor = '#ff7a30'; ctx.shadowBlur = 14; ctx.fillStyle = `rgba(255,150,70,${(0.7 + 0.3 * pu).toFixed(3)})`
+      ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(-10, -16); ctx.lineTo(-2, 0); ctx.lineTo(-10, 16); ctx.closePath(); ctx.fill()
+      ctx.restore()
+      ctx.font = '6px "Press Start 2P", monospace'; ctx.fillStyle = 'rgba(255,200,140,0.95)'
+      ctx.fillText('DRAGON', clamp(ax - Math.cos(ang) * 34, 40, CW - 40), clamp(ay - Math.sin(ang) * 34 + 3, 14, CH - 6))
+    }
+  }
   // what to do now
   let tip = ''
   if (dr.set) tip = ''
@@ -3201,7 +3424,7 @@ function renderDragonHud(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   if (tip) {
     ctx.font = '7px "Press Start 2P", monospace'
     ctx.fillStyle = wrong && dr.hintT > 0 ? `rgba(255,120,100,${0.7 + 0.3 * pu})` : 'rgba(232,220,200,0.8)'
-    ctx.fillText(wrong ? (TOUCH_HUD ? `${tip}  —  press SWAP` : `${tip}  —  SWAP (TAB)`) : tip, cx, py + 36)
+    ctx.fillText(wrong ? (TOUCH_HUD ? `${tip}  —  press SWAP` : `${tip}  —  SWAP (TAB)`) : tip, cx, py + 62)
   }
   // meters
   const bar = (frac: number, col: string, label: string, y: number) => {
@@ -3211,7 +3434,7 @@ function renderDragonHud(ctx: CanvasRenderingContext2D, g: GS, t: number) {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, 7)
     ctx.font = '6px "Press Start 2P", monospace'; ctx.fillStyle = col; ctx.fillText(label, cx, y + 17)
   }
-  let by = py + 44
+  let by = py + 70
   if (!dr.set) {
     if (dr.act === 2 && dr.mode !== 'down') { bar(dr.stagger / dr.staggerMax, '#ffb347', 'STAGGER', by); by += 24 }
     if (dr.ward > 0) { bar(dr.ward / dr.wardMax, '#c58bff', 'RUNE WARD', by); by += 24 }
@@ -4096,7 +4319,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     arrow.warnTimer -= dt
     if (arrow.warnTimer <= 0 && arrow.kind === 'lantern') {
       const r = 110
-      if (dist(b.pos, arrow.targetPos) < bossDef.size + r) dealDmgToBoss(g, arrow.dmg, gear, 'ranged')
+      if (g.dragon ? dragonSurf(g, arrow.targetPos).d < r : dist(b.pos, arrow.targetPos) < bossDef.size + r) { HIT_AT = g.dragon ? { ...arrow.targetPos } : null; dealDmgToBoss(g, arrow.dmg, gear, 'ranged'); HIT_AT = null }
       g.minions.forEach(m => { if (m.hp > 0 && dist(m.pos, arrow.targetPos) < r) dealDmgToMinion(g, m, arrow.dmg, 'any') })
       spawnParticles(g, arrow.targetPos, 30, '#ffcf6b', 300, 0.7); spawnParticles(g, arrow.targetPos, 12, '#ffffff', 200, 0.4)
       spawnFx(g, 'shock', { ...arrow.targetPos }, '#ffcf6b', r, 0.45); spawnFx(g, 'nova', { ...arrow.targetPos }, '#fff2c0', 60, 0.3)
@@ -4105,7 +4328,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     }
     if (arrow.warnTimer <= 0) {
       HIT_KIND = arrow.kind === 'meteor' ? 'magic' : 'ranged'
-      if (dist(b.pos, arrow.targetPos) < bossDef.size + 60) dealDmgToBoss(g, arrow.dmg, gear)
+      if (g.dragon ? dragonSurf(g, arrow.targetPos).d < 60 : dist(b.pos, arrow.targetPos) < bossDef.size + 60) { HIT_AT = g.dragon ? { ...arrow.targetPos } : null; dealDmgToBoss(g, arrow.dmg, gear); HIT_AT = null }
       HIT_KIND = null
       g.minions.forEach(m => { if (m.hp > 0 && dist(m.pos, arrow.targetPos) < 80) dealDmgToMinion(g, m, arrow.dmg, 'ranged') })
       if (arrow.kind === 'meteor') {
@@ -4153,7 +4376,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     p.pos.x = clamp(p.pos.x, 20, WW - 20); p.pos.y = clamp(p.pos.y, 20, WH - 20)
     p.iframeTimer = Math.max(p.iframeTimer, g.bullChargeDash.timer)
     spawnParticles(g, p.pos, 2, wTheme.particle, 70, 0.3)   // themed charge trail (fire / venom / spark)
-    if (dist(p.pos, b.pos) < bossDef.size + 22) {
+    if (g.dragon ? dragonSurf(g, p.pos).d < 22 : dist(p.pos, b.pos) < bossDef.size + 22) {
       dealDmgToBoss(g, 150, gear, 'melee'); g.screenShake = Math.max(g.screenShake, 0.6)
       themedBurst(g, b.pos, wTheme, 150, true)
       Sfx.chargeHit(); famSfx(wTheme, 'impact')
@@ -4168,7 +4391,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     Sfx.whirl()   // looping swish (throttled internally)
     if (g.whirlwindTimer <= 0) { g.whirlwindActive = false }
     else { spawnParticles(g, p.pos, 1, wTheme.accent, 150, 0.3)   // themed vortex motes
-      if (dist(p.pos, b.pos) < 110 + bossDef.size && g.dmgGate !== 'ranged' && !g.warden?.shield) {
+      if ((g.dragon ? dragonSurf(g, p.pos).d < 110 : dist(p.pos, b.pos) < 110 + bossDef.size) && g.dmgGate !== 'ranged' && !g.warden?.shield) {
         const wd = 70 * dt * g.bossDmgTakenMult * (g.rageActive ? 1.6 : 1)
         if (g.dragon) dragonDot(g, 'melee', wd)
         else { b.hp = Math.max(0, b.hp - wd); if (g.dmgGate !== 'both') g.wyrmStagger += wd }
@@ -4203,7 +4426,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
 
   // Boss collision push
   const minBd = bossDef.size + 20
-  if (dist(p.pos, b.pos) < minBd) {
+  if (!g.dragon && dist(p.pos, b.pos) < minBd) {   // (the Dragon never shoves you just by flying over — only its solid body, when grounded, blocks you)
     const push = norm(v(p.pos.x - b.pos.x, p.pos.y - b.pos.y))
     p.pos.x = clamp(b.pos.x + push.x * minBd, 20, WW - 20); p.pos.y = clamp(b.pos.y + push.y * minBd, 20, WH - 20)
   }
@@ -4213,7 +4436,8 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   else p.facing = Math.atan2(b.pos.y - p.pos.y, b.pos.x - p.pos.x)
 
   // Auto-attack — weapon rules: ranged needs spacing, melee reach varies by weapon
-  const dToBoss = dist(p.pos, b.pos)
+  const dsurf = g.dragon ? dragonSurf(g, p.pos) : null          // the Dragon is a whole shape: aim at the part of it nearest you
+  const dToBoss = dsurf ? Math.max(0, dsurf.d) + bossDef.size : dist(p.pos, b.pos)
   const wid = getWeaponId(wpn, gear)
   let isRangedAtk = wpn.id !== 'sword' && wpn.id !== 'hollow' && !gear.includes('spider_fang')
   const hollow = wpn.id === 'hollow'
@@ -4224,12 +4448,12 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   // target the nearest threat: boss by default, or a closer spiderling if one is swarming
   let tgtMinion: Minion | null = null, tgtDist = g.warden?.shield ? Infinity : dToBoss
   for (const m of g.minions) { if (m.hp <= 0 || !minionHurtBy(m, hollow ? (dist(p.pos, m.pos) < meleeReach + 20 ? 'melee' : 'ranged') : isRangedAtk ? 'ranged' : 'melee')) continue; const dm = dist(p.pos, m.pos); if (dm < tgtDist) { tgtDist = dm; tgtMinion = m } }
-  const tgtPos = tgtMinion ? tgtMinion.pos : b.pos
+  const tgtPos = tgtMinion ? tgtMinion.pos : dsurf ? dsurf.c.pos : b.pos
   const tgtSize = tgtMinion ? minionRad(tgtMinion) : bossDef.size
   if (hollow) { isRangedAtk = tgtDist > meleeReach + tgtSize; weaponReach = isRangedAtk ? wpn.range : meleeReach }
   const atkRange = weaponReach + tgtSize
   // ranged weapons cannot fire at point-blank — must keep a gap beyond the boss body (not vs small minions)
-  const minRange = (isRangedAtk && !tgtMinion && !hollow) ? bossDef.size + 72 : 0
+  const minRange = (isRangedAtk && !tgtMinion && !hollow) ? bossDef.size + (g.dragon ? 0 : 72) : 0
   let atkCd = wpn.atkCd
   if (gear.includes('spider_fang')) atkCd *= 0.66   // Spider Fang — fast dual daggers
   if (gear.includes('dragon_tooth')) atkCd *= 0.62  // Dragon Tooth — a fang, quick as a bite
@@ -4297,8 +4521,10 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         return da <= mh.arc / 2
       }
       let landed = false
-      if (reaches(b.pos, bossDef.size)) {
-        dealDmgToBoss(g, mh.dmg, gear, 'melee')
+      const dHit = g.dragon ? dragonCircles(g).filter(c => reaches(c.pos, c.r)).sort((x, y) => dist(x.pos, p.pos) - dist(y.pos, p.pos))[0] : null
+      if (g.dragon ? !!dHit : reaches(b.pos, bossDef.size)) {
+        if (dHit) HIT_AT = dragonImpact(dHit, p.pos)
+        dealDmgToBoss(g, mh.dmg, gear, 'melee'); HIT_AT = null
         spawnParticles(g, v(p.pos.x + Math.cos(mh.angle) * mh.reach * 0.6, p.pos.y + Math.sin(mh.angle) * mh.reach * 0.6), 6, '#FFFFFF', 110)
         landed = true
       }
@@ -4570,17 +4796,18 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         spawnParticles(g, proj.pos, 6, proj.color, 110); return false
       }
     }
-    if (!proj.fromBoss && dist(proj.pos, b.pos) < proj.radius + bossDef.size) {
+    if (!proj.fromBoss && (g.dragon ? dragonSurf(g, proj.pos).d < proj.radius : dist(proj.pos, b.pos) < proj.radius + bossDef.size)) {
+      HIT_AT = g.dragon ? { ...proj.pos } : null
       dealDmgToBoss(g, proj.dmg, gear)
       if (proj.isPowerShot) { b.stunTimer = Math.max(b.stunTimer, 0.7); themedBurst(g, proj.pos, wTheme, 90, false); g.screenShake = Math.max(g.screenShake, 0.5); if (wTheme.fam === 'spider' && g.poisonTimer <= 0) g.poisonTimer = 5.0 }
-      if (proj.aoe && proj.isLightning) { spawnParticles(g, proj.pos, 14, '#7DFFB0', 180); g.screenShake = Math.max(g.screenShake, 0.22); Sfx.zap(); if (dist(b.pos, proj.pos) < proj.aoe) dealDmgToBoss(g, 50, gear) }
+      if (proj.aoe && proj.isLightning) { spawnParticles(g, proj.pos, 14, '#7DFFB0', 180); g.screenShake = Math.max(g.screenShake, 0.22); Sfx.zap(); if ((g.dragon ? dragonSurf(g, proj.pos).d : dist(b.pos, proj.pos)) < proj.aoe) dealDmgToBoss(g, 50, gear) }
       if (proj.isFireball && proj.aoe) {
         // big explosion + smoke + burning ground
         spawnParticles(g, proj.pos, 26, '#FF4500', 300); spawnParticles(g, proj.pos, 14, '#FFD24A', 190); spawnParticles(g, proj.pos, 7, '#FFF7C0', 120, 0.4)
         spawnParticles(g, proj.pos, 8, '#5a4a44', 70, 1.3)   // smoke
         spawnZone(g, proj.pos, 'fire', 58, 14, 2.4)          // burning ground
         g.screenShake = Math.max(g.screenShake, 0.55); Sfx.explosion()
-        if (dist(b.pos, proj.pos) < proj.aoe) dealDmgToBoss(g, 80, gear)
+        if ((g.dragon ? dragonSurf(g, proj.pos).d : dist(b.pos, proj.pos)) < proj.aoe) dealDmgToBoss(g, 80, gear)
       } else if (proj.isFirebolt) {
         // firebolt bursts into embers, splashes nearby foes, and scorches the ground (Fire Staff)
         spawnParticles(g, proj.pos, 16, '#FF6A1A', 220); spawnParticles(g, proj.pos, 8, '#FFD24A', 150); spawnParticles(g, proj.pos, 4, '#FFF7C0', 100, 0.35)
@@ -4594,7 +4821,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     }
     return true
   })
-  HIT_KIND = null
+  HIT_KIND = null; HIT_AT = null
 
   // Boss attack logic (own scope: a channelled attack's early `return` ends only this block, not the frame)
   ;(() => {
@@ -5086,7 +5313,7 @@ function activateAbility(g: GS, idx: number, wpn: WeaponDef, gear: GearId[], abi
       Sfx.powerShot(); famSfx(th, 'cast')
     } else if (idx === 1) { // Trap
       g.slowTraps.push({ id: ++g.nextTrapId, pos: { ...abilityTarget }, life: 20.0, fromPlayer: true, col: th.main, zone: th.zone })
-      if (dist(b.pos, abilityTarget) < BOSS_DEFS[bossId].size + 22) { dealDmgToBoss(g, 130, gear); b.slowTimer = 3.0 }
+      if (g.dragon ? dragonSurf(g, abilityTarget).d < 22 : dist(b.pos, abilityTarget) < BOSS_DEFS[bossId].size + 22) { dealDmgToBoss(g, 130, gear); b.slowTimer = 3.0 }
       spawnParticles(g, abilityTarget, 10, th.particle, 90, 0.65)
       spawnFx(g, 'rune', { ...abilityTarget }, th.main, 26, 0.5)
       Sfx.trapSet(); famSfx(th, 'cast')
@@ -5111,7 +5338,7 @@ function activateAbility(g: GS, idx: number, wpn: WeaponDef, gear: GearId[], abi
     }
   } else if (wpn.id === 'sword') {
     if (idx === 0) { // Ground Slam
-      if (dist(p.pos, b.pos) < 140 + BOSS_DEFS[bossId].size) { dealDmgToBoss(g, 130, gear, 'melee'); g.screenShake = Math.max(g.screenShake, 0.7) }
+      if (g.dragon ? dragonSurf(g, p.pos).d < 140 : dist(p.pos, b.pos) < 140 + BOSS_DEFS[bossId].size) { dealDmgToBoss(g, 130, gear, 'melee'); g.screenShake = Math.max(g.screenShake, 0.7) }
       g.minions.forEach(m => { if (m.hp > 0 && dist(p.pos, m.pos) < 140) dealDmgToMinion(g, m, 130, 'melee') })
       themedBurst(g, p.pos, th, 150, true)
       Sfx.slam(); famSfx(th, 'impact')
@@ -5153,7 +5380,7 @@ function activateAbility(g: GS, idx: number, wpn: WeaponDef, gear: GearId[], abi
       p.pos.y = clamp(p.pos.y + dir.y * blinkDist, 20, WH - 20)
       p.iframeTimer = Math.max(p.iframeTimer, 0.4)
       const novaR = 130, novaDmg = 175
-      if (dist(b.pos, p.pos) < novaR + BOSS_DEFS[bossId].size) dealDmgToBoss(g, novaDmg, gear)
+      if (g.dragon ? dragonSurf(g, p.pos).d < novaR : dist(b.pos, p.pos) < novaR + BOSS_DEFS[bossId].size) dealDmgToBoss(g, novaDmg, gear)
       g.minions.forEach(m => { if (m.hp > 0 && dist(m.pos, p.pos) < novaR) { dealDmgToMinion(g, m, novaDmg, 'ranged'); const kd = norm(v(m.pos.x - p.pos.x, m.pos.y - p.pos.y)); m.pos.x += kd.x * 42; m.pos.y += kd.y * 42 } })
       spawnParticles(g, p.pos, 30, col, 340); spawnParticles(g, p.pos, 14, '#FFFFFF', 210)
       spawnFx(g, 'shock', p.pos, col, novaR, 0.5); spawnFx(g, 'nova', p.pos, fire ? '#FFD24A' : '#CE9EE8', 95, 0.32)
