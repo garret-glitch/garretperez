@@ -10248,16 +10248,6 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>◆ STORY ◆</div>
         <div style={{fontSize:shortScreen?14:20,color:'#C89B3C',letterSpacing:3,textShadow:'0 0 24px #C89B3C66',marginBottom:shortScreen?12:22}}>THE LAST HUNT</div>
         <div style={{display:'flex',flexDirection:'column',gap:shortScreen?6:9}}>
-          {dragonUnlocked && (
-            <button className="bh-ch" onClick={() => { Sfx.resume(); Sfx.uiClick(); setStoryCh(8); setScreen('story_card') }} style={{display:'flex',alignItems:'center',gap:12,padding:shortScreen?'7px 12px':'11px 16px',background:'linear-gradient(90deg,#2a1e10,#120c06)',border:'1px solid #a8803e',borderRadius:8,cursor:'pointer',fontFamily:'inherit',textAlign:'left',boxShadow:'0 0 18px #c8903c33'}}>
-              <span style={{fontSize:shortScreen?9:11,color:'#ffb066',minWidth:44}}>✦</span>
-              <span style={{flex:1}}>
-                <span style={{display:'block',fontSize:shortScreen?7:8,color:'#f2e0b8',marginBottom:5}}>✦ SECRET — {PROLOGUE.title}</span>
-                <span style={{display:'block',fontSize:6,color:'#a08a68'}}>{BOSS_DEFS[8].name} · a tale from long ago</span>
-              </span>
-              <span style={{fontSize:8,color:storyProg >= 8 ? '#27AE60' : '#E2B44C'}}>{storyProg >= 8 ? '✓' : '▶'}</span>
-            </button>
-          )}
           {STORY.map((ch, i) => {
             const open = i <= storyProg, done = i < storyProg, bd = BOSS_DEFS[i]
             return (
@@ -10271,6 +10261,16 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
               </button>
             )
           })}
+          {dragonUnlocked && (
+            <button className="bh-ch" onClick={() => { Sfx.resume(); Sfx.uiClick(); setStoryCh(8); setScreen('story_card') }} style={{display:'flex',alignItems:'center',gap:12,padding:shortScreen?'7px 12px':'11px 16px',background:'linear-gradient(90deg,#2a1e10,#120c06)',border:'1px solid #a8803e',borderRadius:8,cursor:'pointer',fontFamily:'inherit',textAlign:'left',boxShadow:'0 0 18px #c8903c33'}}>
+              <span style={{fontSize:shortScreen?9:11,color:'#ffb066',minWidth:44}}>✦</span>
+              <span style={{flex:1}}>
+                <span style={{display:'block',fontSize:shortScreen?7:8,color:'#f2e0b8',marginBottom:5}}>SECRET — {PROLOGUE.title}</span>
+                <span style={{display:'block',fontSize:6,color:'#a08a68'}}>{BOSS_DEFS[8].name} · a tale from long ago</span>
+              </span>
+              <span style={{fontSize:8,color:storyProg >= 8 ? '#27AE60' : '#E2B44C'}}>{storyProg >= 8 ? '✓' : '▶'}</span>
+            </button>
+          )}
         </div>
         {storyProg >= 7 && <div style={{marginTop:16,fontSize:7,color:'#ffcf6b',lineHeight:2}}>★ STORY COMPLETE — most survivors: {survBest}<br/><span style={{color:'#7a6f58'}}>The Hollowling waits in FREE HUNT.</span></div>}
         <button onClick={()=>setScreen('menu')} className="bh-back" style={{marginTop:18,background:'#14141e',border:'1px solid #2a2820',color:'#A09880',padding:'12px 26px',borderRadius:8,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>‹ BACK</button>
@@ -10323,6 +10323,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       </div>
       <div className="bh-e" style={{animationDelay:'5.2s',position:'absolute',left:0,right:0,bottom:'max(14px, env(safe-area-inset-bottom))',zIndex:2,display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap',padding:'0 12px'}}>
         <button onClick={() => { Sfx.uiClick(); setStoryMode(false); setPlayAs('hollow'); setScreen('hunt_select') }} style={{background:'linear-gradient(135deg,#ffcf6b,#a8792c)',border:'none',color:'#1a1008',padding:'13px 20px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>🏮 PLAY AS HOLLOWLING</button>
+        <button onClick={() => { Sfx.uiClick(); setStoryCh(8); setScreen('story_card') }} style={{background:'linear-gradient(135deg,#ffb347,#a8541a)',border:'none',color:'#1a1008',padding:'13px 20px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>✦ HEAR THE LEGEND</button>
         <button onClick={() => setScreen('story')} style={{background:'rgba(14,10,18,0.85)',border:'1px solid #3a3424',color:'#C8B98A',padding:'13px 20px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>CHAPTERS</button>
         <button onClick={() => setScreen('menu')} style={{background:'rgba(14,10,18,0.85)',border:'1px solid #3a3424',color:'#A09880',padding:'13px 20px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>MAIN MENU</button>
       </div>
