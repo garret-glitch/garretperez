@@ -113,6 +113,16 @@ export default function SharedTimerTestersPage() {
       </div>
 
       <h2 style={{ fontFamily: PIXEL, fontSize: 10, color: 'var(--gold)', margin: '28px 0 14px' }}>How to be a tester</h2>
+      <div
+        className="rp-card"
+        style={{ padding: 14, marginBottom: 14, border: '1px solid rgba(239,68,68,0.55)' }}
+      >
+        <p className="body-text" style={{ fontSize: 14, color: 'var(--text-1)', lineHeight: 1.6, margin: 0 }}>
+          <strong style={{ color: '#ef4444' }}>Do the steps IN ORDER: 1, then 2, then 3.</strong> Step 2 will not
+          work until you have finished step 1, and the app will not show up if you search the Play Store. Use your
+          Android phone, signed in to the Google account you want to test with.
+        </p>
+      </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {visible.map((s, i) => (
           <div key={s.title} className="rp-card" style={{ padding: 16, display: 'flex', gap: 14, alignItems: 'flex-start' }}>
