@@ -48,26 +48,26 @@ function LinkButton({ href, label }: { href: string; label: string }) {
 export default function SharedTimerTestersPage() {
   const steps: { title: string; body: string; href?: string; label?: string; show: boolean }[] = [
     {
-      title: 'Join the tester group',
-      body: 'Join the Google Group first. Google only lets group members use the opt-in link. Sign in to your Google account, then tap “Join group”. If Google sends you to the Groups home page after you sign in, just tap the button below again.',
+      title: 'STEP 1 (do this FIRST): Join the tester group',
+      body: 'Join the Google Group first. Google only lets group members use the opt-in link. Sign in to your Google account, then tap “Join group”. If Google sends you to the Groups home page after you sign in, just tap the button below again. Don’t go to step 2 until you’ve joined.',
       href: TESTER_GROUP_URL,
       label: 'Join the group →',
       show: !!TESTER_GROUP_URL || !OPT_IN_URL,
     },
     {
-      title: 'Become a tester',
-      body: 'Open the opt-in link on your Android phone (signed in with the same Google account) and tap “Become a tester”.',
+      title: 'STEP 2 (ONLY AFTER step 1): Become a tester',
+      body: 'Open the opt-in link on your Android phone (signed in with the same Google account) and tap “Become a tester”. If it says you can’t join, you skipped step 1. Go back and do step 1 first.',
       href: OPT_IN_URL,
       label: 'Become a tester →',
       show: true,
     },
     {
-      title: 'Install it from Google Play',
-      body: 'After opting in, tap “Download it on Google Play” and install Shared Timer. Open it once.',
+      title: 'STEP 3 (ONLY AFTER step 2): Install it from Google Play',
+      body: 'After opting in, tap “Download it on Google Play” and install Shared Timer. Open it once. If the install button doesn’t appear right away, wait a few minutes (sometimes up to an hour) and check again.',
       show: true,
     },
     {
-      title: 'Stay opted in for 14 days',
+      title: 'Then leave it installed for 14 days',
       body: 'That is the whole job. Leave the app installed and don’t leave the test. You don’t need to use it every day.',
       show: true,
     },
@@ -153,6 +153,11 @@ export default function SharedTimerTestersPage() {
               {s.label && (
                 <div style={{ marginTop: 12 }}>
                   <LinkButton href={s.href ?? ''} label={s.label} />
+                  {s.href && (
+                    <div className="body-text" style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 8, wordBreak: 'break-all' }}>
+                      {s.href}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
