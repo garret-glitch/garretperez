@@ -14,8 +14,8 @@ export const metadata = {
    - OPT_IN_URL: the closed-test opt-in link from Play Console →
      Testing → Closed testing → Testers → "Copy link".
    ─────────────────────────────────────────────────────────────── */
-const TESTER_GROUP_URL = ''
-const OPT_IN_URL = ''
+const TESTER_GROUP_URL = 'https://groups.google.com/g/shared-timer-testers'
+const OPT_IN_URL = 'https://play.google.com/apps/testing/com.garretperez.sharedtimer'
 const WEB_APP_URL = 'https://shared-timer-garretperez.vercel.app'
 const PRIVACY_URL = 'https://shared-timer-garretperez.vercel.app/privacy'
 
