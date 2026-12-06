@@ -723,7 +723,7 @@ const BOSS_DEFS: BossDef[] = [
   },
   {
     id: 8, name: 'The Elder Dragon', color: '#ff6a2a', icon: '🐉', element: 'dragon',
-    lore: 'Years ago it came down on a village, and one young hunter didn\'t run. The bow for its wings, the blade for its legs, the staff for its runes.',
+    lore: 'The oldest tale they tell: the Elder Dragon of the sky-fortress, and the Hunter who went up to meet it alone. The bow for its wings, the blade for its legs, the staff for its runes.',
     hp: 60000, size: 130, enrageAt: 0,   // the Elder Dragon: four acts, ~10 minutes
     rewards: ['dragon_tooth', 'dragon_armor'], arenaType: 'dragon',
   },
@@ -3060,8 +3060,8 @@ function renderDragonHud(ctx: CanvasRenderingContext2D, g: GS, t: number) {
     if (dr.actT < 5.5) {
       const a = clamp(Math.min(dr.actT / 0.8, (5.5 - dr.actT) / 1.2), 0, 1)
       ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.fillStyle = '#f2e0b8'
-      ctx.font = '12px "Press Start 2P", monospace'; ctx.fillText('YEARS AGO...', CW / 2, CH * 0.36)
-      ctx.font = '7px "Press Start 2P", monospace'; ctx.fillStyle = '#d8c49a'; ctx.fillText('before anyone knew the name', CW / 2, CH * 0.36 + 24)
+      ctx.font = '12px "Press Start 2P", monospace'; ctx.fillText('DID ANYONE EVER TELL YOU...', CW / 2, CH * 0.36)
+      ctx.font = '7px "Press Start 2P", monospace'; ctx.fillStyle = '#d8c49a'; ctx.fillText('how you became a legend?', CW / 2, CH * 0.36 + 24)
     }
     ctx.restore()
   }
@@ -8954,8 +8954,8 @@ function TouchStick({ size, onVec }: { size: number; onVec: (x: number, y: numbe
 /* ═══ STORY — seven chapters; the monsters were never the ones doing the taking ═══ */
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
 // the prologue (boss 8): a memory of the first hunt, unlocked once the tale is told
-const PROLOGUE = { title: 'THE FIRST HUNT', place: 'The Old Sky-Fortress', text: ['Years ago, before anyone knew the name.', 'A dragon came down on the village, and one young hunter didn\u2019t run.'], quote: 'Someone has to.' }
-const chLabel = (i: number) => i === 8 ? 'PROLOGUE' : 'CHAPTER ' + ROMAN[i]
+const PROLOGUE = { title: 'HOW THE LEGEND WAS MADE', place: 'The Old Sky-Fortress', text: ['Did anyone ever tell you how you became a legend?', 'Long ago the Elder Dragon came down on the sky-fortress. Every army ran. You went up to meet it alone.'], quote: 'Someone has to.' }
+const chLabel = (i: number) => i === 8 ? 'THE LEGEND' : 'CHAPTER ' + ROMAN[i]
 const STORY: { title: string; place: string; text: string[]; quote: string }[] = [
   { title: 'THE WEB', place: 'Spider Lair', text: ['The Spider Queen has been taking travellers off the old road.', 'The village has no one else to send. So the Hunter goes.'], quote: 'Stay inside tonight. I’ll be back by morning.' },
   { title: 'EMBERS', place: 'Lava Cavern', text: ['The Lava Drake’s fire has reached the mining town.', 'The families wait at the gate while the Hunter walks into the heat.'], quote: 'Nobody else burns today.' },
@@ -10010,10 +10010,13 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   // ─── MENU ───
   // ─── completion: the story, every quarry slain in Free Hunt, every piece of gear, the Hollowling ───
   const allGear = Object.keys(GEAR_DEFS) as GearId[]
+  // until the King falls the Dragon is a secret: its tale, its hunt and its gear aren't counted (or shown)
+  const shownGear = dragonUnlocked ? allGear : allGear.filter(id => !BOSS_DEFS[8].rewards.includes(id))
+  const shownPick = dragonUnlocked ? PICK : PICK.filter(id => id !== 8)
   const compParts = [
-    { label: 'STORY', have: Math.min(8, storyProg), of: 8 },
-    { label: 'HUNTS', have: PICK.filter(id => shownBest[String(id)] != null).length, of: PICK.length },
-    { label: 'GEAR', have: allGear.filter(id => unlockedGear.includes(id)).length, of: allGear.length },
+    { label: 'STORY', have: Math.min(dragonUnlocked ? 8 : 7, storyProg), of: dragonUnlocked ? 8 : 7 },
+    { label: 'HUNTS', have: shownPick.filter(id => shownBest[String(id)] != null).length, of: shownPick.length },
+    { label: 'GEAR', have: shownGear.filter(id => unlockedGear.includes(id)).length, of: shownGear.length },
     { label: 'HOLLOWLING', have: minionUnlocked ? 1 : 0, of: 1 },
   ]
   const compPct = Math.floor(100 * compParts.reduce((a, c) => a + c.have, 0) / compParts.reduce((a, c) => a + c.of, 0))
@@ -10122,7 +10125,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
           </div>
           {journalTab === 'bestiary' ? (
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:10,textAlign:'left'}}>
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map(id => {
+              {(dragonUnlocked ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5, 6, 7]).map(id => {
                 const bd = BOSS_DEFS[id], k = known(id), ms = shownBest[String(id)]
                 return (
                   <div key={id} style={{display:'flex',gap:10,padding:12,background:k ? 'linear-gradient(180deg,#13121c,#0b0a12)' : '#0a0a10',border:`1px solid ${k ? bd.color + '55' : '#1e1c18'}`,borderRadius:10}}>
@@ -10132,7 +10135,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
                     <div style={{flex:1,minWidth:0}}>
                       <div style={{fontSize:7,color:k ? bd.color : '#4a4638',marginBottom:6,lineHeight:1.6}}>{k ? bd.name : '? ? ?'}</div>
                       {k ? <>
-                        <div style={{fontSize:5,color:'#7a6f58',marginBottom:7,letterSpacing:1,lineHeight:1.9}}>{id === 8 ? 'PROLOGUE' : id === 7 ? 'THE HERO' : `CHAPTER ${ROMAN[id]}`} · {bd.element.toUpperCase()} · {bd.hp.toLocaleString()} HP</div>
+                        <div style={{fontSize:5,color:'#7a6f58',marginBottom:7,letterSpacing:1,lineHeight:1.9}}>{id === 8 ? 'THE LEGEND' : id === 7 ? 'THE HERO' : `CHAPTER ${ROMAN[id]}`} · {bd.element.toUpperCase()} · {bd.hp.toLocaleString()} HP</div>
                         <div style={{fontSize:6,color:'#a09880',lineHeight:1.9,marginBottom:7}}>{bd.lore}</div>
                         <div style={{fontSize:6,lineHeight:1.9,color:id === 7 ? '#c8b98a' : ms ? '#27AE60' : '#605848'}}>
                           {id === 7 ? `Fell at the Sealed Gate · most escaped: ${survBest}` : ms ? `✓ SLAIN · BEST ${fmtKillTime(ms)}` : 'NOT YET SLAIN IN FREE HUNT'}
@@ -10145,7 +10148,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             </div>
           ) : (
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:10,textAlign:'left'}}>
-              {allGear.map(id => {
+              {shownGear.map(id => {
                 const gd = GEAR_DEFS[id], have = unlockedGear.includes(id), from = BOSS_DEFS.find(b => b.rewards.includes(id)), cat = GEAR_CATEGORY[id]
                 return (
                   <div key={id} style={{display:'flex',gap:10,padding:12,background:have ? 'linear-gradient(180deg,#13121c,#0b0a12)' : '#0a0a10',border:`1px solid ${have ? (cat === 'attack' ? '#E74C3C55' : '#3498DB55') : '#1e1c18'}`,borderRadius:10}}>
@@ -10223,7 +10226,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <div className="bh-fin" style={{textAlign:'center',maxWidth:560}}>
               <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:14}}>✦ ✦ ✦</div>
               <div style={{fontSize:shortScreen?16:22,color:'#ffe08a',letterSpacing:3,lineHeight:1.6,textShadow:'0 0 30px #ffb34788',marginBottom:18}}>THE HUNT IS COMPLETE</div>
-              <div style={{fontSize:7,color:'#a09880',lineHeight:2.2,marginBottom:20}}>From the first dragon to the Sealed Gate.<br/>Every village saved.</div>
+              <div style={{fontSize:7,color:'#a09880',lineHeight:2.2,marginBottom:20}}>Every village saved.<br/>And the tale they still tell: the Elder Dragon.</div>
               <div style={{fontSize:9,color:compPct >= 100 ? '#ffe08a' : '#C89B3C',marginBottom:8}}>JOURNAL {compPct}%</div>
               <div style={{fontSize:6,color:'#7a6f58',lineHeight:2,marginBottom:24}}>{compPct >= 100 ? '★ EVERY HUNT, EVERY BLADE, EVERY SCALE — A TRUE LEGEND ★' : 'Free Hunt still holds more: every quarry to slay, every piece of gear to win.'}</div>
               <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
@@ -10249,8 +10252,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <button className="bh-ch" onClick={() => { Sfx.resume(); Sfx.uiClick(); setStoryCh(8); setScreen('story_card') }} style={{display:'flex',alignItems:'center',gap:12,padding:shortScreen?'7px 12px':'11px 16px',background:'linear-gradient(90deg,#2a1e10,#120c06)',border:'1px solid #a8803e',borderRadius:8,cursor:'pointer',fontFamily:'inherit',textAlign:'left',boxShadow:'0 0 18px #c8903c33'}}>
               <span style={{fontSize:shortScreen?9:11,color:'#ffb066',minWidth:44}}>✦</span>
               <span style={{flex:1}}>
-                <span style={{display:'block',fontSize:shortScreen?7:8,color:'#f2e0b8',marginBottom:5}}>PROLOGUE — {PROLOGUE.title}</span>
-                <span style={{display:'block',fontSize:6,color:'#a08a68'}}>{BOSS_DEFS[8].name} · years ago</span>
+                <span style={{display:'block',fontSize:shortScreen?7:8,color:'#f2e0b8',marginBottom:5}}>✦ SECRET — {PROLOGUE.title}</span>
+                <span style={{display:'block',fontSize:6,color:'#a08a68'}}>{BOSS_DEFS[8].name} · a tale from long ago</span>
               </span>
               <span style={{fontSize:8,color:storyProg >= 8 ? '#27AE60' : '#E2B44C'}}>{storyProg >= 8 ? '✓' : '▶'}</span>
             </button>
@@ -10284,7 +10287,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         <style>{`@keyframes bh-sc{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}} .bh-sc{opacity:0;animation:bh-sc .8s cubic-bezier(.2,.8,.2,1) both} .bh-back:hover{background:#22222e;color:#E8E6E0}`}</style>
         <div style={{position:'fixed',inset:0,pointerEvents:'none',background:`radial-gradient(ellipse at 50% 35%, ${bd.color}22 0%, transparent 60%)`}}/>
         <div key={storyCh} style={{position:'relative',maxWidth:600,width:'100%',margin:'auto',textAlign:'center'}}>
-          <div className="bh-sc" style={{animationDelay:'0.05s',fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>{storyCh === 8 ? 'PROLOGUE · YEARS AGO' : `CHAPTER ${ROMAN[storyCh]}`}</div>
+          <div className="bh-sc" style={{animationDelay:'0.05s',fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>{storyCh === 8 ? 'THE LEGEND · A TALE FROM LONG AGO' : `CHAPTER ${ROMAN[storyCh]}`}</div>
           <div className="bh-sc" style={{animationDelay:'0.2s',fontSize:shortScreen?14:20,color:bd.color,letterSpacing:3,textShadow:`0 0 24px ${bd.color}66`,marginBottom:shortScreen?8:16}}>{ch.title}</div>
           {!shortScreen && <div className="bh-sc" style={{animationDelay:'0.35s',display:'flex',justifyContent:'center',marginBottom:14}}>{bossSvg(storyCh, bd.color, 72)}</div>}
           <div className="bh-sc" style={{animationDelay:'0.5s',fontSize:6,color:'#605848',letterSpacing:2,marginBottom:shortScreen?10:16}}>{ch.place.toUpperCase()} · {bd.name.toUpperCase()}</div>
@@ -10316,7 +10319,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         <div className="bh-e" style={{animationDelay:'3.1s',fontSize:6,color:'#8a7a68',marginTop:8,textShadow:'0 2px 8px #000'}}>The Hollow King fell in {fmtKillTime(endInfo.kingMs)}</div>
         {endInfo.first && <div className="bh-e" style={{animationDelay:'3.8s',fontSize:8,color:'#E2B44C',marginTop:shortScreen?10:18,textShadow:'0 0 14px #E2B44C66, 0 2px 8px #000'}}>★ NEW CHARACTER UNLOCKED: THE HOLLOWLING ★</div>}
         <div className="bh-e" style={{animationDelay:'4.6s',fontSize:6,color:'#b098b0',marginTop:10,lineHeight:2,textShadow:'0 2px 8px #000'}}>Something far larger stirs beyond the gate&hellip;<br/>TO BE CONTINUED</div>
-        <div className="bh-e" style={{animationDelay:'5.0s',fontSize:6,color:'#e8c890',marginTop:8,textShadow:'0 2px 8px #000'}}>✦ A MEMORY RETURNS — THE PROLOGUE WAITS IN STORY ✦</div>
+        <div className="bh-e" style={{animationDelay:'5.0s',fontSize:6,color:'#e8c890',marginTop:8,textShadow:'0 2px 8px #000'}}>✦ SECRET UNLOCKED — DID ANYONE EVER TELL YOU HOW YOU BECAME A LEGEND? ✦</div>
       </div>
       <div className="bh-e" style={{animationDelay:'5.2s',position:'absolute',left:0,right:0,bottom:'max(14px, env(safe-area-inset-bottom))',zIndex:2,display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap',padding:'0 12px'}}>
         <button onClick={() => { Sfx.uiClick(); setStoryMode(false); setPlayAs('hollow'); setScreen('hunt_select') }} style={{background:'linear-gradient(135deg,#ffcf6b,#a8792c)',border:'none',color:'#1a1008',padding:'13px 20px',borderRadius:6,fontSize:9,cursor:'pointer',fontFamily:'inherit'}}>🏮 PLAY AS HOLLOWLING</button>
@@ -10337,9 +10340,10 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     const selMBase = WEAPON_DEFS.find(w => w.id === selML.base)!, selRBase = WEAPON_DEFS.find(w => w.id === selRL.base)!
     const selB = BOSS_DEFS[selBoss]
 
-    const NB = PICK.length, pi = Math.max(0, PICK.indexOf(selBoss))   // the Hunter (boss 7) is never a pickable quarry
-    const prevBoss = () => { if (!storyMode) setSelBoss(PICK[(pi - 1 + NB) % NB]) }
-    const nextBoss = () => { if (!storyMode) setSelBoss(PICK[(pi + 1) % NB]) }
+    const picks = dragonUnlocked ? PICK : PICK.filter(id => id !== 8)   // the Dragon is a secret until the King falls
+    const NB = picks.length, pi = Math.max(0, picks.indexOf(selBoss))   // the Hunter (boss 7) is never a pickable quarry
+    const prevBoss = () => { if (!storyMode) setSelBoss(picks[(pi - 1 + NB) % NB]) }
+    const nextBoss = () => { if (!storyMode) setSelBoss(picks[(pi + 1) % NB]) }
     const kingLockedSel = selBoss === 6 && !storyMode && !kingOpen
     const dragonLockedSel = selBoss === 8 && !storyMode && !dragonOpen
     const lockedSel = kingLockedSel || dragonLockedSel
@@ -10723,10 +10727,10 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     return (
       <div style={{background:'#080814',minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'"Press Start 2P",monospace',overflowY:'auto',padding:shortScreen?'16px 0 86px':'24px 0'}}>
         <div className="bh-screen-wrap" style={{textAlign:'center',maxWidth:560,padding:'0 24px'}}>
-          <div style={{fontSize:9,color:storyMode?'#E2B44C':'#605848',marginBottom:12,letterSpacing:storyMode?2:0}}>{storyMode ? (victoryBoss === 8 ? 'PROLOGUE COMPLETE' : `CHAPTER ${ROMAN[victoryBoss] ?? ''} COMPLETE`) : 'HUNT COMPLETE'}</div>
+          <div style={{fontSize:9,color:storyMode?'#E2B44C':'#605848',marginBottom:12,letterSpacing:storyMode?2:0}}>{storyMode ? (victoryBoss === 8 ? 'THE LEGEND IS TOLD' : `CHAPTER ${ROMAN[victoryBoss] ?? ''} COMPLETE`) : 'HUNT COMPLETE'}</div>
           <div style={{fontSize:22,color:'#C89B3C',textShadow:'0 0 24px #C89B3C88',marginBottom:8}}>VICTORY!</div>
           <div style={{fontSize:10,color:boss.color,marginBottom:10}}>{boss.name} Defeated</div>
-          {victoryBoss === 8 && <div style={{fontSize:8,color:'#e8d2a0',marginBottom:14,lineHeight:2,textShadow:'0 0 14px #ff8a4a55'}}>That was the day the Hunter became a hero.</div>}
+          {victoryBoss === 8 && <div style={{fontSize:8,color:'#e8d2a0',marginBottom:14,lineHeight:2,textShadow:'0 0 14px #ff8a4a55'}}>And that is how you became a legend.</div>}
           <div style={{fontSize:11,color:'#a8e0b0',marginBottom:victoryRank!=null?4:20}}>⏱ Kill Time: {fmtKillTime(victoryTimeMs)}</div>
           {victoryRank != null && (
             <div style={{fontSize:9,color:'#C89B3C',marginBottom:10,textShadow:'0 0 14px #C89B3C66'}}>
