@@ -49,7 +49,7 @@ export default function SharedTimerTestersPage() {
   const steps: { title: string; body: string; href?: string; label?: string; show: boolean }[] = [
     {
       title: 'Join the tester group',
-      body: 'Join the Google Group first. Google only lets group members use the opt-in link.',
+      body: 'Join the Google Group first. Google only lets group members use the opt-in link. Sign in to your Google account, then tap “Join group”. If Google sends you to the Groups home page after you sign in, just tap the button below again.',
       href: TESTER_GROUP_URL,
       label: 'Join the group →',
       show: !!TESTER_GROUP_URL || !OPT_IN_URL,
