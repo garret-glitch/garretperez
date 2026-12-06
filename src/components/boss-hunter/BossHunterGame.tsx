@@ -485,6 +485,7 @@ interface Projectile {
 }
 interface BossAttack { type: string; telegraphTime: number; elapsed: number; active: boolean; data: AttackData }
 interface AttackData {
+  lanes?: { o: V2; a: number }[]; len?: number   // Boulder Roll lanes
   targetPos?: V2; angle?: number; coneAngle?: number; coneRange?: number; radius?: number
   projSpeed?: number; dmg?: number; count?: number; duration?: number; elapsed?: number; strikeIndex?: number; traveled?: number
   targets?: V2[]   // Golem: queued landing spots for boulder barrage / avalanche
@@ -503,10 +504,15 @@ interface Boulder { id: number; pos: V2; r: number; life: number; maxLife: numbe
 // Golem fight state: exposed core windows + the split-quarry chasm (axis 'x' = vertical chasm at x = at)
 interface GolemState {
   coreOpen: boolean; coreTimer: number; coreDmg: number; coreTarget: number; coreCycle: number
-  split: 0 | 1 | 2; crackT: number; axis: 'x' | 'y'; at: number; half: number; bridges: number[]; bridgeHalf: number
-  bossSide: number; pSide: number; pOnBridge: boolean; grab: number
+  split: 0 | 1 | 2; crackT: number; axis: 'x' | 'y'; at: number; half: number
+  bossSide: number; pSide: number; grab: number
+  weak: boolean   // after the split his core stays exposed for good: bows and staves hit it hard
   pVel: V2; lastP: V2; stepT: number
 }
+// a rock in the air: its landing ring warns first, then it hits
+interface FallRock { pos: V2; t: number; maxT: number; r: number; dmg: number; boulder: boolean; seed: number }
+// a boulder rolling down a lane (Boulder Roll): hurts on touch, shatters on walls and cover stones
+interface RollRock { pos: V2; vel: V2; r: number; dmg: number; hit: boolean; spin: number; seed: number; life: number }
 interface Minion {
   id: number; pos: V2; vel: V2; hp: number; maxHp: number; hitFlash: number; atkCd: number; legPhase: number; spawnAnim: number
   // Hollow Warden minions (absent = spiderling)
@@ -514,9 +520,12 @@ interface Minion {
   any?: boolean     // the King's guard: any weapon hurts them (his hunt is single-weapon)
   flee?: number     // called home: running for the gate
   drake?: boolean   // the Dragon's whelps
+  c?: CloneAi       // the Warden's echo
 }
-// Hollow Warden: Sky Sentries take ranged damage only, Iron Guards melee only
-type WMinionKind = 'sentry' | 'guard'
+// the Warden's echo: a ghost of himself that fights with his own axe — only ranged attacks and magic can hurt it
+interface CloneAi { st: 'move' | 'tele' | 'rec'; t: number; tele: number; type: string; ang: number; tp: V2; cd: number; swing: number; swingK: 0 | 1 | 2; side: number }
+// Hollow Warden (the King's court too): Sky Sentries take ranged damage only, Iron Guards melee only; the Warden's echo is ranged only
+type WMinionKind = 'sentry' | 'guard' | 'clone'
 interface WardenState {
   shield: boolean; stage: 'wave' | 'window' | 'reform'; wave: number; stageT: number
   queue: { kind: WMinionKind; at: number }[]; spawnClock: number
@@ -604,6 +613,7 @@ interface GS {
   activeSlot: number         // dual-weapon loadout: 0 = melee, 1 = ranged (set by the component each frame)
   altWeapon: { name: string; color: string; melee: boolean } | null   // the stowed weapon, for the HUD swap indicator
   boulders: Boulder[]; nextBoulderId: number
+  rocks: FallRock[]; rolls: RollRock[]
   golem: GolemState | null   // Faultbreaker only
   warden: WardenState | null // Hollow Warden only
   dragon: DragonState | null // the Dragon only
@@ -707,7 +717,7 @@ const BOSS_DEFS: BossDef[] = [
   },
   {
     id: 5, name: 'The Hollow Warden', color: '#a58bff', icon: '🛡️', element: 'spirit',
-    lore: 'An empty suit of gate-armour that still keeps the Broken Gate. While its minions stand, the ward holds. Iron Guards fall only to blades; Sky Sentries only to range.',
+    lore: 'An empty suit of gate-armour that still keeps the Broken Gate. When he forms his ward he splits off an echo of himself — blades pass through it, only bows and spells can bring it down. Break the ward and he kneels, open to the axe.',
     hp: 9000, size: 92, enrageAt: 0.60,
     rewards: ['warden_aegis'], arenaType: 'warden',
   },
@@ -926,10 +936,11 @@ function mkState(wpn: WeaponDef, boss: BossDef, gear: GearId[]): GS {
       : boss.id === 6 ? [[0.22, 0.42], [0.78, 0.42], [0.36, 0.62], [0.64, 0.62], [0.2, 0.8], [0.8, 0.8]].map(([fx, fy], i) => ({ id: i + 1, pos: v(WW * fx, WH * fy), r: 48, life: 1e9, maxLife: 1e9, land: 0, seed: i * 2.9 + 4 }))
       : boss.id === 7 ? mirrorStones() : boss.id === 8 ? dragonTowers() : [],
     nextBoulderId: 10,
+    rocks: [], rolls: [],
     golem: boss.id === 4 ? {
       coreOpen: false, coreTimer: 0, coreDmg: 0, coreTarget: 0, coreCycle: 0,
-      split: 0, crackT: 0, axis: 'x', at: WW / 2, half: 72, bridges: [], bridgeHalf: 50,
-      bossSide: -1, pSide: 1, pOnBridge: false, grab: 0,
+      split: 0, crackT: 0, axis: 'x', at: WW / 2, half: 90,
+      bossSide: -1, pSide: 1, grab: 0, weak: false,
       pVel: v(0, 0), lastP: v(sx, sy), stepT: 0,
     } : null,
     dragon: boss.id === 8 ? mkDragon() : null,
@@ -1083,7 +1094,8 @@ function dealDmgToBoss(g: GS, baseDmg: number, gear: GearId[], src: 'melee' | 'r
   }
   if (gear.includes('venom_bow') && g.poisonTimer <= 0) g.poisonTimer = 5.0
   // Faultbreaker: arrows/spells chip his stone hide, but tear into the exposed core
-  if (g.golem && src === 'ranged') dmg = dmg * (g.golem.coreOpen ? 1.5 : 0.6)
+  if (g.warden && src === 'melee') dmg = dmg * 1.4   // staggered: the blade bites deeper than the bow while the ward is down
+  if (g.golem && src === 'ranged') dmg = dmg * (g.golem.coreOpen || g.golem.weak ? 1.5 : 0.6)
   dmg = Math.round(dmg * g.bossDmgTakenMult)
   if (baseDmg >= 110) crit = true   // heavy ability strikes register as crits
   b.hp = Math.max(0, b.hp - dmg)
@@ -1134,15 +1146,16 @@ function fireFeatherVolley(g: GS, count: number, speed: number, dmg: number, pha
 // can this damage source hurt this minion?  (spiderlings take anything)
 function minionHurtBy(m: Minion, src: 'melee' | 'ranged' | 'any') {
   if (src === 'any' || !m.kind || m.any) return true
-  return m.kind === 'sentry' ? src === 'ranged' : src === 'melee'
+  return m.kind === 'sentry' || m.kind === 'clone' ? src === 'ranged' : src === 'melee'
 }
+const minionRad = (m: Minion) => m.kind === 'clone' ? 44 : m.kind === 'guard' ? 24 : 16
 function dealDmgToMinion(g: GS, m: Minion, dmg: number, src: 'melee' | 'ranged' | 'any' = 'any') {
   if (!minionHurtBy(m, src)) {
     m.hitFlash = Math.max(m.hitFlash, 0.04)
     if ((m.immCd ?? 0) <= 0) {
       m.immCd = 0.55
-      g.damageNums.push({ id: ++g.nextDmgId, pos: { x: m.pos.x + rnd(-8, 8), y: m.pos.y - 30 }, val: 0, life: 0.8, maxLife: 0.8, isPlayer: false, vx: rnd(-8, 8), text: m.kind === 'sentry' ? 'OUT OF REACH' : 'SHIELD BLOCK' })
-      spawnParticles(g, m.pos, 5, m.kind === 'sentry' ? '#9fe0ff' : '#c9ccd6', 110); Sfx.shieldHit()
+      g.damageNums.push({ id: ++g.nextDmgId, pos: { x: m.pos.x + rnd(-8, 8), y: m.pos.y - 30 }, val: 0, life: 0.8, maxLife: 0.8, isPlayer: false, vx: rnd(-8, 8), text: m.kind === 'sentry' ? 'OUT OF REACH' : m.kind === 'clone' ? 'IT PASSES THROUGH' : 'SHIELD BLOCK' })
+      spawnParticles(g, m.pos, 5, m.kind === 'sentry' || m.kind === 'clone' ? '#9fe0ff' : '#c9ccd6', 110); Sfx.shieldHit()
     }
     return
   }
@@ -1152,8 +1165,8 @@ function dealDmgToMinion(g: GS, m: Minion, dmg: number, src: 'melee' | 'ranged' 
   g.damageNums.push({ id: ++g.nextDmgId, pos: { x: m.pos.x + rnd(-10, 10), y: m.pos.y - 16 }, val: Math.round(dmg), life: 0.8, maxLife: 0.8, isPlayer: false, vx: rnd(-10, 10) })
   if (m.hp <= 0 && m.flee) g.damageNums.push({ id: ++g.nextDmgId, pos: { x: m.pos.x, y: m.pos.y - 34 }, val: 0, life: 1.1, maxLife: 1.1, isPlayer: false, vx: 0, text: 'DENIED!' })
   if (m.hp <= 0) {
-    const dc = m.kind === 'sentry' ? '#9fe0ff' : m.kind === 'guard' ? '#c9ccd6' : '#8E44AD'
-    spawnParticles(g, m.pos, m.kind ? 24 : 14, dc, 200, 0.7); if (m.kind) spawnFx(g, 'nova', { ...m.pos }, dc, 50, 0.3)
+    const dc = m.kind === 'sentry' || m.kind === 'clone' ? '#9fe0ff' : m.kind === 'guard' ? '#c9ccd6' : '#8E44AD'
+    spawnParticles(g, m.pos, m.kind === 'clone' ? 46 : m.kind ? 24 : 14, dc, m.kind === 'clone' ? 300 : 200, 0.7); if (m.kind) spawnFx(g, 'nova', { ...m.pos }, dc, 50, 0.3)
     Sfx.minionDeath()
   }
 }
@@ -1188,15 +1201,20 @@ function golemCloseCore(g: GS, cracked: boolean) {
     g.phaseBanner = { text: 'THE CORE SEALS', sub: 'Stone hide returns — blades hit hardest', timer: 2.0 }
   }
 }
-// phase 3: he grabs the quarry floor; a crack widens between him and the hunter, then the ground gives way for good
+// how far behind his rim the golem stands once the quarry is split: the hunter has to come right to the lip to reach him
+const GOLEM_STANDOFF = 166
+const golemHold = (gm: GolemState) => gm.half + BOSS_DEFS[4].size + GOLEM_STANDOFF
+// phase 3: he grabs the quarry floor; a crack widens between him and the hunter, then the ground gives way for good — no bridge, no way across
 function golemStartSplit(g: GS) {
   const gm = g.golem!, b = g.boss, p = g.player
   if (gm.coreOpen) { gm.coreOpen = false; g.dmgGate = 'both' }
   gm.axis = Math.abs(p.pos.x - b.pos.x) >= Math.abs(p.pos.y - b.pos.y) ? 'x' : 'y'
-  const ax = gm.axis === 'x', span = ax ? WW : WH, other = ax ? WH : WW
+  const ax = gm.axis === 'x', span = ax ? WW : WH
   const bc = ax ? b.pos.x : b.pos.y, pc = ax ? p.pos.x : p.pos.y
-  gm.at = clamp((bc + pc) / 2, span * 0.3, span * 0.7)
-  gm.bridges = [other * 0.27, other * 0.73]
+  const mid = (bc + pc) / 2, hold = golemHold(gm), bs = bc >= mid ? 1 : -1
+  // the crack sits between them, but never so close to a wall that he has no room to stand back
+  const lo = Math.max(span * 0.3, bs < 0 ? 90 + hold : 0), hi = Math.min(span * 0.7, bs > 0 ? span - 90 - hold : span)
+  gm.at = lo <= hi ? clamp(mid, lo, hi) : span / 2
   gm.bossSide = bc >= gm.at ? 1 : -1
   gm.split = 1; gm.crackT = 2.6; gm.grab = 2.6
   g.bossAttack = null; g.comboQueue = []; g.nextAttackTimer = 3.4
@@ -1204,16 +1222,15 @@ function golemStartSplit(g: GS) {
 }
 function golemFinishSplit(g: GS, wpn: WeaponDef, gear: GearId[]) {
   const gm = g.golem!, p = g.player, ax = gm.axis === 'x'
-  gm.split = 2; gm.coreCycle = 5
+  gm.split = 2; gm.weak = true; g.dmgGate = 'ranged'
+  gm.pSide = -gm.bossSide   // the hunter's half is always the far one
   const off = (ax ? p.pos.x : p.pos.y) - gm.at
-  gm.pSide = off > 0 ? 1 : off < 0 ? -1 : -gm.bossSide
-  const along = ax ? p.pos.y : p.pos.x
-  gm.pOnBridge = Math.abs(off) < gm.half + 14 && gm.bridges.some(bc => Math.abs(along - bc) < gm.bridgeHalf - 12)
-  if (Math.abs(off) < gm.half + 14 && !gm.pOnBridge) {
-    // the floor drops out from under the hunter — thrown clear onto the near edge
+  if (Math.abs(off) < gm.half + 14 || Math.sign(off) === gm.bossSide) {
+    // the floor drops out from under the hunter (or they were on his side of the line) — thrown clear onto the near lip
     dealDmgToPlayer(g, 30, wpn, gear)
     const edge = gm.at + gm.pSide * (gm.half + 16)
     if (ax) p.pos.x = edge; else p.pos.y = edge
+    spawnFx(g, 'shock', { ...p.pos }, '#ffb347', 90, 0.4)
   }
   g.boulders = g.boulders.filter(bo => { if (golemInChasm(g, bo.pos, bo.r + 50)) { golemCrumble(g, bo); return false } return true })
   const other = ax ? WH : WW
@@ -1222,6 +1239,34 @@ function golemFinishSplit(g: GS, wpn: WeaponDef, gear: GearId[]) {
     spawnParticles(g, pos, 5, i % 2 ? '#8a7050' : '#3a2c1c', 220, 0.9)
   }
   g.screenShake = Math.max(g.screenShake, 1.3); g.hitstop = Math.max(g.hitstop, 0.12); Sfx.explosion(); Sfx.slam()
+}
+// world position on the hunter's half: u along the lip, d deep into their side
+function golemLip(g: GS, u: number, d: number): V2 {
+  const gm = g.golem!, c = gm.at + gm.pSide * (gm.half + d)
+  return gm.axis === 'x' ? v(c, u) : v(u, c)
+}
+// a point that fell in the chasm is moved onto the hunter's side
+function golemToSide(g: GS, pos: V2, pad = 34): V2 {
+  const gm = g.golem!; if (gm.split !== 2 || !golemInChasm(g, pos, pad)) return pos
+  const c = gm.at + gm.pSide * (gm.half + pad + 20)
+  return gm.axis === 'x' ? v(c, pos.y) : v(pos.x, c)
+}
+// rocks that fall one after another, each with its own warning ring
+function golemSkyRocks(g: GS, n: number, around: V2, spread: number, dmg: number, t0 = 0.8, stagger = 0.1, r = 50) {
+  for (let i = 0; i < n; i++) {
+    const tp = v(clamp(around.x + rnd(-spread, spread), 70, WW - 70), clamp(around.y + rnd(-spread, spread), 70, WH - 70))
+    if (g.golem?.split === 2) { if (golemInChasm(g, tp, r)) continue }
+    g.rocks.push({ pos: tp, t: t0 + i * stagger, maxT: t0 + i * stagger, r, dmg, boulder: false, seed: Math.random() * 1000 })
+  }
+}
+// one rock of a Rockslide: aimed where you are going, where you stand, or near you
+function golemHailRock(g: GS, d: AttackData) {
+  const p = g.player, pv = g.golem?.pVel ?? v(0, 0), k = Math.random()
+  const base = k < 0.45 ? v(p.pos.x + pv.x * 0.75, p.pos.y + pv.y * 0.75) : k < 0.72 ? { ...p.pos } : v(p.pos.x + rnd(-240, 240), p.pos.y + rnd(-240, 240))
+  const tp = v(clamp(base.x + rnd(-38, 38), 60, WW - 60), clamp(base.y + rnd(-38, 38), 60, WH - 60))
+  if (g.golem?.split === 2 && golemInChasm(g, tp, 24)) return
+  const t = 0.8
+  g.rocks.push({ pos: tp, t, maxT: t, r: 52, dmg: d.dmg ?? 18, boulder: false, seed: Math.random() * 1000 })
 }
 // a falling rock lands: hurts whoever is under it; boulders then stay as cover / walls
 function golemRockImpact(g: GS, pos: V2, r: number, dmg: number, boulder: boolean, wpn: WeaponDef, gear: GearId[]) {
@@ -1285,11 +1330,41 @@ function golemWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     gm.coreTimer -= dt
     if (gm.coreDmg >= gm.coreTarget) golemCloseCore(g, true)
     else if (gm.coreTimer <= 0) golemCloseCore(g, false)
-  } else if (gm.split === 2 && g.phase === 'playing') {
-    gm.coreCycle -= dt
-    if (gm.coreCycle <= 0) golemOpenCore(g, 7, 0.05)
   }
+  if (g.phase !== 'playing') { g.rocks = []; g.rolls = [] }
+  // rocks coming down
+  g.rocks = g.rocks.filter(rk => {
+    rk.t -= dt
+    if (rk.t > 0) return true
+    golemRockImpact(g, rk.pos, rk.r, rk.dmg, rk.boulder, wpn, gear)
+    return false
+  })
+  // boulders rolling down their lanes
+  g.rolls = g.rolls.filter(rl => {
+    rl.pos.x += rl.vel.x * dt; rl.pos.y += rl.vel.y * dt; rl.spin += dt * 5; rl.life -= dt
+    if (Math.random() < dt * 40) spawnParticles(g, v(rl.pos.x + rnd(-rl.r, rl.r) * 0.6, rl.pos.y + rnd(-rl.r, rl.r) * 0.6), 1, '#8a7050', 80, 0.5)
+    if (!rl.hit && p.iframeTimer <= 0 && dist(p.pos, rl.pos) < rl.r + 14) {
+      rl.hit = true
+      const kd = norm(v(p.pos.x - rl.pos.x, p.pos.y - rl.pos.y))
+      dealDmgToPlayer(g, rl.dmg, wpn, gear, kd)
+      if (!gear.includes('stone_heart')) p.knockbackVel = v(kd.x * 300, kd.y * 300)
+      g.screenShake = Math.max(g.screenShake, 0.6)
+    }
+    // a cover stone in its way: both shatter — stand behind one and it takes the hit for you
+    const hitBo = g.boulders.find(bo => bo.id < 900 && dist(bo.pos, rl.pos) < bo.r + rl.r * 0.8)
+    const wall = rl.pos.x < 24 || rl.pos.x > WW - 24 || rl.pos.y < 24 || rl.pos.y > WH - 24
+    if (hitBo || wall || rl.life <= 0) {
+      if (hitBo) { golemCrumble(g, hitBo); g.boulders = g.boulders.filter(o => o !== hitBo) }
+      spawnParticles(g, rl.pos, 22, '#8a7050', 260, 0.8); spawnParticles(g, rl.pos, 8, '#d9b98a', 160, 0.5)
+      spawnFx(g, 'shock', { ...rl.pos }, '#c9a878', rl.r * 1.4, 0.35); g.screenShake = Math.max(g.screenShake, 0.3); Sfx.slam()
+      return false
+    }
+    return true
+  })
   if (gm.split === 1) {
+    // he backs off to his side of the line as the crack widens
+    const ax0 = gm.axis === 'x', hold = golemHold(gm), tgt = gm.at + gm.bossSide * hold, cur = ax0 ? b.pos.x : b.pos.y
+    if ((tgt - cur) * gm.bossSide > 0) { const st = Math.min(Math.abs(tgt - cur), 170 * dt) * gm.bossSide; if (ax0) b.pos.x += st; else b.pos.y += st }
     gm.crackT -= dt
     const ax = gm.axis === 'x', other = ax ? WH : WW
     if (Math.random() < dt * 30) { const a2 = rnd(0, other); spawnParticles(g, ax ? v(gm.at + rnd(-8, 8), a2) : v(a2, gm.at + rnd(-8, 8)), 3, '#8a7050', 120, 0.6) }
@@ -1310,24 +1385,12 @@ function golemWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
   // boxed in by a ring of boulders: whatever the hunter is still wedged into crumbles (never a trap)
   g.boulders = g.boulders.filter(bo => { if (dist(p.pos, bo.pos) < bo.r + 12) { golemCrumble(g, bo); return false } return true })
   if (gm.split !== 2) return
-  // ── the chasm: only the two stone crossings let the hunter over ──
-  const ax = gm.axis === 'x', edge = gm.half + 14, bh = gm.bridgeHalf - 12
-  const setC = (val: number) => { if (ax) p.pos.x = val; else p.pos.y = val }
-  const off = (ax ? p.pos.x : p.pos.y) - gm.at, along = ax ? p.pos.y : p.pos.x
-  const bridge = gm.bridges.reduce((best, bc) => Math.abs(along - bc) < Math.abs(along - best) ? bc : best, gm.bridges[0])
-  const onBridge = Math.abs(along - bridge) < bh
-  if (Math.abs(off) < edge) {
-    if (gm.pOnBridge) {   // on a crossing: its rails keep you on it
-      const cl = clamp(along, bridge - bh, bridge + bh); if (ax) p.pos.y = cl; else p.pos.x = cl
-    } else if (onBridge) gm.pOnBridge = true
-    else setC(gm.at + gm.pSide * edge)   // the edge stops you
-  } else {
-    const side = off > 0 ? 1 : -1
-    if (side !== gm.pSide) { if (gm.pOnBridge) gm.pSide = side; else setC(gm.at + gm.pSide * edge) }   // no leaping (or blinking) across
-    gm.pOnBridge = false
-  }
-  // the golem is too heavy for the crossings: he holds his own side of the quarry
-  const bc2 = ax ? b.pos.x : b.pos.y, minOff = gm.half + sz + 30
+  // ── the chasm: no bridge, no leaping, no blinking — the hunter stays on their half ──
+  const ax = gm.axis === 'x', edge = gm.half + 14
+  const off = (ax ? p.pos.x : p.pos.y) - gm.at
+  if (off * gm.pSide < edge) { const c = gm.at + gm.pSide * edge; if (ax) p.pos.x = c; else p.pos.y = c }
+  // he holds his own side of the quarry, standing well back from the lip
+  const bc2 = ax ? b.pos.x : b.pos.y, minOff = golemHold(gm)
   if ((bc2 - gm.at) * gm.bossSide < minOff) {
     const tgt = gm.at + gm.bossSide * minOff   // hard stop at the rim (walks and charges alike)
     if (ax) b.pos.x = tgt; else b.pos.y = tgt
@@ -1345,25 +1408,34 @@ function wardenNeed(g: GS, activeMelee: boolean): 'melee' | 'ranged' | null {
   if (live.some(m => minionHurtBy(m, activeMelee ? 'melee' : 'ranged'))) return null
   return activeMelee ? 'ranged' : 'melee'
 }
+// how many echoes he splits into: one to start; two at once in his last stand (raise these if the ward phase feels too easy)
+const WARDEN_ECHOES = { normal: 1, enraged: 1, desperate: 2 }
 function wardenStartWave(g: GS) {
   const w = g.warden!; w.wave++; w.stage = 'wave'; w.shield = true
-  const n = w.wave
-  let list: WMinionKind[]
-  if (n === 1) list = ['guard']
-  else if (n === 2) list = ['sentry', 'sentry']
-  else {
-    const gc = g.bossEnraged ? 2 : 1, sc = g.bossDesperate ? 3 : 2
-    list = [...Array(gc).fill('guard'), ...Array(sc).fill('sentry')]
-  }
-  w.queue = list.map((kind, i) => ({ kind, at: 0.4 + i * 0.55 })); w.spawnClock = 0
+  const n = w.wave, count = g.bossDesperate ? WARDEN_ECHOES.desperate : g.bossEnraged ? WARDEN_ECHOES.enraged : WARDEN_ECHOES.normal
+  w.queue = Array.from({ length: count }, (_, i) => ({ kind: 'clone' as WMinionKind, at: 0.5 + i * 0.35 })); w.spawnClock = 0
   const swapKey = TOUCH_HUD ? 'SWAP' : 'TAB'
-  g.phaseBanner = n === 1 ? { text: 'IRON GUARD — MELEE ONLY', sub: 'Its shield stops arrows and spells. Dodge the heavy swing, then punish it!', timer: 3.0 }
-    : n === 2 ? { text: 'SKY SENTRIES — RANGED ONLY', sub: 'They float out of reach — swap to your ranged weapon (' + swapKey + ')', timer: 3.0 }
-    : { text: 'WAVE ' + (n - 1) + ' — GUARDS AND SENTRIES', sub: 'Blades for the guards, range for the sentries (' + swapKey + ') — both must fall', timer: 2.4 }
+  g.phaseBanner = n === 1 ? { text: 'THE WARDEN SPLITS — AN ECHO OF HIMSELF', sub: 'Blades pass straight through it — shoot or cast it down (' + swapKey + ')', timer: 3.2 }
+    : count > 1 ? { text: 'TWO ECHOES', sub: 'Both must fall — only bows and spells hurt them (' + swapKey + ')', timer: 2.6 }
+    : { text: 'ANOTHER ECHO', sub: 'Ranged and magic only — bring it down to break the ward (' + swapKey + ')', timer: 2.4 }
   Sfx.summon()
 }
 function wardenSpawn(g: GS, kind: WMinionKind) {
-  const w = g.warden!, sc = Math.min(1.5, 1 + Math.max(0, w.wave - 3) * 0.08) * (g.bossDesperate ? 1.15 : 1)
+  const w = g.warden!, b = g.boss
+  if (kind === 'clone') {
+    const twins = w.queue.length + wardenLiving(g).length + 1
+    const sc = Math.min(1.5, 1 + Math.max(0, w.wave - 2) * 0.1) * (g.bossDesperate ? 1.12 : 1) * (twins > 1 ? 0.8 : 1)
+    const hp = Math.round(1100 * sc), side = wardenLiving(g).length % 2 ? 1 : -1
+    const pos = v(clamp(b.pos.x + side * 130, 80, WW - 80), clamp(b.pos.y + 110, 80, WH - 80))
+    const m: Minion = { id: ++g.nextMinionId, pos, vel: v(0, 0), hp, maxHp: hp, hitFlash: 0, atkCd: 0, legPhase: rnd(0, 6.28), spawnAnim: 0.9,
+      kind: 'clone', face: Math.PI / 2, swing: 0, open: 0, fireT: 0, aimT: 0, immCd: 0,
+      c: { st: 'move', t: 0, tele: 1, type: '', ang: 0, tp: v(0, 0), cd: 2.2 + wardenLiving(g).length * 0.9, swing: 0, swingK: 0, side } }
+    pushOutOfStones(g, m.pos, 40); g.minions.push(m)
+    spawnParticles(g, b.pos, 26, '#9fe8ff', 230, 0.7); spawnParticles(g, pos, 20, '#9fe8ff', 190, 0.6)
+    spawnFx(g, 'nova', { ...b.pos }, '#9fe8ff', 90, 0.4); spawnFx(g, 'shock', { ...pos }, '#9fe8ff', 70, 0.4); Sfx.summon()
+    return
+  }
+  const sc = Math.min(1.5, 1 + Math.max(0, w.wave - 3) * 0.08) * (g.bossDesperate ? 1.15 : 1)
   const hp = Math.round((kind === 'guard' ? 480 : 240) * sc)
   const pos = v(clamp(WARDEN_GATE.x + rnd(-170, 170), 80, WW - 80), WARDEN_GATE.y + rnd(30, 80))
   g.minions.push({ id: ++g.nextMinionId, pos, vel: v(0, 0), hp, maxHp: hp, hitFlash: 0, atkCd: rnd(1.0, 1.8), legPhase: rnd(0, 6.28), spawnAnim: 0.6,
@@ -1382,10 +1454,84 @@ function stoneBlocks(g: GS, a: V2, b: V2) {
   const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1
   return g.boulders.some(bo => { const t = clamp(((bo.pos.x - a.x) * dx + (bo.pos.y - a.y) * dy) / L2, 0, 1); return dist(bo.pos, v(a.x + dx * t, a.y + dy * t)) < bo.r - 4 })
 }
+// ── THE WARDEN'S ECHO ── a ghost of him with his own axe: it stalks you at mid range, telegraphs, then strikes
+const CLONE_TELE: Record<string, number> = { chop: 0.95, whirl: 1.0, leap: 1.15, throw: 1.1, lance: 1.0 }
+function wardenCloneTick(g: GS, m: Minion, dt: number, wpn: WeaponDef, gear: GearId[]) {
+  const p = g.player, c = m.c!, rage = g.bossDesperate ? 1.25 : g.bossEnraged ? 1.12 : 1
+  c.swing = Math.max(0, c.swing - dt); m.legPhase += dt * 4
+  const toP = v(p.pos.x - m.pos.x, p.pos.y - m.pos.y), dP = Math.hypot(toP.x, toP.y) || 1, face = Math.atan2(toP.y, toP.x)
+  const step = (dir: V2, spd: number) => { const l = Math.hypot(dir.x, dir.y) || 1; m.pos.x = clamp(m.pos.x + dir.x / l * spd * dt, 60, WW - 60); m.pos.y = clamp(m.pos.y + dir.y / l * spd * dt, 60, WH - 60) }
+  // the twins keep apart
+  for (const o of g.minions) { if (o === m || o.hp <= 0 || o.kind !== 'clone') continue; const dd = dist(m.pos, o.pos); if (dd < 150 && dd > 0.01) step(v(m.pos.x - o.pos.x, m.pos.y - o.pos.y), 60) }
+  if (c.st === 'tele') {
+    c.t += dt; m.face = c.type === 'whirl' || c.type === 'leap' ? face : c.ang
+    if (c.type !== 'whirl' && c.type !== 'leap') step(toP, 16)
+    if (c.t >= c.tele) { wardenCloneStrike(g, m, wpn, gear); c.st = 'rec'; c.t = 0 }
+  } else if (c.st === 'rec') {
+    c.t += dt; m.face = face
+    if (c.t >= 0.6) { c.st = 'move'; c.t = 0; c.cd = rnd(1.5, 2.4) / rage }
+  } else {
+    m.face = face; c.cd -= dt
+    // hold a mid-range ring around you, circling; close in when far, give ground when crowded
+    const tang = v(-toP.y * c.side, toP.x * c.side)
+    if (dP > 360) step(v(toP.x + tang.x * 0.25, toP.y + tang.y * 0.25), 120 * rage)
+    else if (dP < 190) step(v(-toP.x * 0.6 + tang.x, -toP.y * 0.6 + tang.y), 112 * rage)
+    else step(tang, 96 * rage)
+    if (Math.random() < dt * 0.25) c.side = -c.side
+    const busy = g.minions.some(o => o !== m && o.hp > 0 && o.kind === 'clone' && o.c && o.c.st === 'tele')
+    if (c.cd <= 0 && !busy) {
+      const r = Math.random()
+      const type = dP < 240 ? (r < 0.5 ? 'chop' : 'whirl') : dP < 460 ? (r < 0.34 ? 'leap' : r < 0.68 ? 'throw' : 'lance') : (r < 0.4 ? 'throw' : r < 0.75 ? 'lance' : 'leap')
+      c.st = 'tele'; c.t = 0; c.type = type; c.tele = CLONE_TELE[type]; c.ang = face
+      c.tp = type === 'leap' ? v(clamp(p.pos.x, 90, WW - 90), clamp(p.pos.y, 90, WH - 90)) : { ...m.pos }
+      Sfx.warn()
+    }
+  }
+  pushOutOfStones(g, m.pos, 40)
+}
+function wardenCloneStrike(g: GS, m: Minion, wpn: WeaponDef, gear: GearId[]) {
+  const p = g.player, c = m.c!, w = g.warden!, des = g.bossDesperate, toPl = norm(v(p.pos.x - m.pos.x, p.pos.y - m.pos.y))
+  const dir = v(Math.cos(c.ang), Math.sin(c.ang))
+  const lane = (len: number, hw: number, dmg: number) => {
+    const rel = v(p.pos.x - m.pos.x, p.pos.y - m.pos.y), along = rel.x * dir.x + rel.y * dir.y, perp = Math.abs(-rel.x * dir.y + rel.y * dir.x)
+    if (along > 0 && along < len && perp < hw) dealDmgToPlayer(g, dmg, wpn, gear, v(-dir.y, dir.x))
+    for (let dd = 40; dd <= len; dd += 45) spawnParticles(g, v(m.pos.x + dir.x * dd, m.pos.y + dir.y * dd), 2, dd % 90 ? '#9fe8ff' : '#ffffff', 120, 0.5)
+  }
+  if (c.type === 'chop') {
+    c.swing = 0.35; c.swingK = 0
+    const half = 0.54, range = 285
+    if (dist(p.pos, m.pos) <= range + 14) { let df = Math.abs(Math.atan2(p.pos.y - m.pos.y, p.pos.x - m.pos.x) - c.ang); while (df > Math.PI) df = Math.abs(df - Math.PI * 2); if (df <= half) dealDmgToPlayer(g, des ? 32 : 28, wpn, gear, toPl) }
+    for (let k = 0; k < 14; k++) { const a = c.ang + rnd(-half, half), dd = rnd(50, range); spawnParticles(g, v(m.pos.x + Math.cos(a) * dd, m.pos.y + Math.sin(a) * dd), 1, '#9fe8ff', 90, 0.5) }
+    g.screenShake = Math.max(g.screenShake, 0.45); Sfx.slam()
+  } else if (c.type === 'whirl') {
+    c.swing = 0.45; c.swingK = 2
+    const r = 190
+    if (dist(p.pos, m.pos) <= r) { dealDmgToPlayer(g, des ? 28 : 24, wpn, gear, toPl); if (!gear.includes('stone_heart') && !gear.includes('warden_aegis')) p.knockbackVel = v(toPl.x * 340, toPl.y * 340) }
+    for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; spawnParticles(g, v(m.pos.x + Math.cos(a) * r * rnd(0.5, 1), m.pos.y + Math.sin(a) * r * rnd(0.5, 1)), 1, '#9fe8ff', 130, 0.5) }
+    spawnFx(g, 'shock', { ...m.pos }, '#9fe8ff', r, 0.45); g.screenShake = Math.max(g.screenShake, 0.55); Sfx.slam()
+  } else if (c.type === 'leap') {
+    c.swing = 0.35; c.swingK = 0
+    const from = { ...m.pos }
+    for (let k = 1; k <= 7; k++) spawnParticles(g, v(from.x + (c.tp.x - from.x) * k / 7, from.y + (c.tp.y - from.y) * k / 7), 2, '#9fe8ff', 100, 0.45)
+    m.pos.x = c.tp.x; m.pos.y = c.tp.y; pushOutOfStones(g, m.pos, 40)
+    if (dist(p.pos, m.pos) <= 125) { dealDmgToPlayer(g, des ? 34 : 30, wpn, gear, toPl); if (!gear.includes('stone_heart') && !gear.includes('warden_aegis')) p.knockbackVel = v(toPl.x * 300, toPl.y * 300) }
+    spawnParticles(g, m.pos, 22, '#9a98ac', 260); spawnFx(g, 'shock', { ...m.pos }, '#9fe8ff', 125, 0.45); g.screenShake = Math.max(g.screenShake, 0.7); Sfx.slam()
+  } else if (c.type === 'throw') {
+    c.swing = 0.35; c.swingK = 0
+    lane(640, 40, des ? 26 : 22)
+    w.echoes.push({ t: 0.9, o: { ...m.pos }, a: c.ang, len: 640, dmg: des ? 20 : 16 })
+    g.screenShake = Math.max(g.screenShake, 0.3); Sfx.zap()
+  } else {   // lance
+    c.swing = 0.3; c.swingK = 0
+    lane(880, 42, des ? 28 : 24)
+    g.screenShake = Math.max(g.screenShake, 0.35); Sfx.zap()
+  }
+}
 function wardenMinionTick(g: GS, m: Minion, dt: number, wpn: WeaponDef, gear: GearId[]) {
   const p = g.player
   m.immCd = Math.max(0, (m.immCd ?? 0) - dt)
   if (m.spawnAnim > 0) return
+  if (m.kind === 'clone') { wardenCloneTick(g, m, dt, wpn, gear); return }
   if (m.flee) {
     // called home by the King: sprint for the gate, no fighting
     const d = v(KING_GATE.x - m.pos.x, KING_GATE.y - m.pos.y), dl = Math.hypot(d.x, d.y), sp = m.kind === 'sentry' ? 150 : 128
@@ -1494,14 +1640,13 @@ function wardenWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     w.spawnClock += dt
     while (w.queue.length && w.queue[0].at <= w.spawnClock) wardenSpawn(g, w.queue.shift()!.kind)
     if (!w.queue.length && !wardenLiving(g).length) {
-      if (w.wave === 1) { w.stage = 'reform'; w.stageT = 1.4 }
-      else {
-        // ── both kinds fell: the ward shatters ──
+      {
+        // ── the echo fell: the ward shatters ──
         w.shield = false; w.stage = 'window'; w.stageT = g.bossDesperate ? 9 : g.bossEnraged ? 10.5 : 12
         b.stunTimer = Math.max(b.stunTimer, 1.8); g.bossAttack = null; g.comboQueue = []; g.nextAttackTimer = Math.max(g.nextAttackTimer, 2.2)
         spawnParticles(g, b.pos, 50, '#b9a6ff', 380); spawnFx(g, 'shock', { ...b.pos }, '#b9a6ff', 200, 0.55); spawnFx(g, 'nova', { ...b.pos }, '#ffffff', 90, 0.3)
         g.hitstop = Math.max(g.hitstop, 0.1); g.screenShake = Math.max(g.screenShake, 1.0); Sfx.explosion(); Sfx.roar()
-        g.phaseBanner = { text: 'THE WARD SHATTERS', sub: 'Strike the Warden — blades and range both land!', timer: 2.2 }
+        g.phaseBanner = { text: 'THE WARD SHATTERS', sub: 'Strike the Warden — blades hit hardest while he is staggered!', timer: 2.4 }
       }
     }
   } else if (w.stage === 'window') {
@@ -1509,7 +1654,7 @@ function wardenWorld(g: GS, dt: number, wpn: WeaponDef, gear: GearId[]) {
     if (w.stageT <= 0) {
       w.shield = true; w.stage = 'reform'; w.stageT = g.bossDesperate ? 1.0 : 1.6
       spawnParticles(g, b.pos, 30, '#a58bff', 260); spawnFx(g, 'nova', { ...b.pos }, '#a58bff', 130, 0.45); Sfx.shieldHit()
-      g.phaseBanner = { text: 'THE WARD REFORMS', sub: 'More minions pour through the gate', timer: 1.8 }
+      g.phaseBanner = { text: 'THE WARD REFORMS', sub: 'He splits again', timer: 1.8 }
     }
   } else {
     w.stageT -= dt
@@ -3130,7 +3275,7 @@ function renderTower(ctx: CanvasRenderingContext2D, bo: Boulder) {
 }
 /* ═══ BOSS AI ═══ */
 /* ── ATTACK PACING & COMBOS — keeps the boss constantly pressuring with dodgeable, telegraphed chains ── */
-const CHANNELED = new Set(['warden_charge', 'king_charge', 'm_charge', 'm_whirl', 'boulder_barrage', 'avalanche', 'golem_charge', 'thunderstorm', 'chain_lightning', 'lightning_barrage', 'lava_barrage', 'flame_wave', 'fire_breath', 'web_spiral', 'fire_sweep', 'storm_rings', 'frost_breath', 'frost_bite'])
+const CHANNELED = new Set(['rock_hail', 'warden_charge', 'king_charge', 'm_charge', 'm_whirl', 'boulder_barrage', 'avalanche', 'golem_charge', 'thunderstorm', 'chain_lightning', 'lightning_barrage', 'lava_barrage', 'flame_wave', 'fire_breath', 'web_spiral', 'fire_sweep', 'storm_rings', 'frost_breath', 'frost_bite'])
 const COMBOS: Record<number, string[][]> = {
   0: [['venom_spit', 'web_spray'], ['leg_sweep', 'venom_spit'], ['spider_charge', 'web_burst'], ['web_shot', 'web_shot', 'venom_spit'], ['summon', 'venom_geyser'], ['web_spray', 'spider_leap'], ['venom_spit', 'venom_spit', 'web_burst']],
   1: [['fireball', 'tail_slam'], ['stomp', 'fire_fan'], ['fire_line', 'fireball'], ['ember_barrage', 'lava_puddle'], ['fire_fan', 'stomp'], ['tail_swipe', 'ember_barrage'], ['fireball', 'fire_fan', 'tail_slam']],
@@ -3146,7 +3291,7 @@ const COMBOS: Record<number, string[][]> = {
 function attackGap(g: GS, bossId: BossId): number {
   if (g.comboQueue.length) return rnd(0.28, 0.5)
   const phase = g.bossDesperate ? 1.95 : g.bossEnraged ? 1.5 : 1.0
-  const base = bossId === 1 ? rnd(1.5, 2.45) : bossId === 2 ? rnd(2.0, 3.2) : bossId === 3 ? rnd(0.8, 1.45) : bossId === 4 ? rnd(1.0, 1.7) : bossId === 5 ? (g.warden?.shield ? rnd(1.6, 2.4) : rnd(1.0, 1.55)) : bossId === 6 ? rnd(1.05, 1.7) : bossId === 7 ? rnd(0.9, 1.5) : rnd(1.15, 2.0)
+  const base = bossId === 1 ? rnd(1.5, 2.45) : bossId === 2 ? rnd(2.0, 3.2) : bossId === 3 ? rnd(0.8, 1.45) : bossId === 4 ? rnd(0.9, 1.5) : bossId === 5 ? (g.warden?.shield ? rnd(2.0, 3.0) : rnd(1.0, 1.55)) : bossId === 6 ? rnd(1.05, 1.7) : bossId === 7 ? rnd(0.9, 1.5) : rnd(1.15, 2.0)
   return base / phase
 }
 function comboChance(g: GS, bossId: BossId): number {
@@ -3169,12 +3314,12 @@ function selectBossAttack(bossId: BossId, enraged: boolean, desperate: boolean, 
   }
   if (bossId === 4) {
     // ── FAULTBREAKER — braced (core open) and across-the-chasm pools are all ranged pressure ──
-    const pool = gmode === 'core' ? ['boulder_barrage', 'rock_spray', 'fissure', 'ground_pound', 'rock_spray', 'boulder_barrage']
-      : gmode === 'across' ? ['boulder_barrage', 'rock_spray', 'fissure', 'avalanche', 'boulder_barrage', 'rock_spray']
-      : d2p < 300 ? ['fist_slam', 'ground_pound', 'fist_slam', 'rock_spray', 'boulder_barrage', 'fissure']
-      : ['boulder_barrage', 'rock_spray', 'fissure', 'golem_charge', 'boulder_barrage', 'fissure']
-    if (enraged) pool.push('avalanche', 'boulder_barrage', gmode === 'normal' ? 'golem_charge' : 'fissure')
-    if (desperate) pool.push('avalanche', 'boulder_barrage', 'fissure', gmode === 'normal' ? 'ground_pound' : 'rock_spray')
+    const pool = gmode === 'core' ? ['boulder_barrage', 'rock_hail', 'rock_spray', 'boulder_roll', 'ground_pound', 'avalanche', 'rock_spray']
+      : gmode === 'across' ? ['boulder_barrage', 'rock_hail', 'boulder_roll', 'rock_spray', 'avalanche', 'lip_crush', 'fissure', 'boulder_barrage', 'rock_hail']
+      : d2p < 300 ? ['fist_slam', 'ground_pound', 'fist_slam', 'rock_spray', 'boulder_barrage', 'fissure', 'boulder_roll', 'rock_hail']
+      : ['boulder_barrage', 'rock_spray', 'fissure', 'golem_charge', 'rock_hail', 'boulder_roll', 'avalanche', 'boulder_barrage']
+    if (enraged) pool.push('avalanche', 'rock_hail', 'boulder_barrage', gmode === 'normal' ? 'golem_charge' : 'boulder_roll')
+    if (desperate) pool.push('avalanche', 'boulder_roll', 'rock_hail', gmode === 'across' ? 'lip_crush' : gmode === 'normal' ? 'ground_pound' : 'rock_spray')
     return pool[rndI(0, pool.length - 1)]
   }
   if (bossId === 3) {
@@ -3223,7 +3368,7 @@ function startBossAttack(g: GS, bossId: BossId, type: string) {
     web_spiral: 1.0, fire_sweep: 1.1, storm_rings: 1.0,
     soul_lance: 1.0, grave_ring: 1.05, soul_rain: 1.1, warden_cleave: 0.95,
     axe_chop: 0.95, axe_whirl: 1.0, axe_leap: 1.15, axe_throw: 1.1, axe_quake: 1.0, soul_pyre: 1.15, warden_charge: 1.1, reap_sweep: 1.05,
-    boulder_barrage: 1.1, avalanche: 1.0, ground_pound: 1.15, fist_slam: 0.95, rock_spray: 0.95, fissure: 1.2, golem_charge: 1.1,
+    boulder_barrage: 1.1, rock_hail: 1.0, boulder_roll: 1.2, lip_crush: 1.15, avalanche: 1.0, ground_pound: 1.15, fist_slam: 0.95, rock_spray: 0.95, fissure: 1.2, golem_charge: 1.1,
     king_blow: 0.95, rampart_break: 1.15, crown_slam: 1.2, royal_lance: 1.0, scepter_rain: 1.15, king_charge: 1.1,
     m_power: 0.85, m_rain: 1.2, m_slam: 0.85, m_charge: 0.8, m_whirl: 0.8, m_bolt: 0.75, m_surge: 1.0, m_meteor: 1.6,
     frost_breath: 1.2, frost_stomp: 1.1, frost_bite: 1.0, tail_frost: 1.0, ice_shards: 0.95, frost_nova: 1.1, icicle_rain: 1.15, glacier_dive: 1.2,
@@ -3300,24 +3445,50 @@ function startBossAttack(g: GS, bossId: BossId, type: string) {
   else if (type === 'warden_charge') { data.dmg = 34; data.angle = angle; data.traveled = 0 }
   // ── FAULTBREAKER attacks ──
   else if (type === 'boulder_barrage') {
-    // leads the hunter: lands where you're GOING, plus walls either side of that line
+    // leads the hunter: lands where you're GOING, plus walls either side of that line — and more rocks the angrier he gets
     const pv = g.golem?.pVel ?? v(0, 0), spd = Math.hypot(pv.x, pv.y)
     const lead = 0.9
     const pred = v(clamp(p.pos.x + pv.x * lead, 90, WW - 90), clamp(p.pos.y + pv.y * lead, 90, WH - 90))
     const dir = spd > 30 ? v(pv.x / spd, pv.y / spd) : norm(v(p.pos.x - b.pos.x, p.pos.y - b.pos.y)), perp = v(-dir.y, dir.x)
     const at = (x: number, y: number) => v(clamp(x, 90, WW - 90), clamp(y, 90, WH - 90))
-    const all = [pred, at(pred.x + dir.x * 150, pred.y + dir.y * 150), at(pred.x + perp.x * 150, pred.y + perp.y * 150), at(pred.x - perp.x * 150, pred.y - perp.y * 150), at(p.pos.x, p.pos.y)]
-    data.count = g.bossDesperate ? 5 : g.bossEnraged ? 4 : 3; data.targets = all.slice(0, data.count)
+    let all = [pred, at(pred.x + dir.x * 150, pred.y + dir.y * 150), at(pred.x + perp.x * 150, pred.y + perp.y * 150), at(pred.x - perp.x * 150, pred.y - perp.y * 150), at(p.pos.x, p.pos.y),
+      at(pred.x + dir.x * 300 + perp.x * 70, pred.y + dir.y * 300 + perp.y * 70), at(pred.x - dir.x * 140 - perp.x * 290, pred.y - dir.y * 140 - perp.y * 290)]
+    data.count = g.bossDesperate ? 7 : g.bossEnraged ? 5 : 4
+    all = all.slice(0, data.count)
+    if (g.golem?.split === 2) all = all.map(t2 => golemToSide(g, t2, 90))   // across the chasm: every rock lands on the hunter's half
+    data.targets = all
     data.dmg = 30; data.radius = 72; data.strikeIndex = 0; data.elapsed = 0
   }
   else if (type === 'avalanche') {
-    const n = g.bossDesperate ? 9 : 7, ts: V2[] = [v(p.pos.x, p.pos.y)]
-    for (let i = 1; i < n; i++) ts.push(v(clamp(p.pos.x + rnd(-260, 260), 90, WW - 90), clamp(p.pos.y + rnd(-260, 260), 90, WH - 90)))
-    data.targets = ts; data.count = n; data.dmg = 26; data.radius = 64; data.strikeIndex = 0; data.elapsed = 0
+    const n = g.bossDesperate ? 12 : g.bossEnraged ? 10 : 8, ts: V2[] = [v(p.pos.x, p.pos.y)]
+    for (let i = 1; i < n; i++) ts.push(v(clamp(p.pos.x + rnd(-300, 300), 90, WW - 90), clamp(p.pos.y + rnd(-300, 300), 90, WH - 90)))
+    data.targets = g.golem?.split === 2 ? ts.map(t2 => golemToSide(g, t2, 64)) : ts
+    data.count = n; data.dmg = 26; data.radius = 64; data.strikeIndex = 0; data.elapsed = 0
   }
-  else if (type === 'ground_pound') { data.dmg = 34; data.radius = 230; data.count = g.bossEnraged ? 14 : 12; data.projSpeed = 260; data.targetPos = { ...b.pos } }
+  else if (type === 'rock_hail') { data.dmg = 18; data.duration = g.golem?.split === 2 ? 4.2 : g.bossDesperate ? 3.6 : 3.0; data.strikeIndex = 0; data.elapsed = 0 }
+  else if (type === 'boulder_roll') {
+    // rows of boulders burst out of the floor and roll across the court: stand in a gap, or behind a stone
+    const gm = g.golem, across = !!gm && gm.split === 2, n = g.bossDesperate ? 5 : g.bossEnraged ? 4 : 3
+    const pv = gm?.pVel ?? v(0, 0), pred = v(clamp(p.pos.x + pv.x * 0.45, 60, WW - 60), clamp(p.pos.y + pv.y * 0.45, 60, WH - 60))
+    const a0 = across ? (gm!.axis === 'x' ? (gm!.pSide > 0 ? 0 : Math.PI) : (gm!.pSide > 0 ? Math.PI / 2 : -Math.PI / 2)) : angle
+    const dir = v(Math.cos(a0), Math.sin(a0)), perp = v(-dir.y, dir.x)
+    const o0 = across ? golemLip(g, gm!.axis === 'x' ? pred.y : pred.x, 6) : v(b.pos.x + dir.x * 230, b.pos.y + dir.y * 230)
+    const s0 = (pred.x - o0.x) * perp.x + (pred.y - o0.y) * perp.y + rnd(-50, 50), gap = 150
+    const lanes: { o: V2; a: number }[] = []
+    for (let i = 0; i < n; i++) { const sc = s0 + (i - (n - 1) / 2) * gap; lanes.push({ o: v(o0.x + perp.x * sc, o0.y + perp.y * sc), a: a0 }) }
+    // length to the arena wall along the lane
+    const ray = (o: V2) => Math.min(dir.x > 0.01 ? (WW - 24 - o.x) / dir.x : dir.x < -0.01 ? (24 - o.x) / dir.x : 1e9, dir.y > 0.01 ? (WH - 24 - o.y) / dir.y : dir.y < -0.01 ? (24 - o.y) / dir.y : 1e9)
+    data.lanes = lanes.filter(ln => ln.o.x > 10 && ln.o.x < WW - 10 && ln.o.y > 10 && ln.o.y < WH - 10); data.len = Math.max(200, ...data.lanes.map(ln => ray(ln.o))); data.dmg = 34; data.angle = a0
+    if (!data.lanes.length) data.lanes = [{ o: v(clamp(o0.x, 20, WW - 20), clamp(o0.y, 20, WH - 20)), a: a0 }]
+  }
+  else if (type === 'lip_crush') {
+    // the lip near you gives way: a strip of the ground beside the chasm crumbles
+    const gm = g.golem!, along = gm.axis === 'x' ? p.pos.y : p.pos.x, span = gm.axis === 'x' ? WH : WW
+    data.count = clamp(along, 230, span - 230); data.coneRange = 230; data.radius = 160; data.dmg = 34
+  }
+  else if (type === 'ground_pound') { data.dmg = 34; data.radius = 230; data.count = g.bossDesperate ? 18 : g.bossEnraged ? 16 : 14; data.projSpeed = 260; data.targetPos = { ...b.pos } }
   else if (type === 'fist_slam') { data.dmg = 38; data.coneAngle = 110 * Math.PI / 180; data.coneRange = 255; data.angle = angle }
-  else if (type === 'rock_spray') { data.dmg = 13; data.count = g.bossEnraged ? 9 : 7; data.projSpeed = 330; data.angle = angle }
+  else if (type === 'rock_spray') { data.dmg = 13; data.count = g.bossDesperate ? 13 : g.bossEnraged ? 11 : 9; data.projSpeed = 330; data.angle = angle }
   else if (type === 'fissure') { data.dmg = 28; data.angle = angle }
   else if (type === 'golem_charge') { data.dmg = 36; data.angle = angle; data.traveled = 0 }
   // ── HOLLOW KING ──
@@ -3349,7 +3520,7 @@ function startBossAttack(g: GS, bossId: BossId, type: string) {
   }
   g.bossAttack = { type, telegraphTime: telegraphs[type] ?? 1.0, elapsed: 0, active: false, data }
   // ── telegraph: audio warning + charge-up burst (readability/fairness) ──
-  const BIG_ATTACKS = ['spider_leap', 'venom_burst', 'fire_line', 'flame_wave', 'fire_breath', 'lava_puddle', 'lightning_barrage', 'lava_barrage', 'thunderstorm', 'meteor', 'talon_dive', 'fireball', 'tail_slam', 'dive_bomb', 'spider_charge', 'magma_geyser', 'thunder_cross', 'gale_ring', 'venom_geyser', 'web_burst', 'web_spiral', 'fire_sweep', 'storm_rings', 'frost_breath', 'frost_stomp', 'frost_bite', 'frost_nova', 'icicle_rain', 'glacier_dive', 'boulder_barrage', 'avalanche', 'ground_pound', 'fist_slam', 'fissure', 'golem_charge', 'soul_lance', 'grave_ring', 'soul_rain', 'warden_cleave', 'axe_chop', 'axe_whirl', 'axe_leap', 'axe_throw', 'axe_quake', 'soul_pyre', 'warden_charge', 'reap_sweep']
+  const BIG_ATTACKS = ['spider_leap', 'venom_burst', 'fire_line', 'flame_wave', 'fire_breath', 'lava_puddle', 'lightning_barrage', 'lava_barrage', 'thunderstorm', 'meteor', 'talon_dive', 'fireball', 'tail_slam', 'dive_bomb', 'spider_charge', 'magma_geyser', 'thunder_cross', 'gale_ring', 'venom_geyser', 'web_burst', 'web_spiral', 'fire_sweep', 'storm_rings', 'frost_breath', 'frost_stomp', 'frost_bite', 'frost_nova', 'icicle_rain', 'glacier_dive', 'boulder_barrage', 'avalanche', 'ground_pound', 'fist_slam', 'fissure', 'golem_charge', 'rock_hail', 'boulder_roll', 'lip_crush', 'soul_lance', 'grave_ring', 'soul_rain', 'warden_cleave', 'axe_chop', 'axe_whirl', 'axe_leap', 'axe_throw', 'axe_quake', 'soul_pyre', 'warden_charge', 'reap_sweep']
   if (BIG_ATTACKS.includes(type)) Sfx.warnBig(); else Sfx.warn()
   const chargeCol = bossId === 0 ? '#B370E0' : bossId === 1 ? '#FF7A1A' : bossId === 4 ? '#ffb347' : bossId === 5 ? '#a58bff' : bossId === 6 ? '#ffd98a' : bossId === 7 && g.mirror ? mirrorTheme(g.mirror).main : '#5fe6ff'
   // Drake gathers its fire at the snout during the wind-up
@@ -3531,6 +3702,24 @@ function resolveBossAttack(g: GS, bossId: BossId, wpn: WeaponDef, gear: GearId[]
       spawnZone(g, tg, 'soul', r, 10, 5); spawnParticles(g, tg, 14, '#b9a6ff', 190); spawnFx(g, 'shock', { ...tg }, '#b9a6ff', r, 0.4)
     }
     g.screenShake = Math.max(g.screenShake, 0.5); Sfx.explosion()
+  } else if (type === 'boulder_roll') {
+    for (const ln of d.lanes ?? []) {
+      const dir = v(Math.cos(ln.a), Math.sin(ln.a))
+      g.rolls.push({ pos: { ...ln.o }, vel: v(dir.x * 410, dir.y * 410), r: 40, dmg: d.dmg ?? 34, hit: false, spin: rnd(0, 6), seed: Math.random() * 1000, life: (d.len ?? 1500) / 410 + 0.4 })
+      spawnParticles(g, ln.o, 16, '#8a7050', 230, 0.7); spawnFx(g, 'shock', { ...ln.o }, '#c9a878', 70, 0.35)
+    }
+    g.screenShake = Math.max(g.screenShake, 0.8); Sfx.slam(); Sfx.explosion()
+  } else if (type === 'lip_crush') {
+    const gm = g.golem!, c = d.count ?? 0, L = d.coneRange ?? 230, D = d.radius ?? 160
+    const ax = gm.axis === 'x', along = ax ? p.pos.y : p.pos.x, depth = (ax ? p.pos.x - gm.at : p.pos.y - gm.at) * gm.pSide - gm.half
+    if (Math.abs(along - c) < L && depth < D) {
+      const kd = v(ax ? gm.pSide : 0, ax ? 0 : gm.pSide)
+      dealDmgToPlayer(g, d.dmg ?? 34, wpn, gear, kd)
+      if (!gear.includes('stone_heart')) p.knockbackVel = v(kd.x * 360, kd.y * 360)
+    }
+    for (let i = 0; i < 5; i++) { const u = c - L + (i + 0.5) * (2 * L / 5); spawnZone(g, golemLip(g, u, D * 0.5), 'quake', 62, 15, 4.0) }
+    for (let i = 0; i < 26; i++) spawnParticles(g, golemLip(g, c + rnd(-L, L), rnd(0, D)), 2, i % 3 ? '#8a7050' : '#3a2c1c', 220, 0.8)
+    spawnFx(g, 'shock', golemLip(g, c, D * 0.5), '#ffb347', 150, 0.45); g.screenShake = Math.max(g.screenShake, 0.9); Sfx.explosion(); Sfx.slam()
   } else if (type === 'ground_pound') {
     // Golem: both fists into the ground — a crushing ring, flying rubble, cracked earth
     const r = d.radius ?? 230
@@ -3539,6 +3728,7 @@ function resolveBossAttack(g: GS, bossId: BossId, wpn: WeaponDef, gear: GearId[]
     for (let i = 0; i < count; i++) { const a = i / count * Math.PI * 2 + g.gtime
       g.projectiles.push({ id: ++g.nextProjId, pos: { ...b.pos }, vel: v(Math.cos(a) * (d.projSpeed ?? 260), Math.sin(a) * (d.projSpeed ?? 260)), dmg: 14, radius: 10, fromBoss: true, life: 3.4, color: '#a88a64', isRock: true }) }
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; spawnZone(g, v(clamp(b.pos.x + Math.cos(a) * r * 0.78, 80, WW - 80), clamp(b.pos.y + Math.sin(a) * r * 0.78, 80, WH - 80)), 'quake', 50, 14, 1.8) }
+    golemSkyRocks(g, g.bossDesperate ? 9 : g.bossEnraged ? 8 : 6, b.pos, 430, 18, 0.9, 0.14)   // the quarry ceiling comes down behind the shockwave
     spawnParticles(g, b.pos, 40, '#8a7050', 340); spawnParticles(g, b.pos, 16, '#d9b98a', 220)
     spawnFx(g, 'shock', { ...b.pos }, '#c9a878', r, 0.55); g.screenShake = Math.max(g.screenShake, 0.95); Sfx.slam(); Sfx.explosion()
   } else if (type === 'fist_slam') {
@@ -3548,12 +3738,14 @@ function resolveBossAttack(g: GS, bossId: BossId, wpn: WeaponDef, gear: GearId[]
       if (df <= half) { dealDmgToPlayer(g, d.dmg ?? 38, wpn, gear, toPlayer); if (!gear.includes('stone_heart')) p.knockbackVel = v(toPlayer.x * 300, toPlayer.y * 300) }
     }
     for (let k = 0; k < 18; k++) { const a = a0 + rnd(-half, half), dd = rnd(60, range); spawnParticles(g, v(b.pos.x + Math.cos(a) * dd, b.pos.y + Math.sin(a) * dd), 1, ['#8a7050', '#c9a878', '#5a4630'][rndI(0, 2)], 90, 0.6) }
+    for (const da of [-0.34, 0, 0.34]) g.projectiles.push({ id: ++g.nextProjId, pos: { ...b.pos }, vel: v(Math.cos(a0 + da) * 320, Math.sin(a0 + da) * 320), dmg: 12, radius: 10, fromBoss: true, life: 3.2, color: '#a88a64', isRock: true })   // shards fly off the blow
+    golemSkyRocks(g, 2, v(p.pos.x + (g.golem?.pVel.x ?? 0) * 0.5, p.pos.y + (g.golem?.pVel.y ?? 0) * 0.5), 60, 16, 0.85, 0.3, 46)
     const fp = v(b.pos.x + Math.cos(a0) * range * 0.6, b.pos.y + Math.sin(a0) * range * 0.6)
     spawnFx(g, 'shock', fp, '#c9a878', 110, 0.4); g.screenShake = Math.max(g.screenShake, 0.75); Sfx.slam()
   } else if (type === 'rock_spray') {
     const count = d.count ?? 7, baseA = d.angle ?? Math.atan2(p.pos.y - b.pos.y, p.pos.x - b.pos.x)
-    for (let i = 0; i < count; i++) { const a = baseA + (i - (count - 1) / 2) * 0.22
-      g.projectiles.push({ id: ++g.nextProjId, pos: { ...b.pos }, vel: v(Math.cos(a) * (d.projSpeed ?? 330), Math.sin(a) * (d.projSpeed ?? 330)), dmg: d.dmg ?? 13, radius: 10, fromBoss: true, life: 4.0, color: '#a88a64', isRock: true }) }
+    for (let i = 0; i < count; i++) { const a = baseA + (i - (count - 1) / 2) * 0.22, sp = (d.projSpeed ?? 330) * (i % 2 ? 0.78 : 1)   // alternate fast and slow rocks so the volley arrives in two waves
+      g.projectiles.push({ id: ++g.nextProjId, pos: { ...b.pos }, vel: v(Math.cos(a) * sp, Math.sin(a) * sp), dmg: d.dmg ?? 13, radius: i % 2 ? 12 : 10, fromBoss: true, life: 4.4, color: '#a88a64', isRock: true }) }
     spawnParticles(g, b.pos, 14, '#8a7050', 200); Sfx.shot()
   } else if (type === 'fissure') {
     // a rift tears through the ground toward the hunter and keeps grinding for a moment
@@ -3566,6 +3758,9 @@ function resolveBossAttack(g: GS, bossId: BossId, wpn: WeaponDef, gear: GearId[]
       spawnZone(g, v(zx, zy), 'quake', 44, 20, 2.4)
       if ((dd / 50) % 2 === 0) spawnParticles(g, v(zx, zy), 5, '#8a7050', 150, 0.6)
     }
+    for (let i = 0; i < 5; i++) { const dd = 220 + i * 150, px = -dir.y, py = dir.x, sd = (i % 2 ? 1 : -1) * rnd(50, 110)   // rocks heave up out of the rift
+      const tp = v(clamp(b.pos.x + dir.x * dd + px * sd, 70, WW - 70), clamp(b.pos.y + dir.y * dd + py * sd, 70, WH - 70)); if (g.golem?.split === 2 && golemInChasm(g, tp, 40)) continue
+      g.rocks.push({ pos: tp, t: 0.7 + i * 0.16, maxT: 0.7 + i * 0.16, r: 48, dmg: 18, boulder: false, seed: Math.random() * 1000 }) }
     g.screenShake = Math.max(g.screenShake, 0.75); Sfx.explosion()
   } else if (type === 'venom_spit' || type === 'ember_barrage' || type === 'ice_shards') {
     const count = d.count ?? 3
@@ -3979,7 +4174,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         else { b.hp = Math.max(0, b.hp - wd); if (g.dmgGate !== 'both') g.wyrmStagger += wd }
         b.hitFlash = Math.max(b.hitFlash, 0.06); spawnParticles(g, b.pos, 2, wTheme.particle, 100)
       }
-      g.minions.forEach(m => { if (m.hp > 0 && m.kind !== 'sentry' && dist(p.pos, m.pos) < 110) { m.hp = Math.max(0, m.hp - 90 * dt); if (m.hp <= 0) { spawnParticles(g, m.pos, 12, '#8E44AD', 170); Sfx.minionDeath() } } }) }
+      g.minions.forEach(m => { if (m.hp > 0 && minionHurtBy(m, 'melee') && dist(p.pos, m.pos) < 110) { m.hp = Math.max(0, m.hp - 90 * dt); if (m.hp <= 0) { spawnParticles(g, m.pos, 12, '#8E44AD', 170); Sfx.minionDeath() } } }) }
   }
 
   // Player movement
@@ -4030,7 +4225,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   let tgtMinion: Minion | null = null, tgtDist = g.warden?.shield ? Infinity : dToBoss
   for (const m of g.minions) { if (m.hp <= 0 || !minionHurtBy(m, hollow ? (dist(p.pos, m.pos) < meleeReach + 20 ? 'melee' : 'ranged') : isRangedAtk ? 'ranged' : 'melee')) continue; const dm = dist(p.pos, m.pos); if (dm < tgtDist) { tgtDist = dm; tgtMinion = m } }
   const tgtPos = tgtMinion ? tgtMinion.pos : b.pos
-  const tgtSize = tgtMinion ? (tgtMinion.kind === 'guard' ? 24 : 16) : bossDef.size
+  const tgtSize = tgtMinion ? minionRad(tgtMinion) : bossDef.size
   if (hollow) { isRangedAtk = tgtDist > meleeReach + tgtSize; weaponReach = isRangedAtk ? wpn.range : meleeReach }
   const atkRange = weaponReach + tgtSize
   // ranged weapons cannot fire at point-blank — must keep a gap beyond the boss body (not vs small minions)
@@ -4107,7 +4302,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         spawnParticles(g, v(p.pos.x + Math.cos(mh.angle) * mh.reach * 0.6, p.pos.y + Math.sin(mh.angle) * mh.reach * 0.6), 6, '#FFFFFF', 110)
         landed = true
       }
-      for (const m of g.minions) { if (m.hp > 0 && reaches(m.pos, m.kind === 'guard' ? 24 : 16)) { dealDmgToMinion(g, m, mh.dmg, 'melee'); landed = true } }
+      for (const m of g.minions) { if (m.hp > 0 && reaches(m.pos, minionRad(m))) { dealDmgToMinion(g, m, mh.dmg, 'melee'); landed = true } }
       if (landed) mh.hit = true
     }
     if (mh.timer <= 0) g.meleeHit = null
@@ -4368,7 +4563,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
       spawnParticles(g, proj.pos, 9, proj.color, 130); return false
     }
     if (!proj.fromBoss && g.minions.length) {
-      const mHit = g.minions.find(m => m.hp > 0 && dist(proj.pos, m.pos) < proj.radius + (m.kind === 'guard' ? 26 : 16))
+      const mHit = g.minions.find(m => m.hp > 0 && dist(proj.pos, m.pos) < proj.radius + (m.kind === 'clone' ? 46 : m.kind === 'guard' ? 26 : 16))
       if (mHit) {
         dealDmgToMinion(g, mHit, proj.dmg, 'ranged')
         if ((proj.aoe && proj.isLightning) || (proj.isFireball && proj.aoe) || (proj.isFirebolt && proj.aoe)) g.minions.forEach(m2 => { if (m2 !== mHit && m2.hp > 0 && dist(m2.pos, proj.pos) < (proj.aoe ?? 0)) dealDmgToMinion(g, m2, 30, 'ranged') })
@@ -4474,6 +4669,15 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
       if ((d2.elapsed ?? 0) >= (d2.duration ?? 2.0)) { g.bossAttack = null; g.nextAttackTimer = attackGap(g, bossId) }
       return
     }
+    if (atk.type === 'rock_hail' && atk.active) {
+      // Golem: he heaves slabs into the sky — they rain down around you, each with its own ring
+      const d2 = atk.data; d2.elapsed = (d2.elapsed ?? 0) + dt
+      const gap = g.bossDesperate ? 0.1 : g.bossEnraged ? 0.12 : 0.15, total = d2.duration ?? 3
+      while ((d2.strikeIndex ?? 0) * gap <= (d2.elapsed ?? 0) && (d2.strikeIndex ?? 0) * gap < total) { d2.strikeIndex = (d2.strikeIndex ?? 0) + 1; golemHailRock(g, d2) }
+      if (Math.random() < dt * 14) { spawnParticles(g, v(b.pos.x + rnd(-40, 40), b.pos.y + rnd(-40, 40)), 2, '#8a7050', 160, 0.6) }
+      if ((d2.elapsed ?? 0) >= total + 0.85) { g.bossAttack = null; g.nextAttackTimer = attackGap(g, bossId) }
+      return
+    }
     if ((atk.type === 'boulder_barrage' || atk.type === 'avalanche') && atk.active) {
       // Golem: the rocks land one after another (later ones had longer to read)
       const d2 = atk.data, ts = d2.targets ?? []; d2.elapsed = (d2.elapsed ?? 0) + dt
@@ -4504,6 +4708,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
       }
       if ((d2.traveled ?? 0) >= total) {
         spawnParticles(g, b.pos, 30, '#8a7050', 300); spawnFx(g, 'shock', { ...b.pos }, '#c9a878', 150, 0.45); g.screenShake = Math.max(g.screenShake, 0.7); Sfx.slam()
+        if (bossId === 4) golemSkyRocks(g, 5, p.pos, 170, 18, 0.85, 0.12)   // the quarry shakes loose over you
         g.bossAttack = null; g.nextAttackTimer = attackGap(g, bossId)
       }
       return
@@ -4637,7 +4842,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
     // shockwave nova — punishes anyone hugging the boss at the transition
     const novaR = bossDef.size + 150
     if (dist(p.pos, b.pos) < novaR && p.iframeTimer <= 0) dealDmgToPlayer(g, 26, wpn, gear, norm(v(p.pos.x - b.pos.x, p.pos.y - b.pos.y)))
-    const p3Sub = bossId === 0 ? 'She calls her brood!' : bossId === 1 ? 'The arena turns to magma!' : bossId === 3 ? 'It frenzies — keep matching its stance!' : bossId === 4 ? 'He tears the quarry in two — cross the stone bridges or shoot across!' : bossId === 5 ? 'The ward reforms faster — and he fights through every wave!' : bossId === 6 ? 'He will not fall while the little ones need him' : bossId === 7 ? 'Cornered — every ability, all at once' : 'A storm of blades takes wing!'
+    const p3Sub = bossId === 0 ? 'She calls her brood!' : bossId === 1 ? 'The arena turns to magma!' : bossId === 3 ? 'It frenzies — keep matching its stance!' : bossId === 4 ? 'He tears the quarry in two — no way across: dodge the rockfall, get to the edge, shoot his core!' : bossId === 5 ? 'The ward reforms faster — and he fights through every wave!' : bossId === 6 ? 'He will not fall while the little ones need him' : bossId === 7 ? 'Cornered — every ability, all at once' : 'A storm of blades takes wing!'
     g.phaseBanner = { text: 'PHASE 3 — DESPERATE', sub: p3Sub, timer: 3.0 }
     // ── signature phase-3 openers ──
     if (bossId === 0) {
@@ -4835,7 +5040,7 @@ function hollowWorld(g: GS, dt: number, gear: GearId[]) {
     if (bu.t <= 0 || g.phase !== 'playing') { spawnParticles(g, bu.pos, 6, '#ffcf6b', 80, 0.4); return false }
     let tg = b.pos, tsz = bd.size
     let md = 260
-    for (const m of g.minions) { if (m.hp <= 0) continue; const dm = dist(bu.pos, m.pos); if (dm < md) { md = dm; tg = m.pos; tsz = m.kind === 'guard' ? 22 : 14 } }
+    for (const m of g.minions) { if (m.hp <= 0) continue; const dm = dist(bu.pos, m.pos); if (dm < md) { md = dm; tg = m.pos; tsz = m.kind === 'clone' ? 40 : m.kind === 'guard' ? 22 : 14 } }
     const d = v(tg.x - bu.pos.x, tg.y - bu.pos.y), dl = Math.hypot(d.x, d.y)
     bu.face = Math.atan2(d.y, d.x)
     const jit = Math.sin(g.gtime * 9 + bu.id) * 0.5
@@ -4983,7 +5188,7 @@ function rockPoly(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   }
   ctx.closePath()
 }
-// the Split Quarry chasm: a widening crack (phase 3 wind-up), then an open abyss with two stone crossings
+// the Split Quarry chasm: a widening crack (phase 3 wind-up), then an open abyss — no crossing
 function renderChasm(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   const gm = g.golem; if (!gm || gm.split === 0) return
   const ax = gm.axis === 'x', other = ax ? WH : WW
@@ -5020,20 +5225,6 @@ function renderChasm(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   // lit rims
   ctx.strokeStyle = 'rgba(217,160,90,0.55)'; ctx.lineWidth = 3
   for (const [e, k] of [[L, 1], [R, 4]] as const) { ctx.beginPath(); for (let a = 0; a <= other; a += 30) { const [x, y] = P(e + jit(a, k), a); if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) } ctx.stroke() }
-  // ── the two stone crossings ──
-  for (const bc of gm.bridges) {
-    const bh = gm.bridgeHalf, c0 = L - 18, c1 = R + 18
-    const [rx, ry] = P(c0, bc - bh), [rw, rh] = ax ? [c1 - c0, bh * 2] : [bh * 2, c1 - c0]
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(rx + 6, ry + 8, rw, rh)
-    ctx.fillStyle = '#6b5840'; ctx.fillRect(rx, ry, rw, rh)
-    // laid stone blocks across the span
-    ctx.strokeStyle = 'rgba(40,30,20,0.7)'; ctx.lineWidth = 1.5
-    for (let c = c0 + 22; c < c1; c += 22) { const [x0, y0] = P(c, bc - bh), [x1, y1] = P(c, bc + bh); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke() }
-    ctx.strokeStyle = 'rgba(255,225,180,0.12)'; ctx.beginPath(); { const [x0, y0] = P(c0, bc), [x1, y1] = P(c1, bc); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1) } ctx.stroke()
-    // heavy rails along both sides
-    ctx.strokeStyle = '#3f3226'; ctx.lineWidth = 7
-    for (const sd of [-1, 1]) { const [x0, y0] = P(c0, bc + sd * bh), [x1, y1] = P(c1, bc + sd * bh); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke() }
-  }
   ctx.restore()
 }
 function renderBoulders(ctx: CanvasRenderingContext2D, g: GS) {
@@ -5072,6 +5263,30 @@ function renderBoulders(ctx: CanvasRenderingContext2D, g: GS) {
 }
 // rocks still in the air during a barrage / avalanche (the telegraph is over, these are the remaining drops)
 function renderGolemChannel(ctx: CanvasRenderingContext2D, g: GS, t: number) {
+  // rocks in the air: a warning ring, a shadow that swells, and the rock itself dropping in
+  for (const rk of g.rocks) {
+    const k = clamp(1 - rk.t / rk.maxT, 0, 1)
+    ctx.save()
+    ctx.fillStyle = `rgba(217,160,90,${0.08 + 0.14 * k})`; ctx.beginPath(); ctx.arc(rk.pos.x, rk.pos.y, rk.r, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = `rgba(255,200,120,${0.45 + 0.4 * Math.sin(t * 16 + rk.seed)})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(rk.pos.x, rk.pos.y, rk.r, 0, Math.PI * 2); ctx.stroke()
+    ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.beginPath(); ctx.arc(rk.pos.x, rk.pos.y, rk.r * (0.2 + 0.7 * k), 0, Math.PI * 2); ctx.fill()
+    const fy = rk.pos.y - (1 - k) * (1 - k) * 260, rr = rk.r * (0.34 + 0.2 * k)
+    ctx.translate(rk.pos.x, fy); ctx.rotate(rk.seed + t * 3)
+    rockPoly(ctx, 0, 0, rr, 7, rk.seed); ctx.fillStyle = '#8d7658'; ctx.fill(); ctx.strokeStyle = '#2e241a'; ctx.lineWidth = 2; ctx.stroke()
+    ctx.fillStyle = 'rgba(255,230,190,0.25)'; ctx.beginPath(); ctx.arc(-rr * 0.3, -rr * 0.3, rr * 0.35, 0, Math.PI * 2); ctx.fill()
+    ctx.restore()
+  }
+  // boulders rolling down their lanes
+  for (const rl of g.rolls) {
+    ctx.save(); ctx.translate(rl.pos.x, rl.pos.y)
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(8, 10, rl.r * 1.05, rl.r * 0.8, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.rotate(rl.spin)
+    const gr = ctx.createRadialGradient(-rl.r * 0.35, -rl.r * 0.4, 2, 0, 0, rl.r * 1.1); gr.addColorStop(0, '#b59a74'); gr.addColorStop(0.55, '#7a6448'); gr.addColorStop(1, '#3f3226')
+    rockPoly(ctx, 0, 0, rl.r, 9, rl.seed); ctx.fillStyle = gr; ctx.fill(); ctx.strokeStyle = '#2a2018'; ctx.lineWidth = 3; ctx.stroke()
+    ctx.strokeStyle = 'rgba(40,30,20,0.6)'; ctx.lineWidth = 1.6
+    for (let i = 0; i < 3; i++) { const a = rl.seed + i * 2.1; ctx.beginPath(); ctx.moveTo(Math.cos(a) * rl.r * 0.15, Math.sin(a) * rl.r * 0.15); ctx.lineTo(Math.cos(a + 0.4) * rl.r * 0.8, Math.sin(a + 0.4) * rl.r * 0.8); ctx.stroke() }
+    ctx.restore()
+  }
   const atk = g.bossAttack; if (!atk || !atk.active || (atk.type !== 'boulder_barrage' && atk.type !== 'avalanche')) return
   const d = atk.data, ts = d.targets ?? [], interval = atk.type === 'avalanche' ? 0.15 : 0.22, r = d.radius ?? 70
   ctx.save()
@@ -6265,7 +6480,7 @@ function renderBoss(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t: num
     // ── FAULTBREAKER ── a hulking rock golem seen from above: stacked slabs, boulder fists, a molten core
     const sz = bossDef.size, gm = g.golem, enr = g.bossEnraged
     const atk = g.bossAttack, tp = atk && !atk.active ? clamp(atk.elapsed / atk.telegraphTime, 0, 1) : 0
-    const coreOpen = !!gm?.coreOpen, grab = gm ? gm.grab : 0
+    const coreOpen = !!gm?.coreOpen, coreShow = coreOpen || !!gm?.weak, grab = gm ? gm.grab : 0
     const W = (c: string) => hitW ? '#ffffff' : c
     const seam = enr ? '#ff7a2a' : '#ffb347'
     const glowA = clamp(0.35 + 0.25 * Math.sin(t * 3) + (enr ? 0.25 : 0), 0, 1)
@@ -6312,7 +6527,7 @@ function renderBoss(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t: num
     // the core
     {
       const cx = sz * 0.06, pulse = 0.5 + 0.5 * Math.sin(t * 7)
-      if (coreOpen) {
+      if (coreShow) {
         // chest plates heaved apart, the molten heart blazing
         for (const sd of [-1, 1]) { rockPoly(ctx, cx, sd * sz * 0.3, sz * 0.2, 6, sd * 5); ctx.fillStyle = W('#5e4c39'); ctx.fill(); ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2; ctx.stroke() }
         ctx.fillStyle = '#120804'; ctx.beginPath(); ctx.ellipse(cx, 0, sz * 0.2, sz * 0.16, 0, 0, Math.PI * 2); ctx.fill()
@@ -7572,7 +7787,7 @@ function renderTelegraph(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t
   const atk = g.bossAttack; if (!atk || atk.active) return
   const progress = atk.elapsed/atk.telegraphTime, pulse = 0.4+0.6*progress, b = g.boss
   const bossDef = BOSS_DEFS[bossId]
-  const BIG = ['king_blow','rampart_break','crown_slam','royal_lance','scepter_rain','king_charge','m_power','m_rain','m_slam','m_charge','m_whirl','m_bolt','m_surge','m_meteor','soul_lance','grave_ring','soul_rain','warden_cleave','axe_chop','axe_whirl','axe_leap','axe_throw','axe_quake','soul_pyre','warden_charge','reap_sweep','boulder_barrage','avalanche','ground_pound','fist_slam','fissure','golem_charge','spider_leap','venom_burst','fire_line','flame_wave','fire_breath','lava_puddle','lightning_barrage','lava_barrage','thunderstorm','talon_dive','fireball','tail_slam','dive_bomb','spider_charge','magma_geyser','thunder_cross','gale_ring','venom_geyser','web_burst','web_spiral','fire_sweep','storm_rings'].includes(atk.type)
+  const BIG = ['king_blow','rampart_break','crown_slam','royal_lance','scepter_rain','king_charge','m_power','m_rain','m_slam','m_charge','m_whirl','m_bolt','m_surge','m_meteor','soul_lance','grave_ring','soul_rain','warden_cleave','axe_chop','axe_whirl','axe_leap','axe_throw','axe_quake','soul_pyre','warden_charge','reap_sweep','boulder_barrage','avalanche','ground_pound','fist_slam','fissure','golem_charge','rock_hail','boulder_roll','lip_crush','spider_leap','venom_burst','fire_line','flame_wave','fire_breath','lava_puddle','lightning_barrage','lava_barrage','thunderstorm','talon_dive','fireball','tail_slam','dive_bomb','spider_charge','magma_geyser','thunder_cross','gale_ring','venom_geyser','web_burst','web_spiral','fire_sweep','storm_rings'].includes(atk.type)
   const dCol = bossId===0 ? '180,112,224' : bossId===1 ? '255,122,26' : bossId===4 ? '217,160,90' : bossId===5 ? '165,139,255' : bossId===6 ? '255,214,120' : bossId===7 ? '255,110,90' : '95,230,255'
   ctx.save()
   // ── boss charge-up aura (every telegraph): pulsing ring that fills as the attack nears ──
@@ -7696,7 +7911,35 @@ function renderTelegraph(ctx: CanvasRenderingContext2D, g: GS, bossId: BossId, t
     ctx.strokeStyle=`rgba(120,235,255,${pulse*0.9})`; ctx.lineWidth=6+progress*8; ctx.setLineDash([16,8])
     for (const la of [a0, a0+Math.PI/2]) { ctx.beginPath(); ctx.moveTo(b.pos.x-Math.cos(la)*len,b.pos.y-Math.sin(la)*len); ctx.lineTo(b.pos.x+Math.cos(la)*len,b.pos.y+Math.sin(la)*len); ctx.stroke() }
     ctx.setLineDash([]); ctx.restore()
-  } else if (atk.type==='gale_ring'||atk.type==='web_burst'||atk.type==='web_spiral'||atk.type==='storm_rings'||atk.type==='m_whirl') {
+  } else if (atk.type==='boulder_roll') {
+    // the lanes the boulders will take: stand in a gap (or behind a stone)
+    const len=atk.data.len??1500
+    ctx.save()
+    for (const ln of atk.data.lanes??[]) {
+      const dx=Math.cos(ln.a), dy=Math.sin(ln.a), px=-dy*46, py=dx*46
+      ctx.fillStyle=`rgba(${dCol},${0.10+0.14*pulse})`
+      ctx.beginPath(); ctx.moveTo(ln.o.x+px,ln.o.y+py); ctx.lineTo(ln.o.x+dx*len+px,ln.o.y+dy*len+py); ctx.lineTo(ln.o.x+dx*len-px,ln.o.y+dy*len-py); ctx.lineTo(ln.o.x-px,ln.o.y-py); ctx.closePath(); ctx.fill()
+      ctx.strokeStyle=`rgba(${dCol},${0.55+0.35*pulse})`; ctx.lineWidth=2.5; ctx.setLineDash([16,10])
+      for (const sd of [-1,1]) { ctx.beginPath(); ctx.moveTo(ln.o.x+px*sd,ln.o.y+py*sd); ctx.lineTo(ln.o.x+dx*len+px*sd,ln.o.y+dy*len+py*sd); ctx.stroke() }
+      ctx.setLineDash([]); ctx.strokeStyle=`rgba(${dCol},${pulse})`; ctx.lineWidth=3
+      for (let k=0;k<6;k++){ const cd=((k+progress*1.5)%6)*len/6, cx=ln.o.x+dx*cd, cy=ln.o.y+dy*cd; ctx.beginPath(); ctx.moveTo(cx+Math.cos(ln.a+2.5)*14,cy+Math.sin(ln.a+2.5)*14); ctx.lineTo(cx,cy); ctx.lineTo(cx+Math.cos(ln.a-2.5)*14,cy+Math.sin(ln.a-2.5)*14); ctx.stroke() }
+      // a swelling boulder where it will burst out
+      ctx.fillStyle=`rgba(${dCol},${0.25+0.4*progress})`; ctx.beginPath(); ctx.arc(ln.o.x,ln.o.y,40*progress,0,Math.PI*2); ctx.fill()
+    }
+    ctx.restore()
+  } else if (atk.type==='lip_crush' && g.golem) {
+    // the stretch of ground beside the chasm that is about to crumble
+    const c=atk.data.count??0, L=atk.data.coneRange??230, D=atk.data.radius??160
+    const q0=golemLip(g,c-L,0), q1=golemLip(g,c+L,0), q2=golemLip(g,c+L,D), q3=golemLip(g,c-L,D)
+    ctx.save()
+    ctx.beginPath(); ctx.moveTo(q0.x,q0.y); ctx.lineTo(q1.x,q1.y); ctx.lineTo(q2.x,q2.y); ctx.lineTo(q3.x,q3.y); ctx.closePath()
+    ctx.fillStyle=`rgba(${dCol},${0.12+0.14*pulse})`; ctx.fill()
+    ctx.strokeStyle=`rgba(${dCol},${0.6+0.4*pulse})`; ctx.lineWidth=3; ctx.setLineDash([14,9]); ctx.shadowColor=`rgba(${dCol},0.8)`; ctx.shadowBlur=10*pulse; ctx.stroke(); ctx.setLineDash([]); ctx.shadowBlur=0
+    // cracks racing back from the edge as it nears falling
+    ctx.strokeStyle=`rgba(20,12,6,${0.5+0.4*progress})`; ctx.lineWidth=2.5
+    for (let i=0;i<7;i++){ const u=c-L+(i+0.5)*(2*L/7), a0=golemLip(g,u,0), a1=golemLip(g,u+Math.sin(i*2.3)*40,D*progress); ctx.beginPath(); ctx.moveTo(a0.x,a0.y); ctx.lineTo(a1.x,a1.y); ctx.stroke() }
+    ctx.restore()
+  } else if (atk.type==='gale_ring'||atk.type==='rock_hail'||atk.type==='web_burst'||atk.type==='web_spiral'||atk.type==='storm_rings'||atk.type==='m_whirl') {
     // expanding ring warning around the boss (radial burst incoming)
     ctx.save(); ctx.shadowColor=`rgba(${dCol},1)`; ctx.shadowBlur=12*pulse
     ctx.strokeStyle=`rgba(${dCol},${pulse})`; ctx.lineWidth=2.5+progress*2
@@ -8244,13 +8487,12 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
   if (g.warden) {
     const w=g.warden; ctx.textAlign='center'
     if (w.shield) {
-      const live=wardenLiving(g), gc=live.filter(m=>m.kind==='guard').length, sc2=live.filter(m=>m.kind==='sentry').length
+      const live=wardenLiving(g), ec=live.filter(m=>m.kind==='clone').length
       ctx.font='8px "Press Start 2P",monospace'; ctx.fillStyle='rgba(185,166,255,'+(0.65+0.3*Math.sin(t*4)).toFixed(3)+')'
-      ctx.fillText(w.stage==='wave' ? '🛡 WARDED — DEFEAT HIS MINIONS' : '🛡 WARDED', CW/2, barY+barH+27)
-      if (w.stage==='wave' && (gc||sc2) && g.combo<2) {
+      ctx.fillText(w.stage==='wave' ? '🛡 WARDED — DOWN HIS ECHO' : '🛡 WARDED', CW/2, barY+barH+27)
+      if (w.stage==='wave' && ec && g.combo<2) {
         ctx.font='7px "Press Start 2P",monospace'
-        ctx.fillStyle='#E74C3C'; ctx.fillText('⚔ GUARDS '+gc, CW/2-70, barY+barH+42)
-        ctx.fillStyle='#5fe0ff'; ctx.fillText('✷ SENTRIES '+sc2, CW/2+70, barY+barH+42)
+        ctx.fillStyle='#7fe8ff'; ctx.fillText('✷ ECHO'+(ec>1?'ES ':' ')+ec+' — RANGED & MAGIC ONLY', CW/2, barY+barH+42)
       }
     } else {
       const wl=g.bossDesperate?9:g.bossEnraged?10.5:12
@@ -8270,6 +8512,15 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
       ctx.fillStyle='#ffb347'; ctx.fillRect(sbx,sby,sbw*sf,5)
       ctx.strokeStyle='rgba(255,179,71,0.5)'; ctx.lineWidth=1; ctx.strokeRect(sbx,sby,sbw,5)
       ctx.font='6px "Press Start 2P",monospace'; ctx.fillStyle='rgba(255,200,120,0.75)'; ctx.fillText(`CRACK THE CORE  ${Math.max(0, Math.ceil(g.golem.coreTimer))}s`, CW/2, sby+13)
+    } else if (g.golem.weak) {
+      // the split quarry: no way across — the core is open for good, but only bows and staves can reach it
+      const gp=0.55+0.45*Math.sin(t*5), dd=dist(g.player.pos,g.boss.pos)-bossDef.size, melee=g.activeSlot===0 && g.altWeapon!==null
+      ctx.fillStyle=`rgba(255,200,120,${gp})`; ctx.shadowColor='#ffb347'; ctx.shadowBlur=10
+      ctx.fillText('✷ CORE EXPOSED — BOW & STAFF HIT HARD', CW/2, barY+barH+27); ctx.shadowBlur=0
+      ctx.font='7px "Press Start 2P",monospace'
+      if (melee) { ctx.fillStyle='rgba(255,140,100,0.9)'; ctx.fillText(`${TOUCH_HUD?'SWAP':'TAB'} TO YOUR BOW OR STAFF`, CW/2, barY+barH+42) }
+      else if (dd>wpn.range) { ctx.fillStyle=`rgba(255,226,140,${0.6+0.4*Math.sin(t*8)})`; ctx.fillText('OUT OF RANGE — CLOSE IN ON THE EDGE', CW/2, barY+barH+42) }
+      else { ctx.fillStyle='rgba(159,232,150,0.85)'; ctx.fillText('IN RANGE — FIRE AT THE CORE', CW/2, barY+barH+42) }
     } else if (g.golem.split !== 1 && g.combo < 2) {
       ctx.font='7px "Press Start 2P",monospace'; ctx.fillStyle='rgba(217,160,90,0.6)'
       ctx.fillText('⛰ STONE HIDE — BLADES HIT HARDEST', CW/2, barY+barH+27)
@@ -8417,24 +8668,98 @@ function renderHUD(ctx: CanvasRenderingContext2D, g: GS, wpn: WeaponDef, bossDef
   const mx=(p.pos.x/WW)*mmW, my=(p.pos.y/WH)*mmH
   ctx.fillStyle=wpn.color; ctx.beginPath(); ctx.arc(mmX+mx,mmY+my,3,0,Math.PI*2); ctx.fill()
   if (g.golem && g.golem.split === 2) {
-    // the chasm + crossings on the minimap
+    // the chasm on the minimap
     const gm=g.golem
     ctx.fillStyle='rgba(0,0,0,0.85)'
-    if (gm.axis==='x') { ctx.fillRect(mmX+(gm.at-gm.half)/WW*mmW, mmY, gm.half*2/WW*mmW, mmH); ctx.fillStyle='#8d7658'; for (const bc of gm.bridges) ctx.fillRect(mmX+(gm.at-gm.half)/WW*mmW, mmY+(bc-gm.bridgeHalf)/WH*mmH, gm.half*2/WW*mmW, gm.bridgeHalf*2/WH*mmH) }
-    else { ctx.fillRect(mmX, mmY+(gm.at-gm.half)/WH*mmH, mmW, gm.half*2/WH*mmH); ctx.fillStyle='#8d7658'; for (const bc of gm.bridges) ctx.fillRect(mmX+(bc-gm.bridgeHalf)/WW*mmW, mmY+(gm.at-gm.half)/WH*mmH, gm.bridgeHalf*2/WW*mmW, gm.half*2/WH*mmH) }
+    if (gm.axis==='x') ctx.fillRect(mmX+(gm.at-gm.half)/WW*mmW, mmY, gm.half*2/WW*mmW, mmH)
+    else ctx.fillRect(mmX, mmY+(gm.at-gm.half)/WH*mmH, mmW, gm.half*2/WH*mmH)
   }
   if (g.kin.length || g.mirror) {
     for (const kn of g.kin) { if (kn.hp<=0||kn.state==='safe') continue; ctx.fillStyle='#ffcf6b'; ctx.fillRect(mmX+kn.pos.x/WW*mmW-1.5, mmY+kn.pos.y/WH*mmH-1.5, 3, 3) }
     if (g.mirror) { ctx.strokeStyle='#9be37a'; ctx.lineWidth=1; ctx.strokeRect(mmX+MIRROR_EXIT.x/WW*mmW-4, mmY+MIRROR_EXIT.y/WH*mmH-3, 8, 6) }
   }
   if (g.king) for (const m of g.minions) { if (m.hp<=0) continue; ctx.fillStyle=m.flee?'#ffb347':m.kind==='sentry'?'#5fe0ff':'#E74C3C'; ctx.fillRect(mmX+m.pos.x/WW*mmW-1.5, mmY+m.pos.y/WH*mmH-1.5, 3, 3) }
-  if (g.warden) for (const m of g.minions) { if (m.hp<=0) continue; ctx.fillStyle=m.kind==='sentry'?'#5fe0ff':'#E74C3C'; ctx.fillRect(mmX+m.pos.x/WW*mmW-1.5, mmY+m.pos.y/WH*mmH-1.5, 3, 3) }
+  if (g.warden) for (const m of g.minions) { if (m.hp<=0) continue; ctx.fillStyle=m.kind==='clone'?'#9fe8ff':m.kind==='sentry'?'#5fe0ff':'#E74C3C'; ctx.fillRect(mmX+m.pos.x/WW*mmW-1.5, mmY+m.pos.y/WH*mmH-1.5, 3, 3) }
   if (g.boulders.length) { ctx.fillStyle=g.warden?'#6d687e':'#a08a68'; for (const bo of g.boulders) ctx.fillRect(mmX+bo.pos.x/WW*mmW-1.5, mmY+bo.pos.y/WH*mmH-1.5, 3, 3) }
   const bx2=(g.boss.pos.x/WW)*mmW, by2=(g.boss.pos.y/WH)*mmH
   ctx.fillStyle='#E74C3C'; ctx.beginPath(); ctx.arc(mmX+bx2,mmY+by2,4,0,Math.PI*2); ctx.fill()
 }
 
+// the Warden's echo: his own silhouette in spirit-blue, axe and all
+function renderWardenClone(ctx: CanvasRenderingContext2D, g: GS, m: Minion, t: number) {
+  const c = m.c!, hw = m.hitFlash > 0 && Math.sin(m.hitFlash * 80) > 0
+  const sc = m.spawnAnim > 0 ? clamp(1 - m.spawnAnim / 0.9, 0.1, 1) : 1
+  const sz = 64, face = m.face ?? 0, soul = '#9fe8ff', tp = c.st === 'tele' ? clamp(c.t / c.tele, 0, 1) : 0
+  const W = (col: string) => hw ? '#ffffff' : col
+  const spin = c.swing > 0 && c.swingK === 2 ? (1 - c.swing / 0.45) * Math.PI * 2 : 0
+  ctx.save(); ctx.translate(m.pos.x, m.pos.y); ctx.scale(sc, sc)
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(5, 9, sz * 0.8, sz * 0.62, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.shadowColor = soul; ctx.shadowBlur = 20; ctx.globalAlpha = 0.88 - (m.spawnAnim > 0 ? 0.3 : 0)
+  ctx.rotate(face + spin)
+  const sway = Math.sin(t * 2.6 + m.id) * 5
+  ctx.fillStyle = W('rgba(60,110,150,0.8)')
+  ctx.beginPath(); ctx.moveTo(-sz * 0.1, -sz * 0.55); ctx.quadraticCurveTo(-sz * 0.9, -sz * 0.6 + sway, -sz * 1.15, -sz * 0.3 + sway); ctx.lineTo(-sz * 1.0, -sz * 0.05); ctx.lineTo(-sz * 1.2, sz * 0.15 - sway); ctx.lineTo(-sz * 1.0, sz * 0.35 - sway); ctx.quadraticCurveTo(-sz * 0.9, sz * 0.6 - sway, -sz * 0.1, sz * 0.55); ctx.closePath(); ctx.fill()
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'
+  const fg = ctx.createRadialGradient(0, 0, 2, 0, 0, sz * 0.62); fg.addColorStop(0, soul); fg.addColorStop(1, 'rgba(60,160,255,0)')
+  ctx.globalAlpha = 0.6 + 0.2 * Math.sin(t * 6); ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(0, 0, sz * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+  const bp = ctx.createLinearGradient(-sz * 0.5, -sz * 0.5, sz * 0.5, sz * 0.5); bp.addColorStop(0, '#9bb8cc'); bp.addColorStop(0.5, '#5f7f99'); bp.addColorStop(1, '#2e4458')
+  ctx.fillStyle = hw ? '#ffffff' : bp
+  ctx.beginPath(); ctx.moveTo(sz * 0.32, 0); ctx.lineTo(sz * 0.12, -sz * 0.44); ctx.lineTo(-sz * 0.42, -sz * 0.4); ctx.lineTo(-sz * 0.5, 0); ctx.lineTo(-sz * 0.42, sz * 0.4); ctx.lineTo(sz * 0.12, sz * 0.44); ctx.closePath(); ctx.fill()
+  ctx.strokeStyle = '#122030'; ctx.lineWidth = 2.5; ctx.stroke()
+  ctx.fillStyle = '#06101a'; ctx.beginPath(); ctx.moveTo(sz * 0.05, 0); ctx.lineTo(-sz * 0.12, -sz * 0.14); ctx.lineTo(-sz * 0.24, 0); ctx.lineTo(-sz * 0.12, sz * 0.15); ctx.closePath(); ctx.fill()
+  ctx.save(); ctx.fillStyle = soul; ctx.shadowColor = soul; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(-sz * 0.11, 0, sz * 0.06, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+  for (const sd of [-1, 1]) { ctx.fillStyle = W('#6f93ad'); ctx.beginPath(); ctx.ellipse(-sz * 0.04, sd * sz * 0.48, sz * 0.27, sz * 0.2, sd * 0.25, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#122030'; ctx.lineWidth = 2; ctx.stroke() }
+  // the axe: winds up with each telegraph, swings through on the strike, trailing spirit-light
+  let rot = -0.9
+  if (c.swing > 0 && c.swingK < 2) { const sw = 1 - c.swing / 0.35, e = sw * sw * (3 - 2 * sw); rot = c.swingK === 0 ? -2.2 + e * 2.6 : 1.7 - e * 3.1 }
+  else if (c.swing > 0) rot = -0.25
+  else if (c.st === 'tele') rot = c.type === 'throw' ? -0.9 - 1.5 * tp : c.type === 'lance' ? -0.9 + 0.6 * tp : c.type === 'whirl' ? -0.9 + 0.65 * tp : -0.9 - 1.3 * tp
+  ctx.save(); ctx.translate(sz * 0.12, sz * 0.46); ctx.rotate(rot)
+  if (c.swing > 0 && c.swingK === 0) { const sw = 1 - c.swing / 0.35; ctx.save(); ctx.rotate(-rot); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = soul; ctx.shadowColor = soul; ctx.shadowBlur = 18; ctx.globalAlpha = 0.8 * (c.swing / 0.35); ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(0, 0, sz * 1.05, -2.2, -2.2 + 2.6 * sw); ctx.stroke(); ctx.restore() }
+  ctx.strokeStyle = W('#3b4a55'); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-sz * 0.5, 0); ctx.lineTo(sz * 0.95, 0); ctx.stroke()
+  ctx.fillStyle = W('#cfeaff'); ctx.beginPath(); ctx.moveTo(sz * 0.72, -3); ctx.quadraticCurveTo(sz * 0.86, -sz * 0.36, sz * 1.02, -sz * 0.26); ctx.lineTo(sz * 0.92, 3); ctx.closePath(); ctx.fill()
+  ctx.beginPath(); ctx.moveTo(sz * 0.95, -2); ctx.lineTo(sz * 1.2, 0); ctx.lineTo(sz * 0.95, 2); ctx.closePath(); ctx.fill()
+  ctx.restore()
+  ctx.fillStyle = W('#8fb0c8'); ctx.beginPath(); ctx.arc(sz * 0.24, 0, sz * 0.24, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#122030'; ctx.lineWidth = 2.5; ctx.stroke()
+  ctx.save(); ctx.fillStyle = soul; ctx.shadowColor = soul; ctx.shadowBlur = 12
+  for (const sd of [-1, 1]) ctx.fillRect(sz * 0.34, sd * sz * 0.07 - 2, sz * 0.12, 4)
+  ctx.restore(); ctx.restore()
+  // name + health + the rule
+  const bw = 64, by = m.pos.y - sz - 20
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(m.pos.x - bw / 2, by, bw, 5)
+  ctx.fillStyle = '#7fe8ff'; ctx.fillRect(m.pos.x - bw / 2, by, bw * clamp(m.hp / m.maxHp, 0, 1), 5)
+  ctx.strokeStyle = 'rgba(159,232,255,0.6)'; ctx.lineWidth = 1; ctx.strokeRect(m.pos.x - bw / 2, by, bw, 5)
+  ctx.font = '6px "Press Start 2P",monospace'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(159,232,255,0.95)'
+  ctx.fillText('ECHO · RANGED ONLY', m.pos.x, by - 4); ctx.restore()
+}
+// the echo's wind-up: where its next strike will land
+function renderCloneTele(ctx: CanvasRenderingContext2D, m: Minion, t: number) {
+  const c = m.c; if (!c || c.st !== 'tele') return
+  const prog = clamp(c.t / c.tele, 0, 1), pulse = 0.55 + 0.45 * Math.sin(t * 16), col = '159,232,255'
+  ctx.save(); ctx.shadowColor = `rgba(${col},0.8)`; ctx.shadowBlur = 8 * pulse
+  if (c.type === 'chop') {
+    const half = 0.54, range = 285
+    ctx.fillStyle = `rgba(${col},${pulse * 0.15})`; ctx.strokeStyle = `rgba(${col},${pulse * 0.85})`; ctx.lineWidth = 2
+    ctx.beginPath(); ctx.moveTo(m.pos.x, m.pos.y); ctx.arc(m.pos.x, m.pos.y, range, c.ang - half, c.ang + half); ctx.closePath(); ctx.fill(); ctx.stroke()
+    ctx.fillStyle = `rgba(${col},${0.28 + 0.4 * prog})`; ctx.beginPath(); ctx.moveTo(m.pos.x, m.pos.y); ctx.arc(m.pos.x, m.pos.y, range * prog, c.ang - half, c.ang + half); ctx.closePath(); ctx.fill()
+  } else if (c.type === 'whirl' || c.type === 'leap') {
+    const o = c.type === 'whirl' ? m.pos : c.tp, r = c.type === 'whirl' ? 190 : 125
+    ctx.fillStyle = `rgba(${col},${0.10 + 0.10 * pulse})`; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = `rgba(${col},${0.2 + 0.3 * prog})`; ctx.beginPath(); ctx.arc(o.x, o.y, r * prog, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = `rgba(${col},${0.6 + 0.4 * pulse})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2); ctx.stroke()
+    if (c.type === 'leap') { ctx.setLineDash([10, 8]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(m.pos.x, m.pos.y); ctx.lineTo(o.x, o.y); ctx.stroke(); ctx.setLineDash([]) }
+  } else {
+    const len = c.type === 'throw' ? 640 : 880, hw = c.type === 'throw' ? 40 : 42, dx = Math.cos(c.ang), dy = Math.sin(c.ang), px = -dy * hw, py = dx * hw
+    ctx.fillStyle = `rgba(${col},${0.10 + 0.14 * pulse})`
+    ctx.beginPath(); ctx.moveTo(m.pos.x + px, m.pos.y + py); ctx.lineTo(m.pos.x + dx * len + px, m.pos.y + dy * len + py); ctx.lineTo(m.pos.x + dx * len - px, m.pos.y + dy * len - py); ctx.lineTo(m.pos.x - px, m.pos.y - py); ctx.closePath(); ctx.fill()
+    ctx.strokeStyle = `rgba(${col},${0.55 + 0.35 * pulse})`; ctx.lineWidth = 2 + prog * 3; ctx.setLineDash([14, 8])
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(m.pos.x + px * sd, m.pos.y + py * sd); ctx.lineTo(m.pos.x + dx * len + px * sd, m.pos.y + dy * len + py * sd); ctx.stroke() }
+    ctx.setLineDash([])
+  }
+  ctx.restore()
+}
 function renderWardenMinion(ctx: CanvasRenderingContext2D, g: GS, m: Minion, t: number) {
+  if (m.kind === 'clone' && m.c) { renderWardenClone(ctx, g, m, t); return }
   const hw = m.hitFlash > 0 && Math.sin(m.hitFlash * 80) > 0
   const sc = m.spawnAnim > 0 ? clamp(1 - m.spawnAnim / 0.6, 0.1, 1) : 1
   const p = g.player, face = m.face ?? 0
@@ -8504,6 +8829,7 @@ function renderWardenMinion(ctx: CanvasRenderingContext2D, g: GS, m: Minion, t: 
 // sentry mortars aimed at a hunter hiding behind cover
 function renderWardenFx(ctx: CanvasRenderingContext2D, g: GS, t: number) {
   const w = g.warden; if (!w) return
+  for (const m of g.minions) if (m.hp > 0 && m.kind === 'clone') renderCloneTele(ctx, m, t)
   for (const mo of w.mortars) {
     const k = clamp(1 - mo.t, 0, 1)
     ctx.save(); ctx.fillStyle = 'rgba(159,224,255,' + (0.1 + 0.2 * k).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(mo.pos.x, mo.pos.y, mo.r, 0, Math.PI * 2); ctx.fill()
@@ -10706,7 +11032,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
             <span style={{fontSize:8,color:'#605848',margin:'0 4px',letterSpacing:1}}>VS</span>
             {bossSvg(selBoss, selB.color, 26)}
           </div>}
-          {dual && !shortScreen && <div style={{fontSize:6,color:dualCol,textAlign:'center',marginBottom:2,letterSpacing:1}}>In battle: <span style={{color:'#C8B98A'}}>{isTouch ? 'SWAP' : 'TAB'}</span> swaps melee ⇄ ranged — {wardenHunt ? 'Iron Guards fall only to blades, Sky Sentries only to range — break both to break his ward' : golemHunt ? 'blades crack his stone hide; a bow or a staff both hit his exposed core (the Starter Bow works)' : 'the Frost Wyrm demands it!'}</div>}
+          {dual && !shortScreen && <div style={{fontSize:6,color:dualCol,textAlign:'center',marginBottom:2,letterSpacing:1}}>In battle: <span style={{color:'#C8B98A'}}>{isTouch ? 'SWAP' : 'TAB'}</span> swaps melee ⇄ ranged — {wardenHunt ? 'his echo falls only to bows and spells — down it to break the ward, then blades bite hardest' : golemHunt ? 'blades crack his stone hide; a bow or a staff both hit his exposed core (the Starter Bow works)' : 'the Frost Wyrm demands it!'}</div>}
 
           {/* fastest-kill board for the selected boss */}
           {!(shortScreen && !online) && <div style={{maxWidth:380,margin:shortScreen?'10px auto 4px':'16px auto 18px',background:'rgba(9,9,16,0.6)',border:'1px solid #1e1c18',borderRadius:10,padding:'12px 14px'}}>
