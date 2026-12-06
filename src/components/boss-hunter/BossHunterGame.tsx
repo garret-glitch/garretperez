@@ -28,7 +28,7 @@ interface BhSave { v: 1; era: number; gear: string[]; best: Record<string, numbe
 const SAVE_KEY = 'bh-save'
 // best times only count within one balance era: bump this when boss HP / damage changes so old (easier) times reset.
 // Gear is kept across eras.  era 2 = +20% boss HP (2026-12-05)
-const BEST_ERA = 2
+const BEST_ERA = 3
 // Inside the Android app a native bridge keeps a synchronous copy (survives the app being swiped away
 // before the WebView flushes localStorage); on the website it is absent.
 type NativeStore = { load(): string | null; save(json: string): void }
@@ -689,7 +689,7 @@ const BOSS_DEFS: BossDef[] = [
   {
     id: 0, name: 'Spider Queen', color: '#8E44AD', icon: '🕷️', element: 'poison',
     lore: 'Ancient arachnid empress of the deep caverns. Her venom melts armor. Her webs trap the bravest hunters.',
-    hp: 5160, size: 90, enrageAt: 0.40,
+    hp: 6190, size: 90, enrageAt: 0.40,
     rewards: ['spider_fang', 'venom_bow', 'web_amulet'], arenaType: 'spider',
   },
   {
@@ -707,7 +707,7 @@ const BOSS_DEFS: BossDef[] = [
   {
     id: 3, name: 'Frost Wyrm', color: '#7fd4ff', icon: '🐲', element: 'ice',
     lore: 'An eternal frost-dragon of the frozen peaks. Grounded, its scales turn every arrow; aloft, no blade can reach it. Strike when it shows its weakness.',
-    hp: 6240, size: 150, enrageAt: 0.42,
+    hp: 8400, size: 150, enrageAt: 0.42,
     rewards: ['wyrm_scale'], arenaType: 'wyrm',
   },
   {
@@ -747,21 +747,21 @@ const GEAR_DEFS: Record<GearId, GearDef> = {
   spider_fang:   { id: 'spider_fang',   name: 'Spider Fang Daggers', icon: '🗡️', desc: 'Dual daggers — attack ~50% faster (Spider-tier upgrade)' },
   venom_bow:     { id: 'venom_bow',     name: 'Venom Bow',           icon: '🏹', desc: '+12% damage and arrows inflict 32 dmg/s poison for 5s (Spider-tier upgrade)' },
   web_amulet:    { id: 'web_amulet',    name: 'Web Armour',          icon: '🕸️', desc: 'Webbed plating — reduces incoming damage by 22%, plus 10% chance on hit to web-stun the boss 1.5s' },
-  drake_sword:   { id: 'drake_sword',   name: 'Drake Greatsword',    icon: '⚔️', desc: '+88% damage, 15% chance to stun boss on hit (Drake-tier upgrade)' },
-  fire_staff:    { id: 'fire_staff',    name: 'Fire Staff',          icon: '🔥', desc: 'Casts 20% faster. Basics become splashing firebolts (+75% dmg, scorch the ground). Q hurls a Fireball — 120px AOE, 270 dmg (Drake-tier upgrade)' },
+  drake_sword:   { id: 'drake_sword',   name: 'Drake Greatsword',    icon: '⚔️', desc: '+75% damage, 15% chance to stun boss on hit (Drake-tier upgrade)' },
+  fire_staff:    { id: 'fire_staff',    name: 'Fire Staff',          icon: '🔥', desc: 'Casts 20% faster. Basics become splashing firebolts (+140% dmg, scorch the ground). Q hurls a Fireball — 120px AOE, 270 dmg (Drake-tier upgrade)' },
   ember_armor:   { id: 'ember_armor',   name: 'Ember Armour',        icon: '🛡️', desc: 'Heavy ember plate — reduces all incoming damage by 45% and grants +30 max HP' },
-  thunder_blade: { id: 'thunder_blade', name: 'Thunder Blade',       icon: '⚡', desc: '+34% damage; every 3rd hit calls a lightning strike (+150 bonus dmg) (Griffin-tier upgrade)' },
-  storm_bow:     { id: 'storm_bow',     name: 'Storm Bow',           icon: '🌩️', desc: '+34% damage; arrows are lightning bolts — 50 dmg AOE on impact (Griffin-tier upgrade)' },
+  thunder_blade: { id: 'thunder_blade', name: 'Thunder Blade',       icon: '⚡', desc: 'Every 3rd hit calls a lightning strike (+150 bonus dmg) (Griffin-tier upgrade)' },
+  storm_bow:     { id: 'storm_bow',     name: 'Storm Bow',           icon: '🌩️', desc: '+100% damage; arrows are lightning bolts — 50 dmg AOE on impact (Griffin-tier upgrade)' },
   feather_boots: { id: 'feather_boots', name: 'Feather Armour',      icon: '🪶', desc: 'Feather-light — +22% move speed. No damage reduction.' },
   warden_aegis:  { id: 'warden_aegis',  name: "Warden's Aegis",     icon: '🛡️', desc: 'Gate-warden plate — reduces all incoming damage by 50%, grants +50 max HP and makes you immune to knockback and slows (Warden-tier upgrade)' },
   stone_heart:   { id: 'stone_heart',   name: 'Stoneheart Plate',    icon: '🗿', desc: 'Golem-forged HEAVY plate — reduces all incoming damage by 50%, grants +50 max HP and makes you immune to knockback. It is heavy: you move 20% slower (Golem-tier upgrade)' },
-  ninja_katana:  { id: 'ninja_katana',  name: 'Shadow Katana',       icon: '🗡️', desc: 'A long ninja blade from the quarry — enormous reach, +50% damage and a swift draw (Golem-tier upgrade)' },
+  ninja_katana:  { id: 'ninja_katana',  name: 'Shadow Katana',       icon: '🗡️', desc: 'A long ninja blade from the quarry — enormous reach, +40% damage and a swift draw (Golem-tier upgrade)' },
   quarry_stalker:{ id: 'quarry_stalker',name: 'Quarry Stalker Leathers', icon: '🥾', desc: 'Light ranged armour cut from the quarry — +30% damage with bows and spells, 25% less damage taken, +10% move speed (Golem-tier upgrade)' },
-  warden_staff:  { id: 'warden_staff',  name: "Warden's Staff",      icon: '🔱', desc: 'The gate-keeper\'s own staff — spirit bolts hit +55% harder, splash on impact, and the staff channels 15% faster (Warden-tier upgrade)' },
+  warden_staff:  { id: 'warden_staff',  name: "Warden's Staff",      icon: '🔱', desc: 'The gate-keeper\'s own staff — spirit bolts hit +130% harder, splash on impact, abilities hit 30% harder and recharge 30% faster, and the staff channels 15% faster (Warden-tier upgrade)' },
   warden_robes:  { id: 'warden_robes',  name: "Warden's Spirit Robes", icon: '🧙', desc: 'Mage robes woven from gate-light — abilities recharge 35% faster, +20% damage with bows and spells, 15% less damage taken, +20 max HP (Warden-tier upgrade)' },
   king_mace:     { id: 'king_mace',     name: "The King's Mace",     icon: '🔨', desc: 'The Hollow King\'s mace — slow, crushing blows for +110% damage in a wide arc, 12% chance to stagger the boss (King-tier upgrade)' },
   hollow_crown:  { id: 'hollow_crown',  name: 'Hollow Crown',        icon: '👑', desc: '"I thought you and the king died." Wearing it makes you a GHOST — you take no damage and can fight any boss, but nothing you do while ghostly sets a high score, best time or leaderboard rank.' },
-  dragon_tooth:  { id: 'dragon_tooth',  name: 'Dragon Tooth Dagger', icon: '🦷', desc: 'A fang of the Elder Dragon — fast, +60% damage, and every 4th hit bursts in dragonfire (+120 dmg) (Dragon-tier upgrade)' },
+  dragon_tooth:  { id: 'dragon_tooth',  name: 'Dragon Tooth Dagger', icon: '🦷', desc: 'A fang of the Elder Dragon — +25% damage, and every 4th hit bursts in dragonfire (+120 dmg) (Dragon-tier upgrade)' },
   dragon_armor:  { id: 'dragon_armor',  name: 'Dragonscale Armour',  icon: '🐉', desc: 'Obsidian dragon scale with a living ember heart — reduces incoming damage by 30%, +25 max HP, and burning ground cannot touch you' },
   wyrm_scale:    { id: 'wyrm_scale',    name: 'Wyrm Scale Armour',   icon: '❄️', desc: 'Frost-forged dragon plate — reduces all incoming damage by 40% and makes you immune to slows (Wyrm-tier upgrade)' },
 }
@@ -785,7 +785,7 @@ const LOADOUT_WEAPONS: LoadoutWeapon[] = [
   { id: 'drake_sword',   base: 'sword', gear: 'drake_sword',   unlock: 'drake_sword',   name: 'Drake Greatsword',    icon: '⚔️', color: '#E67E22', sub: 'Melee • +35% dmg, stun' },
   { id: 'fire_staff',    base: 'staff', gear: 'fire_staff',    unlock: 'fire_staff',    name: 'Fire Staff',          icon: '🔥', color: '#E67E22', sub: 'Ranged • splash firebolts + fireball Q' },
   { id: 'thunder_blade', base: 'sword', gear: 'thunder_blade', unlock: 'thunder_blade', name: 'Thunder Blade',       icon: '⚡', color: '#F1C40F', sub: 'Melee • lightning every 3rd hit' },
-  { id: 'dragon_tooth',  base: 'sword', gear: 'dragon_tooth',  unlock: 'dragon_tooth',  name: 'Dragon Tooth Dagger', icon: '🦷', color: '#ff6a2a', sub: 'Melee • fast, dragonfire every 4th hit' },
+  { id: 'dragon_tooth',  base: 'sword', gear: 'dragon_tooth',  unlock: 'dragon_tooth',  name: 'Dragon Tooth Dagger', icon: '🦷', color: '#ff6a2a', sub: 'Melee • dragonfire every 4th hit' },
   { id: 'ninja_katana',  base: 'sword', gear: 'ninja_katana',  unlock: 'ninja_katana',  name: 'Shadow Katana',       icon: '🗡️', color: '#c7d0e0', sub: 'Melee • very long reach, swift' },
   { id: 'warden_staff',  base: 'staff', gear: 'warden_staff',  unlock: 'warden_staff',  name: "Warden's Staff",      icon: '🔱', color: '#7fe8ff', sub: 'Ranged • spirit bolts, splash' },
   { id: 'king_mace',     base: 'sword', gear: 'king_mace',     unlock: 'king_mace',     name: "The King's Mace",     icon: '🔨', color: '#e0b860', sub: 'Melee • slow, crushing, staggers' },
@@ -1077,6 +1077,7 @@ function dealDmgToBoss(g: GS, baseDmg: number, gear: GearId[], src: 'melee' | 'r
   let crit = false
   if (g.bigKing > 0) dmg *= 1.8            // Hollowling: Little Big King
   if (src === 'ranged') { if (gear.includes('quarry_stalker')) dmg *= 1.3; if (gear.includes('warden_robes')) dmg *= 1.2 }
+  if (gear.includes('warden_staff')) dmg *= 1.3   // spirit-charged: abilities hit harder too
   if (gear.includes('king_mace') && Math.random() < 0.12) b.stunTimer = Math.max(b.stunTimer, 1.2)
   if (g.mirror) g.mirror.farT = 3.2         // you hurt him: the Hunter turns on you
   // drake_sword's damage bonus lives in the basic-hit multiplier now; here it only stuns
@@ -4312,7 +4313,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   if (g.webProcAnim) { g.webProcAnim.timer -= dt; if (g.webProcAnim.timer <= 0) g.webProcAnim = null }
   for (let i = 0; i < p.abilityCds.length; i++) {
     const was = p.abilityCds[i]
-    p.abilityCds[i] = Math.max(0, was - dt * (gear.includes('warden_robes') ? 1.35 : 1))
+    p.abilityCds[i] = Math.max(0, was - dt * (gear.includes('warden_robes') ? 1.35 : gear.includes('warden_staff') ? 1.3 : 1))
     if (was > 0 && p.abilityCds[i] <= 0) { p.abilityReadyFlash[i] = 0.55; Sfx.uiClick() }   // ability ready feedback
     p.abilityReadyFlash[i] = Math.max(0, p.abilityReadyFlash[i] - dt)
   }
@@ -4471,20 +4472,20 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
   const minRange = (isRangedAtk && !tgtMinion && !hollow) ? bossDef.size + (g.dragon ? 0 : 72) : 0
   let atkCd = wpn.atkCd
   if (gear.includes('spider_fang')) atkCd *= 0.66   // Spider Fang — fast dual daggers
-  if (gear.includes('dragon_tooth')) atkCd *= 0.62  // Dragon Tooth — a fang, quick as a bite
+  if (gear.includes('dragon_tooth')) atkCd *= 1.0  // Dragon Tooth — a fang, quick as a bite
   if (gear.includes('fire_staff')) atkCd *= 0.80    // Fire Staff channels flame faster than the arcane staff
   if (gear.includes('warden_staff')) atkCd *= 0.85
   if (gear.includes('ninja_katana')) atkCd *= 0.8
-  if (gear.includes('king_mace')) atkCd *= 1.5      // the King's Mace: slow and crushing
+  if (gear.includes('king_mace')) atkCd *= 1.3      // the King's Mace: slow and crushing
   // ── weapon-tier basic-damage multiplier (the backbone of progression: Starter < Spider < Drake < Griffin) ──
   // Starter = base weapon dmg (1.0). Each upgrade weapon scales its basic hit by its tier multiplier.
   // (fire_staff scales via its firebolt boltDmg below; spider_fang scales via attack speed above.)
   const gearDmgMult = gear.includes('king_mace') ? 2.1
-    : gear.includes('ninja_katana') ? 1.5
-    : gear.includes('dragon_tooth') ? 1.6
-    : gear.includes('drake_sword') ? 1.88
-    : gear.includes('thunder_blade') ? 1.34
-    : gear.includes('storm_bow') ? 1.34
+    : gear.includes('ninja_katana') ? 1.4
+    : gear.includes('dragon_tooth') ? 1.25
+    : gear.includes('drake_sword') ? 1.75
+    : gear.includes('thunder_blade') ? 1.0
+    : gear.includes('storm_bow') ? 2.0
     : gear.includes('venom_bow') ? 1.12
     : 1.0
   const basicDmg = Math.round(wpn.dmg * gearDmgMult)
@@ -4516,7 +4517,7 @@ function tick(g: GS, dt: number, wpn: WeaponDef, bossId: BossId, gear: GearId[],
         const isArrow = wpn.id === 'bow' && !isStorm && !isVenom
         const projSpeed = wpn.id === 'staff' ? (isFireStaff ? 500 : 420) : 440
         // Fire Staff bolts hit harder, fly faster and burst with a splash (vs the plain arcane bolt)
-        const boltDmg = isFirebolt ? Math.round(basicDmg * 1.75) : gear.includes('warden_staff') ? Math.round(basicDmg * 1.55) : basicDmg
+        const boltDmg = isFirebolt ? Math.round(basicDmg * 2.4) : gear.includes('warden_staff') ? Math.round(basicDmg * 2.3) : basicDmg
         g.projectiles.push({ id: ++g.nextProjId, pos: { ...p.pos }, vel: v(dir.x * projSpeed, dir.y * projSpeed), dmg: boltDmg, radius: isFirebolt ? 8.5 : isArcane ? 8 : 6, fromBoss: false, life: 4.0, color: projColor, aoe: isStorm ? 40 : isFirebolt ? 52 : gear.includes('warden_staff') ? 36 : undefined, isLightning: isStorm, isVenom, isArrow, isArcane, isFirebolt, trail: [] })
         if (wpn.id === 'staff') g.mageCircle = Math.max(g.mageCircle, 0.4)
         if (isFireStaff) Sfx.firebolt(); else if (wpn.id === 'staff') Sfx.cast(); else Sfx.shot()
