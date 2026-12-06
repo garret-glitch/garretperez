@@ -96,6 +96,35 @@ export default async function ProjectsPage() {
         )}
       </div>
 
+      {/* Featured call-out: Shared Timer Android tester sign-up */}
+      <Link href="/skills/projects/shared-timer-testers" style={{ textDecoration: 'none', display: 'block' }}>
+        <div
+          className="rp-card transition-all duration-200 hover:border-[rgba(200,155,60,0.45)]"
+          style={{
+            padding: 16,
+            borderRadius: 12,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            flexWrap: 'wrap',
+            border: '1px solid rgba(200,155,60,0.35)',
+          }}
+        >
+          <span style={{ fontSize: 30 }}>⏱</span>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 9, color: 'var(--gold)', lineHeight: 1.6 }}>
+              Android testers wanted: Shared Timer
+            </div>
+            <p className="body-text" style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 0', lineHeight: 1.5 }}>
+              Help me launch it on Google Play. Join, install, and stay opted in for 14 days.
+            </p>
+          </div>
+          <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 9, color: 'var(--gold)' }}>
+            Sign up →
+          </span>
+        </div>
+      </Link>
+
       {projects.length === 0 ? (
         <div
           className="rp-card"
