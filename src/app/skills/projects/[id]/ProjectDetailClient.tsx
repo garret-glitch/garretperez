@@ -358,6 +358,40 @@ export default function ProjectDetailClient({
         )}
       </div>
 
+      {/* Shared Timer: Android closed-test tester sign-up */}
+      {(liveUrl ?? '').includes('shared-timer') && (
+        <a
+          href="/skills/projects/shared-timer-testers"
+          style={{ textDecoration: 'none', display: 'block' }}
+        >
+          <div
+            className="rp-card"
+            style={{
+              padding: 16,
+              borderRadius: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              flexWrap: 'wrap',
+              border: '1px solid rgba(200,155,60,0.35)',
+            }}
+          >
+            <span style={{ fontSize: 28 }}>📱</span>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 9, color: 'var(--gold)', lineHeight: 1.6 }}>
+                Android testers wanted
+              </div>
+              <p className="body-text" style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 0', lineHeight: 1.5 }}>
+                Help me launch Shared Timer on Google Play. Join, install, and stay opted in for 14 days.
+              </p>
+            </div>
+            <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 9, color: 'var(--gold)' }}>
+              Sign up →
+            </span>
+          </div>
+        </a>
+      )}
+
       {liveUrl && tab === 'live' && (
         <div className="rp-card" style={{ padding: 12, borderRadius: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
