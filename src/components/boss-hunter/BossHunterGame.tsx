@@ -24,7 +24,7 @@ export interface BossHunterHost {
 }
 
 /* ═══ SAVE — progress lives on the device (localStorage); guest times never go online ═══ */
-interface BhSave { v: 1; era: number; gear: string[]; best: Record<string, number>; story?: number; minion?: boolean; survivors?: number; tut?: boolean }
+interface BhSave { v: 1; era: number; gear: string[]; best: Record<string, number>; story?: number; minion?: boolean; survivors?: number; tut?: boolean; king?: boolean }
 const SAVE_KEY = 'bh-save'
 // best times only count within one balance era: bump this when boss HP / damage changes so old (easier) times reset.
 // Gear is kept across eras.  era 2 = +20% boss HP (2026-12-05)
@@ -38,7 +38,7 @@ function loadSave(): BhSave {
   try {
     const d = JSON.parse(nativeStore()?.load() || localStorage.getItem(SAVE_KEY) || 'null')
     if (d && d.v === 1 && Array.isArray(d.gear)) return { v: 1, era: BEST_ERA, gear: d.gear.filter((x: unknown) => typeof x === 'string'), best: d.era === BEST_ERA && d.best && typeof d.best === 'object' ? d.best : {},
-      story: typeof d.story === 'number' ? Math.max(0, Math.min(8, Math.floor(d.story))) : 0, minion: d.minion === true, survivors: typeof d.survivors === 'number' ? d.survivors : 0, tut: d.tut === true }
+      story: typeof d.story === 'number' ? Math.max(0, Math.min(8, Math.floor(d.story))) : 0, minion: d.minion === true, survivors: typeof d.survivors === 'number' ? d.survivors : 0, tut: d.tut === true, king: d.king === true }
   } catch {}
   return { v: 1, era: BEST_ERA, gear: [], best: {} }
 }
@@ -9163,7 +9163,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   const [liveBid, setLiveBid] = useState<number>(0)        // the boss actually being fought (6 → 7 mid-run)
   const cutOnRef = useRef(false), liveBidRef = useRef<number>(0)
   const kingOpen = isAdmin || storyProg >= 6
-  const dragonOpen = isAdmin || storyProg >= 8   // free play: the Dragon opens once the prologue is won
+  const [kingSlain, setKingSlain] = useState(false)   // the Hollow King has fallen (story or free hunt) — that wakes the Dragon
   const activeSlotRef = useRef(0)   // 0 = melee, 1 = ranged (swapped live with Tab)
 
   const godRef = useRef(false)
@@ -9177,6 +9177,8 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
   }, [])
   // saved progress: gear + best kill times (admins see everything unlocked, but that is never saved)
   const [best, setBest] = useState<Record<string, number>>({})
+  const dragonUnlocked = isAdmin || kingSlain || storyProg >= 7 || best['6'] != null   // a saved King kill time counts too (older saves)
+  const dragonOpen = dragonUnlocked   // the Elder Dragon opens (story prologue + free hunt) once the King is defeated
   const [newBest, setNewBest] = useState(false)
   // `loaded` is state (not a ref) so the first write waits for the render that holds the loaded save —
   // otherwise the initial empty state would overwrite the player's progress on every launch
@@ -9186,13 +9188,13 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
     setBest(sv.best)
     const known = sv.gear.filter(g => g in GEAR_DEFS) as GearId[]
     setUnlockedGear(isAdmin ? Object.keys(GEAR_DEFS) as GearId[] : known)
-    setStoryProg(isAdmin ? 8 : sv.story ?? 0); setMinionUnlocked(isAdmin || !!sv.minion); setSurvBest(sv.survivors ?? 0); setTutDone(!!sv.tut)
+    setStoryProg(isAdmin ? 8 : sv.story ?? 0); setMinionUnlocked(isAdmin || !!sv.minion); setSurvBest(sv.survivors ?? 0); setTutDone(!!sv.tut); setKingSlain(!!sv.king)
     setLoaded(true)
   }, [isAdmin])
   useEffect(() => {
     if (!loaded || isAdmin) return
-    writeSave({ v: 1, era: BEST_ERA, gear: unlockedGear, best, story: storyProg, minion: minionUnlocked, survivors: survBest, tut: tutDone })
-  }, [loaded, unlockedGear, best, isAdmin, storyProg, minionUnlocked, survBest, tutDone])
+    writeSave({ v: 1, era: BEST_ERA, gear: unlockedGear, best, story: storyProg, minion: minionUnlocked, survivors: survBest, tut: tutDone, king: kingSlain })
+  }, [loaded, unlockedGear, best, isAdmin, storyProg, minionUnlocked, survBest, tutDone, kingSlain])
   // the tips have done their job once the first fight is over, either way
   useEffect(() => { if ((screen === 'victory' || screen === 'defeat') && tutActiveRef.current) { tutActiveRef.current = false; setTutDone(true) } }, [screen])
 
@@ -9628,7 +9630,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
   const beginHunt = useCallback(() => {
     if (selBoss === 6 && !storyMode && !kingOpen) return   // the Sealed Gate opens through the story first
-    if (selBoss === 8 && !storyMode && !dragonOpen) return // the Dragon: through the prologue first
+    if (selBoss === 8 && !storyMode && !dragonOpen) return // the Dragon: defeat the Hollow King first
     Sfx.resume(); Sfx.uiClick()
     startGame()
   }, [startGame, selBoss, storyMode, kingOpen, dragonOpen])
@@ -9844,7 +9846,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
       TOUCH_HUD = isTouchRef.current
       if ((g.phase === 'cutscene') !== cutOnRef.current) {
         cutOnRef.current = !cutOnRef.current; setCutOn(cutOnRef.current)
-        if (cutOnRef.current) { Sfx.victory(); targetRef.current = null; setTargetIdx(null); stickRef.current = { x: 0, y: 0, m: 0 } }
+        if (cutOnRef.current) { Sfx.victory(); setKingSlain(true); targetRef.current = null; setTargetIdx(null); stickRef.current = { x: 0, y: 0, m: 0 } }
       }
       if (g.bid !== liveBidRef.current) { liveBidRef.current = g.bid; setLiveBid(g.bid); activeSlotRef.current = 0 }
 
@@ -10097,7 +10099,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
 
   // ─── HUNTER'S JOURNAL: the bestiary, the armory, and how much of the hunt is done ───
   if (screen === 'journal') {
-    const known = (id: number) => id >= 7 ? storyProg >= 7 || isAdmin : storyProg >= id || shownBest[String(id)] != null || isAdmin
+    const known = (id: number) => id === 8 ? dragonUnlocked : id === 7 ? storyProg >= 7 || isAdmin : storyProg >= id || shownBest[String(id)] != null || isAdmin
     const btn: CSSProperties = { background:'#14141e', border:'1px solid #2a2820', color:'#A09880', padding:'12px 22px', borderRadius:8, fontSize:9, cursor:'pointer', fontFamily:'inherit' }
     const tabBtn = (id: 'bestiary' | 'armory', label: string) => (
       <button onClick={() => { Sfx.uiClick(); setJournalTab(id) }} style={{...btn, padding:'10px 18px', fontSize:8, background: journalTab === id ? 'linear-gradient(135deg,#E2B44C,#8B6914)' : '#14141e', color: journalTab === id ? '#0d0d14' : '#A09880', border: journalTab === id ? '1px solid #C89B3C' : '1px solid #2a2820'}}>{label}</button>
@@ -10135,7 +10137,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
                         <div style={{fontSize:6,lineHeight:1.9,color:id === 7 ? '#c8b98a' : ms ? '#27AE60' : '#605848'}}>
                           {id === 7 ? `Fell at the Sealed Gate · most escaped: ${survBest}` : ms ? `✓ SLAIN · BEST ${fmtKillTime(ms)}` : 'NOT YET SLAIN IN FREE HUNT'}
                         </div>
-                      </> : <div style={{fontSize:6,color:'#4a4638',lineHeight:1.9}}>{id >= 7 ? 'Finish the story to learn more.' : 'Reach this chapter in the story.'}</div>}
+                      </> : <div style={{fontSize:6,color:'#4a4638',lineHeight:1.9}}>{id === 8 ? 'Defeat the Hollow King to wake it.' : id === 7 ? 'Finish the story to learn more.' : 'Reach this chapter in the story.'}</div>}
                     </div>
                   </div>
                 )
@@ -10243,7 +10245,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
         <div style={{fontSize:7,color:'#8a7a55',letterSpacing:4,marginBottom:10}}>◆ STORY ◆</div>
         <div style={{fontSize:shortScreen?14:20,color:'#C89B3C',letterSpacing:3,textShadow:'0 0 24px #C89B3C66',marginBottom:shortScreen?12:22}}>THE LAST HUNT</div>
         <div style={{display:'flex',flexDirection:'column',gap:shortScreen?6:9}}>
-          {storyProg >= 7 && (
+          {dragonUnlocked && (
             <button className="bh-ch" onClick={() => { Sfx.resume(); Sfx.uiClick(); setStoryCh(8); setScreen('story_card') }} style={{display:'flex',alignItems:'center',gap:12,padding:shortScreen?'7px 12px':'11px 16px',background:'linear-gradient(90deg,#2a1e10,#120c06)',border:'1px solid #a8803e',borderRadius:8,cursor:'pointer',fontFamily:'inherit',textAlign:'left',boxShadow:'0 0 18px #c8903c33'}}>
               <span style={{fontSize:shortScreen?9:11,color:'#ffb066',minWidth:44}}>✦</span>
               <span style={{flex:1}}>
@@ -10496,7 +10498,7 @@ export default function BossHunterGame({ isAdmin = false, godOn = false, godTogg
               <div style={{fontSize:selB.name.length>10?9:11,lineHeight:1.5,textAlign:'center',color:selB.color,marginBottom:8,letterSpacing:selB.name.length>10?0:1,whiteSpace:selB.name.length>14?'normal':'nowrap'}}>{selB.name.toUpperCase()}</div>
               <div style={{marginBottom:11}}>{chip(selB.element.toUpperCase(), selB.color)} <span style={{fontSize:6,color:'#605848',marginLeft:5}}>{arenaNames[selBoss]}</span></div>
               {kingLockedSel && <div style={{marginTop:-4,marginBottom:10}}>{chip('🔒 SEALED — FINISH STORY I–VI', '#e0b860')}</div>}
-              {dragonLockedSel && <div style={{marginTop:-4,marginBottom:10}}>{chip('🔒 A MEMORY — WIN THE PROLOGUE', '#ff9a5a')}</div>}
+              {dragonLockedSel && <div style={{marginTop:-4,marginBottom:10}}>{chip('🔒 DEFEAT THE HOLLOW KING', '#ff9a5a')}</div>}
               {selBoss === 8 && !dragonLockedSel && <div style={{marginTop:-4,marginBottom:10}}>{chip('⚔ ➶ ✷ THREE WEAPONS', '#ff9a5a')}</div>}
               {golemHunt && <div style={{marginTop:-4,marginBottom:10}}>{chip('⚠ RANGED WEAPON NEEDED', '#ffb347')}</div>}
               {wardenHunt && <div style={{marginTop:-4,marginBottom:10}}>{chip('⇄ SWAP REQUIRED', '#b9a6ff')}</div>}
